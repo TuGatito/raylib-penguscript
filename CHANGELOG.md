@@ -12,17 +12,38 @@ usa [versionado semántico](https://semver.org/lang/es/).
   ciclo de vida automático. `Window`, `TextureHandle` y `FontHandle` guardan su
   estado tras `shared`; las copias comparten el recurso y el último wrapper vivo
   lo libera.
+- Fase 1: wrappers de recursos de raylib con liberación automática:
+  `ImageHandle`, `RenderTextureHandle`, `ShaderHandle`, `ModelHandle`,
+  `WaveHandle`, `SoundHandle`, `MusicHandle` y `AudioStreamHandle`, además de
+  `AudioDevice` para el ciclo de vida del dispositivo de audio.
+- `TextureHandle` y `FontHandle` ampliados con dimensiones, validez, medición de
+  texto, dibujo y acceso crudo. Las fábricas `load_*`, `texture_from_image`,
+  `render_texture`, `gen_image_*`, `default_font`, `model_from_mesh` y
+  `sound_from_wave` cubren los casos habituales.
+- `examples/phase1.pengu`: imagen generada, textura, render texture con bloque
+  `with`, fuente, shader desde memoria, modelo 3D, stream de audio y captura.
+  Verifica que todos los recursos se descargan una sola vez y en orden.
 - `TextureHandle.raw()`/`FontHandle.raw()` como escape hatch a la API cruda, y
   `default_font()` para la fuente por defecto, que no se descarga.
-- `examples/phase0.pengu`: comprueba copia de textura, copia de ventana, fuente
-  por defecto intacta tras morir el wrapper y orden de destrucción.
+
+### Verificado
+
+- `pengu run examples/phase1.pengu` abre la ventana, compila el shader, dibuja
+  la escena y cierra liberando textura, render texture, shader, modelo, stream
+  de audio y ventana.
+- Prueba temporal con un WAV y una fuente del sistema: `load_font`,
+  `load_wave`, `load_sound`, `wave.to_sound()` y `load_music` funcionan y sus
+  recursos se liberan al salir.
 
 ### Notas
 
-- Los nombres `TextureHandle` y `FontHandle` son provisionales. El compilador
-  actual reduce los tipos cualificados a su nombre simple, así que un wrapper
-  local llamado `Texture` o `Font` taparía al tipo crudo homónimo.
+- Los nombres `TextureHandle`, `ImageHandle`, etc. son provisionales. El
+  compilador actual reduce los tipos cualificados a su nombre simple, así que un
+  wrapper local llamado `Texture` o `Font` taparía al tipo crudo homónimo.
 - La capa es aditiva: `native/*.d.pengu` y los ejemplos existentes no cambian.
+- `model_from_mesh` toma posesión de la malla; `sound_from_wave` no toma
+  posesión de la onda. La fuente por defecto y el shader por defecto de raylib
+  no se descargan desde los wrappers.
 
 ## 0.1.0
 

@@ -1,0 +1,86 @@
+-- Fase 1: recursos de raylib con ciclo de vida automático.
+--
+-- Cubre imágenes, texturas, render textures, fuentes, shaders, modelos y
+-- streams de audio. Todos los recursos se liberan al salir de `main`; la
+-- ventana y el dispositivo de audio se declaran primero para que mueran al
+-- final.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../src/raylib_ext"
+
+shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
+
+shader_fs = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nuniform vec4 colDiffuse;\nout vec4 finalColor;\nvoid main()\n{\n    vec4 texelColor = texture(texture0, fragTexCoord);\n    finalColor = texelColor*colDiffuse*fragColor;\n}"
+
+main = -> void
+  ventana = raylib_ext::Window(900, 520, "Fase 1: recursos raylib")
+  ventana.set_target_fps(60)
+
+  audio = raylib_ext::AudioDevice()
+  io::println("audio listo: #{audio.is_ready()}")
+
+  imagen = raylib_ext::gen_image_checked(96, 96, 12, 12, rl::RED, rl::BLUE)
+  io::println("imagen: #{imagen.width()}x#{imagen.height()} válida=#{imagen.is_valid()}")
+  io::println("imagen guardada: #{imagen.save("/tmp/pengu-raylib-phase1-image.png")}")
+
+  textura = imagen.to_texture()
+  io::println("textura: id=#{textura.id()} #{textura.width()}x#{textura.height()}")
+
+  fuente = raylib_ext::default_font()
+
+  -- Render texture: dibuja dentro y luego muéstrala en pantalla.
+  render = raylib_ext::render_texture(360, 220)
+  dibujar_render = () -> void
+    rl::ClearBackground(rl::DARKBLUE)
+    textura.draw(20, 20, rl::WHITE)
+    fuente.draw("render texture", rl::Vector2(float::from(20.0), float::from(130.0)), float::from(20.0), float::from(1.0), rl::RAYWHITE)
+  render.with(dibujar_render)
+  io::println("render texture: #{render.width()}x#{render.height()} válida=#{render.is_valid()}")
+
+  -- Modelo 3D a partir de una malla generada. El modelo toma la propiedad.
+  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.2), float::from(1.2), float::from(1.2)))
+  io::println("modelo: mallas=#{modelo.mesh_count()} válido=#{modelo.is_valid()}")
+
+  -- El último campo es CameraProjection; 0 es CAMERA_PERSPECTIVE.
+  camara = rl::Camera3D(rl::Vector3(float::from(3.0), float::from(2.2), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  shader = raylib_ext::shader_from_memory(shader_vs, shader_fs)
+  io::println("shader: id=#{shader.id()} válido=#{shader.is_valid()}")
+
+  stream = raylib_ext::load_audio_stream(uint32_t::from(44100), uint32_t::from(32), uint32_t::from(1))
+  io::println("audio stream válido: #{stream.is_valid()}")
+  stream.play()
+  stream.stop()
+
+  mut frames = 0
+  while not ventana.should_close()
+    frames += 1
+    if frames > 180
+      break
+
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
+
+    -- La escena 3D va primero; la interfaz 2D se dibuja encima.
+    rl::BeginMode3D(camara)
+    modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+    rl::DrawGrid(10, float::from(1.0))
+    rl::EndMode3D()
+
+    textura.draw(40, 60, rl::WHITE)
+    render.draw(180, 60, rl::WHITE)
+
+    fuente.draw("Fase 1: imagen, render texture, modelo, shader y audio", rl::Vector2(float::from(40.0), float::from(470.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
+
+    if shader.is_valid()
+      rl::BeginShaderMode(shader.raw())
+      textura.draw(700, 60, rl::WHITE)
+      rl::EndShaderMode()
+
+    ventana.end_drawing()
+
+    if frames == 60
+      ventana.take_screenshot("/tmp/pengu-raylib-phase1.png")
+
+  io::println("frames: #{frames}")

@@ -12,9 +12,10 @@ generados con `pengu bindgen`. Incluye cinco módulos independientes:
 | `raygui` | `raygui.h` | 61 |
 
 Los archivos `native/*.d.pengu` son la API generada y se usan directamente con
-los nombres y tipos de C. Además, `src/raylib_ext.pengu` empieza una capa
-experimental con recursos de ciclo de vida automático (`Window`,
-`TextureHandle`, `FontHandle`); es aditiva y no sustituye a los enlaces crudos.
+los nombres y tipos de C. Además, `src/raylib_ext.pengu` ofrece una capa
+experimental con recursos de ciclo de vida automático: ventana, imágenes,
+texturas, render textures, fuentes, shaders, modelos, ondas, sonidos, música y
+streams de audio. Es aditiva y no sustituye a los enlaces crudos.
 
 ## Requisitos
 
@@ -35,13 +36,15 @@ pengu check examples/smoke.pengu
 pengu run examples/smoke.pengu
 pengu run examples/window.pengu
 pengu run examples/phase0.pengu
+pengu run examples/phase1.pengu
 ~~~
 
 `window.pengu` abre una ventana de 900×600 durante 180 frames con texto,
 `GuiButton`, `GuiCheckBox` y `GuiTextBox`. `smoke.pengu` no abre ventana:
 comprueba versiones, colores, `raymath`, `rlgl` y `rcamera`. `phase0.pengu`
-prueba la capa `raylib_ext`: copia de recursos, fuente por defecto y orden de
-destrucción.
+prueba la copia de recursos, la fuente por defecto y el orden de destrucción.
+`phase1.pengu` ejercita imágenes, texturas, render textures, fuentes, shaders,
+modelos y streams de audio, y verifica que todos se liberan al terminar.
 
 ### Capa extendida experimental
 
@@ -51,19 +54,47 @@ invoke "../raylib-penguscript/src/raylib_ext"
 
 main = -> void
   ventana = raylib_ext::Window(800, 450, "hola")
+  audio = raylib_ext::AudioDevice()
   fuente = raylib_ext::default_font()
+  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, raylib::RED, raylib::BLUE)
+  textura = imagen.to_texture()
 
-  while not raylib::WindowShouldClose()
-    raylib::BeginDrawing()
-    raylib::ClearBackground(raylib::RAYWHITE)
-    fuente.draw("hola", raylib::Vector2(float::from(20.0), float::from(20.0)), float::from(20.0), float::from(2.0))
-    raylib::EndDrawing()
+  while not ventana.should_close()
+    ventana.begin_drawing()
+    ventana.clear_background(raylib::RAYWHITE)
+    textura.draw(20, 20)
+    fuente.draw("hola", raylib::Vector2(float::from(20.0), float::from(100.0)), float::from(20.0), float::from(2.0))
+    ventana.end_drawing()
 ~~~
 
-`Window`, `TextureHandle` y `FontHandle` son copiables: todas las copias
-comparten el recurso y la última lo libera. `TextureHandle.raw()` y
-`FontHandle.raw()` dan acceso al valor crudo para llamar a cualquier función de
-`raylib`. La fuente por defecto se marca como no propia y nunca se descarga.
+Los wrappers son copiables: todas las copias comparten el recurso y la última
+lo libera. `Window` y `AudioDevice` se declaran primero para que los recursos
+mueran antes que la ventana y el dispositivo de audio. Las fábricas
+`load_texture`, `load_image`, `load_font`, `load_shader`, `load_model`,
+`load_wave`, `load_sound`, `load_music` y `load_audio_stream` envuelven las
+funciones `Load*` correspondientes; `render_texture`, `gen_image_*` y
+`default_font` cubren los casos habituales sin archivo.
+
+Cada wrapper expone `.raw()` para llamar a la API cruda. La fuente por defecto
+se marca como no propia y nunca se descarga. `model_from_mesh` toma posesión de
+la malla, mientras que `sound_from_wave` no toma posesión de la onda. Para
+casos que no tienen método propio (por ejemplo, `SetShaderValue` o
+`UpdateTexture`), usa `.raw()` y las funciones de `raylib`.
+
+| Recurso | Wrapper | Fábrica |
+|---------|---------|---------|
+| Ventana | `Window` | constructor |
+| Audio | `AudioDevice` | constructor |
+| Imagen | `ImageHandle` | `load_image`, `gen_image_*` |
+| Textura | `TextureHandle` | `load_texture`, `texture_from_image` |
+| Render texture | `RenderTextureHandle` | `render_texture`, `render_texture_ex` |
+| Fuente | `FontHandle` | `default_font`, `load_font`, `font_from_image` |
+| Shader | `ShaderHandle` | `load_shader`, `shader_from_memory` |
+| Modelo | `ModelHandle` | `load_model`, `model_from_mesh` |
+| Onda | `WaveHandle` | `load_wave`, `wave_from_memory` |
+| Sonido | `SoundHandle` | `load_sound`, `sound_from_wave` |
+| Música | `MusicHandle` | `load_music`, `music_from_memory` |
+| Stream de audio | `AudioStreamHandle` | `load_audio_stream` |
 
 ### Bibliotecas nativas
 
@@ -141,7 +172,7 @@ native/rcamera.d.pengu API de rcamera
 native/rlgl.d.pengu    API de rlgl
 native/raygui.d.pengu  API de raygui
 native/src/            unidad de implementación de raygui
-examples/              smoke (sin ventana) y window (ventana real)
+examples/              smoke, window, phase0 y phase1
 scripts/setup-linux.sh prepara bibliotecas y enlaces del sistema
 ~~~
 

@@ -3,11 +3,16 @@
 -- Los bindings crudos de `native/raylib.d` siguen siendo la API base. Este
 -- módulo añade wrappers para los recursos que raylib obliga a liberar a mano
 -- (`Unload*`). La copia de un wrapper comparte el recurso; el último wrapper
--- vivo lo libera.
+-- vivo lo libera. `.raw()` sigue disponible para llamar a cualquier función
+-- cruda que no tenga método equivalente.
 
 realm raylib_ext
 
 invoke "../native/raylib.d" as rl
+
+-- ===========================================================================
+-- Ventana
+-- ===========================================================================
 
 -- Estado interno de una ventana. Se guarda tras `shared` para que copiar un
 -- `Window` no cierre la ventana mientras otra copia sigue viva.
@@ -22,7 +27,32 @@ rune Window
     rl::InitWindow(ancho, alto, titulo)
     @_state = shared<WindowState>()
 
--- Estado interno de una textura.
+enchanting Window
+  is_ready = -> bool
+    rl::IsWindowReady()
+
+  should_close = -> bool
+    rl::WindowShouldClose()
+
+  set_target_fps = (fps: int) -> void
+    rl::SetTargetFPS(fps)
+
+  begin_drawing = -> void
+    rl::BeginDrawing()
+
+  end_drawing = -> void
+    rl::EndDrawing()
+
+  clear_background = (color: rl::Color) -> void
+    rl::ClearBackground(color)
+
+  take_screenshot = (ruta: string) -> void
+    rl::TakeScreenshot(ruta)
+
+    -- ===========================================================================
+    -- Texturas
+    -- ===========================================================================
+
 rune TextureState
   handle: rl::Texture
 
@@ -40,14 +70,174 @@ enchanting TextureHandle
   raw = -> rl::Texture
     @_state.handle
 
+  is_valid = -> bool
+    rl::IsTextureValid(@_state.handle)
+
   id = -> uint32_t
     @_state.handle.id
+
+  width = -> int
+    @_state.handle.width
+
+  height = -> int
+    @_state.handle.height
+
+  format = -> int
+    @_state.handle.format
 
   draw = (x: int, y: int, tint: rl::Color = rl::WHITE) -> void
     rl::DrawTexture(@_state.handle, x, y, tint)
 
--- Estado interno de una fuente. `owned` distingue las fuentes cargadas de la
--- fuente por defecto de raylib, que no debe liberarse.
+  draw_v = (posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTextureV(@_state.handle, posicion, tint)
+
+  draw_ex = (posicion: rl::Vector2, rotacion: float, escala: float, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTextureEx(@_state.handle, posicion, rotacion, escala, tint)
+
+  draw_rec = (recorte: rl::Rectangle, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTextureRec(@_state.handle, recorte, posicion, tint)
+
+  draw_pro = (recorte: rl::Rectangle, destino: rl::Rectangle, origen: rl::Vector2, rotacion: float, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
+
+load_texture = (ruta: string) -> TextureHandle
+  TextureHandle(rl::LoadTexture(ruta))
+
+texture_from_image = (imagen: rl::Image) -> TextureHandle
+  TextureHandle(rl::LoadTextureFromImage(imagen))
+
+  -- ===========================================================================
+  -- Imágenes
+  -- ===========================================================================
+
+rune ImageState
+  handle: rl::Image
+
+  destructor
+    if rl::IsImageValid(@handle)
+      rl::UnloadImage(@handle)
+
+rune ImageHandle
+  _state: shared<ImageState>
+
+  constructor(handle: rl::Image)
+    @_state = shared<ImageState>(handle)
+
+enchanting ImageHandle
+  raw = -> rl::Image
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsImageValid(@_state.handle)
+
+  width = -> int
+    @_state.handle.width
+
+  height = -> int
+    @_state.handle.height
+
+  format = -> int
+    @_state.handle.format
+
+  duplicate = -> ImageHandle
+    ImageHandle(rl::ImageCopy(@_state.handle))
+
+  to_texture = -> TextureHandle
+    TextureHandle(rl::LoadTextureFromImage(@_state.handle))
+
+  save = (ruta: string) -> bool
+    rl::ExportImage(@_state.handle, ruta)
+
+  save_as_code = (ruta: string) -> bool
+    rl::ExportImageAsCode(@_state.handle, ruta)
+
+load_image = (ruta: string) -> ImageHandle
+  ImageHandle(rl::LoadImage(ruta))
+
+image_from_texture = (textura: rl::Texture) -> ImageHandle
+  ImageHandle(rl::LoadImageFromTexture(textura))
+
+image_from_screen = -> ImageHandle
+  ImageHandle(rl::LoadImageFromScreen())
+
+gen_image_color = (ancho: int, alto: int, color: rl::Color) -> ImageHandle
+  ImageHandle(rl::GenImageColor(ancho, alto, color))
+
+gen_image_checked = (ancho: int, alto: int, checks_x: int, checks_y: int, color_a: rl::Color, color_b: rl::Color) -> ImageHandle
+  ImageHandle(rl::GenImageChecked(ancho, alto, checks_x, checks_y, color_a, color_b))
+
+gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
+  ImageHandle(rl::GenImageWhiteNoise(ancho, alto, factor))
+
+gen_image_perlin_noise = (ancho: int, alto: int, offset_x: int, offset_y: int, escala: float) -> ImageHandle
+  ImageHandle(rl::GenImagePerlinNoise(ancho, alto, offset_x, offset_y, escala))
+
+gen_image_cellular = (ancho: int, alto: int, tamano_celda: int) -> ImageHandle
+  ImageHandle(rl::GenImageCellular(ancho, alto, tamano_celda))
+
+gen_image_text = (ancho: int, alto: int, texto: string) -> ImageHandle
+  ImageHandle(rl::GenImageText(ancho, alto, texto))
+
+  -- ===========================================================================
+  -- Render textures
+  -- ===========================================================================
+
+rune RenderTextureState
+  handle: rl::RenderTexture
+
+  destructor
+    if rl::IsRenderTextureValid(@handle)
+      rl::UnloadRenderTexture(@handle)
+
+rune RenderTextureHandle
+  _state: shared<RenderTextureState>
+
+  constructor(handle: rl::RenderTexture)
+    @_state = shared<RenderTextureState>(handle)
+
+enchanting RenderTextureHandle
+  raw = -> rl::RenderTexture
+    @_state.handle
+
+  texture_raw = -> rl::Texture
+    @_state.handle.texture
+
+  is_valid = -> bool
+    rl::IsRenderTextureValid(@_state.handle)
+
+  width = -> int
+    @_state.handle.texture.width
+
+  height = -> int
+    @_state.handle.texture.height
+
+  begin = -> void
+    rl::BeginTextureMode(@_state.handle)
+
+  end = -> void
+    rl::EndTextureMode()
+
+    -- Ejecuta un bloque de dibujo dentro de la render texture y restaura el
+    -- framebuffer aunque el bloque termine antes.
+  with = (dibujar: function<() -> void>) -> void
+    rl::BeginTextureMode(@_state.handle)
+    dibujar()
+    rl::EndTextureMode()
+
+    -- Dibuja la render texture en pantalla con la orientación correcta.
+  draw = (x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
+
+render_texture = (ancho: int, alto: int) -> RenderTextureHandle
+  RenderTextureHandle(rl::LoadRenderTexture(ancho, alto))
+
+render_texture_ex = (ancho: int, alto: int, formato: int) -> RenderTextureHandle
+  RenderTextureHandle(rl::LoadRenderTextureEx(ancho, alto, formato))
+
+  -- ===========================================================================
+  -- Fuentes
+  -- ===========================================================================
+
 rune FontState
   handle: rl::Font
   owned: bool
@@ -66,9 +256,350 @@ enchanting FontHandle
   raw = -> rl::Font
     @_state.handle
 
+  is_valid = -> bool
+    rl::IsFontValid(@_state.handle)
+
+  base_size = -> int
+    @_state.handle.baseSize
+
+  glyph_count = -> int
+    @_state.handle.glyphCount
+
+  measure = (texto: string, tamano: float, espaciado: float) -> rl::Vector2
+    rl::MeasureTextEx(@_state.handle, texto, tamano, espaciado)
+
   draw = (texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
     rl::DrawTextEx(@_state.handle, texto, posicion, tamano, espaciado, tint)
 
--- La fuente por defecto pertenece a raylib: el wrapper no debe descargarla.
+    -- La fuente por defecto pertenece a raylib: el wrapper no debe descargarla.
 default_font = -> FontHandle
   FontHandle(rl::GetFontDefault(), false)
+
+load_font = (ruta: string, tamano: int) -> FontHandle
+  FontHandle(rl::LoadFontEx(ruta, tamano, nullptr, 0), true)
+
+load_font_ex = (ruta: string, tamano: int, codepoints: raw<int>, cantidad: int) -> FontHandle
+  FontHandle(rl::LoadFontEx(ruta, tamano, codepoints, cantidad), true)
+
+font_from_image = (imagen: rl::Image, clave: rl::Color, primer_caracter: int) -> FontHandle
+  FontHandle(rl::LoadFontFromImage(imagen, clave, primer_caracter), true)
+
+  -- ===========================================================================
+  -- Shaders
+  -- ===========================================================================
+
+rune ShaderState
+  handle: rl::Shader
+
+  destructor
+    if rl::IsShaderValid(@handle)
+      rl::UnloadShader(@handle)
+
+rune ShaderHandle
+  _state: shared<ShaderState>
+
+  constructor(handle: rl::Shader)
+    @_state = shared<ShaderState>(handle)
+
+enchanting ShaderHandle
+  raw = -> rl::Shader
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsShaderValid(@_state.handle)
+
+  id = -> uint32_t
+    @_state.handle.id
+
+  location = (nombre: string) -> int
+    rl::GetShaderLocation(@_state.handle, nombre)
+
+  location_attrib = (nombre: string) -> int
+    rl::GetShaderLocationAttrib(@_state.handle, nombre)
+
+load_shader = (ruta_vs: string, ruta_fs: string) -> ShaderHandle
+  ShaderHandle(rl::LoadShader(ruta_vs, ruta_fs))
+
+shader_from_memory = (codigo_vs: string, codigo_fs: string) -> ShaderHandle
+  ShaderHandle(rl::LoadShaderFromMemory(codigo_vs, codigo_fs))
+
+  -- ===========================================================================
+  -- Modelos
+  -- ===========================================================================
+
+rune ModelState
+  handle: rl::Model
+
+  destructor
+    if rl::IsModelValid(@handle)
+      rl::UnloadModel(@handle)
+
+rune ModelHandle
+  _state: shared<ModelState>
+
+  constructor(handle: rl::Model)
+    @_state = shared<ModelState>(handle)
+
+enchanting ModelHandle
+  raw = -> rl::Model
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsModelValid(@_state.handle)
+
+  mesh_count = -> int
+    @_state.handle.meshCount
+
+  material_count = -> int
+    @_state.handle.materialCount
+
+  draw = (posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawModel(@_state.handle, posicion, escala, tint)
+
+  draw_ex = (posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawModelEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
+
+  draw_wires = (posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawModelWires(@_state.handle, posicion, escala, tint)
+
+  draw_wires_ex = (posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawModelWiresEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
+
+load_model = (ruta: string) -> ModelHandle
+  ModelHandle(rl::LoadModel(ruta))
+
+  -- `LoadModelFromMesh` toma posesión de la malla: no la envuelvas por separado.
+model_from_mesh = (malla: rl::Mesh) -> ModelHandle
+  ModelHandle(rl::LoadModelFromMesh(malla))
+
+  -- ===========================================================================
+  -- Audio
+  -- ===========================================================================
+
+  -- Estado del dispositivo de audio global. Declara un `AudioDevice` antes de
+  -- crear sonidos, músicas o streams y déjalo vivir hasta que mueran.
+rune AudioState
+  destructor
+    rl::CloseAudioDevice()
+
+rune AudioDevice
+  _state: shared<AudioState>
+
+  constructor()
+    rl::InitAudioDevice()
+    @_state = shared<AudioState>()
+
+enchanting AudioDevice
+  is_ready = -> bool
+    rl::IsAudioDeviceReady()
+
+  set_master_volume = (volumen: float) -> void
+    rl::SetMasterVolume(volumen)
+
+rune SoundState
+  handle: rl::Sound
+
+  destructor
+    if rl::IsSoundValid(@handle)
+      rl::UnloadSound(@handle)
+
+rune SoundHandle
+  _state: shared<SoundState>
+
+  constructor(handle: rl::Sound)
+    @_state = shared<SoundState>(handle)
+
+enchanting SoundHandle
+  raw = -> rl::Sound
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsSoundValid(@_state.handle)
+
+  play = -> void
+    rl::PlaySound(@_state.handle)
+
+  stop = -> void
+    rl::StopSound(@_state.handle)
+
+  pause = -> void
+    rl::PauseSound(@_state.handle)
+
+  resume = -> void
+    rl::ResumeSound(@_state.handle)
+
+  is_playing = -> bool
+    rl::IsSoundPlaying(@_state.handle)
+
+  set_volume = (volumen: float) -> void
+    rl::SetSoundVolume(@_state.handle, volumen)
+
+  set_pitch = (pitch: float) -> void
+    rl::SetSoundPitch(@_state.handle, pitch)
+
+  set_pan = (pan: float) -> void
+    rl::SetSoundPan(@_state.handle, pan)
+
+load_sound = (ruta: string) -> SoundHandle
+  SoundHandle(rl::LoadSound(ruta))
+
+  -- La onda no se transfiere: sigue siendo propiedad de quien la pasa.
+sound_from_wave = (onda: rl::Wave) -> SoundHandle
+  SoundHandle(rl::LoadSoundFromWave(onda))
+
+rune WaveState
+  handle: rl::Wave
+
+  destructor
+    if rl::IsWaveValid(@handle)
+      rl::UnloadWave(@handle)
+
+rune WaveHandle
+  _state: shared<WaveState>
+
+  constructor(handle: rl::Wave)
+    @_state = shared<WaveState>(handle)
+
+enchanting WaveHandle
+  raw = -> rl::Wave
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsWaveValid(@_state.handle)
+
+  frame_count = -> uint32_t
+    @_state.handle.frameCount
+
+  sample_rate = -> uint32_t
+    @_state.handle.sampleRate
+
+  channels = -> uint32_t
+    @_state.handle.channels
+
+  to_sound = -> SoundHandle
+    SoundHandle(rl::LoadSoundFromWave(@_state.handle))
+
+  save = (ruta: string) -> bool
+    rl::ExportWave(@_state.handle, ruta)
+
+load_wave = (ruta: string) -> WaveHandle
+  WaveHandle(rl::LoadWave(ruta))
+
+wave_from_memory = (tipo: string, datos: raw<uint8_t>, tamano: int) -> WaveHandle
+  WaveHandle(rl::LoadWaveFromMemory(tipo, datos, tamano))
+
+rune MusicState
+  handle: rl::Music
+
+  destructor
+    if rl::IsMusicValid(@handle)
+      rl::UnloadMusicStream(@handle)
+
+rune MusicHandle
+  _state: shared<MusicState>
+
+  constructor(handle: rl::Music)
+    @_state = shared<MusicState>(handle)
+
+enchanting MusicHandle
+  raw = -> rl::Music
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsMusicValid(@_state.handle)
+
+  play = -> void
+    rl::PlayMusicStream(@_state.handle)
+
+    -- Debe llamarse una vez por frame mientras la música esté reproduciéndose.
+  update = -> void
+    rl::UpdateMusicStream(@_state.handle)
+
+  stop = -> void
+    rl::StopMusicStream(@_state.handle)
+
+  pause = -> void
+    rl::PauseMusicStream(@_state.handle)
+
+  resume = -> void
+    rl::ResumeMusicStream(@_state.handle)
+
+  is_playing = -> bool
+    rl::IsMusicStreamPlaying(@_state.handle)
+
+  seek = (posicion: float) -> void
+    rl::SeekMusicStream(@_state.handle, posicion)
+
+  set_volume = (volumen: float) -> void
+    rl::SetMusicVolume(@_state.handle, volumen)
+
+  set_pitch = (pitch: float) -> void
+    rl::SetMusicPitch(@_state.handle, pitch)
+
+  set_pan = (pan: float) -> void
+    rl::SetMusicPan(@_state.handle, pan)
+
+  time_length = -> float
+    rl::GetMusicTimeLength(@_state.handle)
+
+  time_played = -> float
+    rl::GetMusicTimePlayed(@_state.handle)
+
+load_music = (ruta: string) -> MusicHandle
+  MusicHandle(rl::LoadMusicStream(ruta))
+
+music_from_memory = (tipo: string, datos: raw<uint8_t>, tamano: int) -> MusicHandle
+  MusicHandle(rl::LoadMusicStreamFromMemory(tipo, datos, tamano))
+
+rune AudioStreamState
+  handle: rl::AudioStream
+
+  destructor
+    if rl::IsAudioStreamValid(@handle)
+      rl::UnloadAudioStream(@handle)
+
+rune AudioStreamHandle
+  _state: shared<AudioStreamState>
+
+  constructor(handle: rl::AudioStream)
+    @_state = shared<AudioStreamState>(handle)
+
+enchanting AudioStreamHandle
+  raw = -> rl::AudioStream
+    @_state.handle
+
+  is_valid = -> bool
+    rl::IsAudioStreamValid(@_state.handle)
+
+  play = -> void
+    rl::PlayAudioStream(@_state.handle)
+
+  pause = -> void
+    rl::PauseAudioStream(@_state.handle)
+
+  resume = -> void
+    rl::ResumeAudioStream(@_state.handle)
+
+  stop = -> void
+    rl::StopAudioStream(@_state.handle)
+
+  is_playing = -> bool
+    rl::IsAudioStreamPlaying(@_state.handle)
+
+  is_processed = -> bool
+    rl::IsAudioStreamProcessed(@_state.handle)
+
+  set_volume = (volumen: float) -> void
+    rl::SetAudioStreamVolume(@_state.handle, volumen)
+
+  set_pitch = (pitch: float) -> void
+    rl::SetAudioStreamPitch(@_state.handle, pitch)
+
+  set_pan = (pan: float) -> void
+    rl::SetAudioStreamPan(@_state.handle, pan)
+
+  update = (datos: raw<void>, frames: int) -> void
+    rl::UpdateAudioStream(@_state.handle, datos, frames)
+
+load_audio_stream = (sample_rate: uint32_t, sample_size: uint32_t, canales: uint32_t) -> AudioStreamHandle
+  AudioStreamHandle(rl::LoadAudioStream(sample_rate, sample_size, canales))
