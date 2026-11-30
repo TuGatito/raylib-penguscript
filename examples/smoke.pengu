@@ -1,0 +1,19 @@
+invoke "std/io"
+invoke "../native/raylib.d"
+invoke "../native/raygui.d"
+invoke "../native/raymath.d"
+invoke "../native/rcamera.d"
+invoke "../native/rlgl.d"
+
+main = -> void
+  io::println("raylib: #{raylib::RAYLIB_VERSION}")
+  io::println("color: #{raylib::ColorToInt(raylib::RED)}")
+  suma = raymath::Vector2Add(raylib::Vector2(float::from(1.0), float::from(2.0)), raylib::Vector2(float::from(3.0), float::from(4.0)))
+  io::println("vector: #{suma.x} #{suma.y}")
+  unsafe
+    raygui::GuiSetStyle(raygui::GuiControl::DEFAULT as int, raygui::GuiDefaultProperty::TEXT_SIZE as int, 20)
+  io::println("rlgl: #{rlgl::rlGetVersion()}")
+  mut camera = raylib::Camera(raylib::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), raylib::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), raylib::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(60.0), 0)
+  unsafe
+    rcamera::CameraMoveForward(raw<raylib::Camera3D>(ref(camera)), float::from(2.0), false)
+  io::println("camera: #{camera.position.z}")

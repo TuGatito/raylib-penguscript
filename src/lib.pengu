@@ -1,0 +1,14 @@
+realm raylib_pengu
+
+-- Raw bindings generated with `pengu bindgen`. Each header keeps its own realm,
+-- so applications can invoke the modules directly:
+--   invoke "native/raylib.d"    -> raylib::InitWindow(...)
+--   invoke "native/raygui.d"    -> raygui::GuiButton(...)
+--   invoke "native/raymath.d"   -> raymath::Vector2Add(...)
+--   invoke "native/rcamera.d"   -> rcamera::CameraMoveForward(...)
+--   invoke "native/rlgl.d"      -> rlgl::rlBegin(...)
+invoke "native/raylib.d"
+invoke "native/raygui.d"
+invoke "native/raymath.d"
+invoke "native/rcamera.d"
+invoke "native/rlgl.d"

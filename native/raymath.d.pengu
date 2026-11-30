@@ -1,0 +1,163 @@
+-- Enlaces generados por «pengu bindgen» desde raymath.h.
+-- Plataforma: linux x64 (LP64).
+-- No edites este archivo a mano: vuelve a ejecutar bindgen.
+
+realm raymath
+
+invoke "native/raylib.d"
+
+rune float3
+  v: array<float, 3>
+
+rune float16
+  v: array<float, 16>
+
+define EPSILON: double = 0.000001
+
+extern "C"
+  Clamp = (value: float, min: float, max: float) -> float
+  Lerp = (start: float, end: float, amount: float) -> float
+  Normalize = (value: float, start: float, end: float) -> float
+  Remap = (value: float, inputStart: float, inputEnd: float, outputStart: float, outputEnd: float) -> float
+  Wrap = (value: float, min: float, max: float) -> float
+  FloatEquals = (x: float, y: float) -> int
+  Vector2Zero = () -> raylib::Vector2
+  Vector2One = () -> raylib::Vector2
+  Vector2Add = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2AddValue = (v: raylib::Vector2, add: float) -> raylib::Vector2
+  Vector2Subtract = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2SubtractValue = (v: raylib::Vector2, sub: float) -> raylib::Vector2
+  Vector2Length = (v: raylib::Vector2) -> float
+  Vector2LengthSqr = (v: raylib::Vector2) -> float
+  Vector2DotProduct = (v1: raylib::Vector2, v2: raylib::Vector2) -> float
+  Vector2CrossProduct = (v1: raylib::Vector2, v2: raylib::Vector2) -> float
+  Vector2Distance = (v1: raylib::Vector2, v2: raylib::Vector2) -> float
+  Vector2DistanceSqr = (v1: raylib::Vector2, v2: raylib::Vector2) -> float
+  Vector2Angle = (v1: raylib::Vector2, v2: raylib::Vector2) -> float
+  Vector2LineAngle = (start: raylib::Vector2, end: raylib::Vector2) -> float
+  Vector2Scale = (v: raylib::Vector2, scale: float) -> raylib::Vector2
+  Vector2Multiply = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2Negate = (v: raylib::Vector2) -> raylib::Vector2
+  Vector2Divide = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2Normalize = (v: raylib::Vector2) -> raylib::Vector2
+  Vector2Transform = (v: raylib::Vector2, mat: raylib::Matrix) -> raylib::Vector2
+  Vector2Lerp = (v1: raylib::Vector2, v2: raylib::Vector2, amount: float) -> raylib::Vector2
+  Vector2Reflect = (v: raylib::Vector2, normal: raylib::Vector2) -> raylib::Vector2
+  Vector2Min = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2Max = (v1: raylib::Vector2, v2: raylib::Vector2) -> raylib::Vector2
+  Vector2Rotate = (v: raylib::Vector2, angle: float) -> raylib::Vector2
+  Vector2MoveTowards = (v: raylib::Vector2, target: raylib::Vector2, maxDistance: float) -> raylib::Vector2
+  Vector2Invert = (v: raylib::Vector2) -> raylib::Vector2
+  Vector2Clamp = (v: raylib::Vector2, min: raylib::Vector2, max: raylib::Vector2) -> raylib::Vector2
+  Vector2ClampValue = (v: raylib::Vector2, min: float, max: float) -> raylib::Vector2
+  Vector2Equals = (p: raylib::Vector2, q: raylib::Vector2) -> int
+  Vector2Refract = (v: raylib::Vector2, n: raylib::Vector2, r: float) -> raylib::Vector2
+  Vector3Zero = () -> raylib::Vector3
+  Vector3One = () -> raylib::Vector3
+  Vector3Add = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3AddValue = (v: raylib::Vector3, add: float) -> raylib::Vector3
+  Vector3Subtract = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3SubtractValue = (v: raylib::Vector3, sub: float) -> raylib::Vector3
+  Vector3Scale = (v: raylib::Vector3, scalar: float) -> raylib::Vector3
+  Vector3Multiply = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3CrossProduct = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3Perpendicular = (v: raylib::Vector3) -> raylib::Vector3
+  Vector3Length = (v: raylib::Vector3) -> float
+  Vector3LengthSqr = (v: raylib::Vector3) -> float
+  Vector3DotProduct = (v1: raylib::Vector3, v2: raylib::Vector3) -> float
+  Vector3Distance = (v1: raylib::Vector3, v2: raylib::Vector3) -> float
+  Vector3DistanceSqr = (v1: raylib::Vector3, v2: raylib::Vector3) -> float
+  Vector3Angle = (v1: raylib::Vector3, v2: raylib::Vector3) -> float
+  Vector3Negate = (v: raylib::Vector3) -> raylib::Vector3
+  Vector3Divide = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3Normalize = (v: raylib::Vector3) -> raylib::Vector3
+  Vector3Project = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3Reject = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3OrthoNormalize = (v1: raw<raylib::Vector3>, v2: raw<raylib::Vector3>) -> void
+  Vector3Transform = (v: raylib::Vector3, mat: raylib::Matrix) -> raylib::Vector3
+  Vector3RotateByQuaternion = (v: raylib::Vector3, q: raylib::Vector4) -> raylib::Vector3
+  Vector3RotateByAxisAngle = (v: raylib::Vector3, axis: raylib::Vector3, angle: float) -> raylib::Vector3
+  Vector3MoveTowards = (v: raylib::Vector3, target: raylib::Vector3, maxDistance: float) -> raylib::Vector3
+  Vector3Lerp = (v1: raylib::Vector3, v2: raylib::Vector3, amount: float) -> raylib::Vector3
+  Vector3CubicHermite = (v1: raylib::Vector3, tangent1: raylib::Vector3, v2: raylib::Vector3, tangent2: raylib::Vector3, amount: float) -> raylib::Vector3
+  Vector3Reflect = (v: raylib::Vector3, normal: raylib::Vector3) -> raylib::Vector3
+  Vector3Min = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3Max = (v1: raylib::Vector3, v2: raylib::Vector3) -> raylib::Vector3
+  Vector3Barycenter = (p: raylib::Vector3, a: raylib::Vector3, b: raylib::Vector3, c: raylib::Vector3) -> raylib::Vector3
+  Vector3Unproject = (source: raylib::Vector3, projection: raylib::Matrix, view: raylib::Matrix) -> raylib::Vector3
+  Vector3ToFloatV = (v: raylib::Vector3) -> float3
+  Vector3Invert = (v: raylib::Vector3) -> raylib::Vector3
+  Vector3Clamp = (v: raylib::Vector3, min: raylib::Vector3, max: raylib::Vector3) -> raylib::Vector3
+  Vector3ClampValue = (v: raylib::Vector3, min: float, max: float) -> raylib::Vector3
+  Vector3Equals = (p: raylib::Vector3, q: raylib::Vector3) -> int
+  Vector3Refract = (v: raylib::Vector3, n: raylib::Vector3, r: float) -> raylib::Vector3
+  Vector4Zero = () -> raylib::Vector4
+  Vector4One = () -> raylib::Vector4
+  Vector4Add = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4AddValue = (v: raylib::Vector4, add: float) -> raylib::Vector4
+  Vector4Subtract = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4SubtractValue = (v: raylib::Vector4, add: float) -> raylib::Vector4
+  Vector4Length = (v: raylib::Vector4) -> float
+  Vector4LengthSqr = (v: raylib::Vector4) -> float
+  Vector4DotProduct = (v1: raylib::Vector4, v2: raylib::Vector4) -> float
+  Vector4Distance = (v1: raylib::Vector4, v2: raylib::Vector4) -> float
+  Vector4DistanceSqr = (v1: raylib::Vector4, v2: raylib::Vector4) -> float
+  Vector4Scale = (v: raylib::Vector4, scale: float) -> raylib::Vector4
+  Vector4Multiply = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4Negate = (v: raylib::Vector4) -> raylib::Vector4
+  Vector4Divide = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4Normalize = (v: raylib::Vector4) -> raylib::Vector4
+  Vector4Min = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4Max = (v1: raylib::Vector4, v2: raylib::Vector4) -> raylib::Vector4
+  Vector4Lerp = (v1: raylib::Vector4, v2: raylib::Vector4, amount: float) -> raylib::Vector4
+  Vector4MoveTowards = (v: raylib::Vector4, target: raylib::Vector4, maxDistance: float) -> raylib::Vector4
+  Vector4Invert = (v: raylib::Vector4) -> raylib::Vector4
+  Vector4Equals = (p: raylib::Vector4, q: raylib::Vector4) -> int
+  MatrixDeterminant = (mat: raylib::Matrix) -> float
+  MatrixTrace = (mat: raylib::Matrix) -> float
+  MatrixTranspose = (mat: raylib::Matrix) -> raylib::Matrix
+  MatrixInvert = (mat: raylib::Matrix) -> raylib::Matrix
+  MatrixIdentity = () -> raylib::Matrix
+  MatrixAdd = (left: raylib::Matrix, right: raylib::Matrix) -> raylib::Matrix
+  MatrixSubtract = (left: raylib::Matrix, right: raylib::Matrix) -> raylib::Matrix
+  MatrixMultiply = (left: raylib::Matrix, right: raylib::Matrix) -> raylib::Matrix
+  MatrixMultiplyValue = (left: raylib::Matrix, value: float) -> raylib::Matrix
+  MatrixTranslate = (x: float, y: float, z: float) -> raylib::Matrix
+  MatrixRotate = (axis: raylib::Vector3, angle: float) -> raylib::Matrix
+  MatrixRotateX = (angle: float) -> raylib::Matrix
+  MatrixRotateY = (angle: float) -> raylib::Matrix
+  MatrixRotateZ = (angle: float) -> raylib::Matrix
+  MatrixRotateXYZ = (angle: raylib::Vector3) -> raylib::Matrix
+  MatrixRotateZYX = (angle: raylib::Vector3) -> raylib::Matrix
+  MatrixScale = (x: float, y: float, z: float) -> raylib::Matrix
+  MatrixFrustum = (left: float, right: float, bottom: float, top: float, nearPlane: float, farPlane: float) -> raylib::Matrix
+  MatrixPerspective = (fovY: float, aspect: float, nearPlane: float, farPlane: float) -> raylib::Matrix
+  MatrixOrtho = (left: float, right: float, bottom: float, top: float, nearPlane: float, farPlane: float) -> raylib::Matrix
+  MatrixLookAt = (eye: raylib::Vector3, target: raylib::Vector3, up: raylib::Vector3) -> raylib::Matrix
+  MatrixToFloatV = (mat: raylib::Matrix) -> float16
+  QuaternionAdd = (q1: raylib::Vector4, q2: raylib::Vector4) -> raylib::Vector4
+  QuaternionAddValue = (q: raylib::Vector4, add: float) -> raylib::Vector4
+  QuaternionSubtract = (q1: raylib::Vector4, q2: raylib::Vector4) -> raylib::Vector4
+  QuaternionSubtractValue = (q: raylib::Vector4, sub: float) -> raylib::Vector4
+  QuaternionIdentity = () -> raylib::Vector4
+  QuaternionLength = (q: raylib::Vector4) -> float
+  QuaternionNormalize = (q: raylib::Vector4) -> raylib::Vector4
+  QuaternionInvert = (q: raylib::Vector4) -> raylib::Vector4
+  QuaternionMultiply = (q1: raylib::Vector4, q2: raylib::Vector4) -> raylib::Vector4
+  QuaternionScale = (q: raylib::Vector4, mul: float) -> raylib::Vector4
+  QuaternionDivide = (q1: raylib::Vector4, q2: raylib::Vector4) -> raylib::Vector4
+  QuaternionLerp = (q1: raylib::Vector4, q2: raylib::Vector4, amount: float) -> raylib::Vector4
+  QuaternionNlerp = (q1: raylib::Vector4, q2: raylib::Vector4, amount: float) -> raylib::Vector4
+  QuaternionSlerp = (q1: raylib::Vector4, q2: raylib::Vector4, amount: float) -> raylib::Vector4
+  QuaternionCubicHermiteSpline = (q1: raylib::Vector4, outTangent1: raylib::Vector4, q2: raylib::Vector4, inTangent2: raylib::Vector4, t: float) -> raylib::Vector4
+  QuaternionFromVector3ToVector3 = (from_: raylib::Vector3, to: raylib::Vector3) -> raylib::Vector4
+  QuaternionFromMatrix = (mat: raylib::Matrix) -> raylib::Vector4
+  QuaternionToMatrix = (q: raylib::Vector4) -> raylib::Matrix
+  QuaternionFromAxisAngle = (axis: raylib::Vector3, angle: float) -> raylib::Vector4
+  QuaternionToAxisAngle = (q: raylib::Vector4, outAxis: raw<raylib::Vector3>, outAngle: raw<float>) -> void
+  QuaternionFromEuler = (pitch: float, yaw: float, roll: float) -> raylib::Vector4
+  QuaternionToEuler = (q: raylib::Vector4) -> raylib::Vector3
+  QuaternionTransform = (q: raylib::Vector4, mat: raylib::Matrix) -> raylib::Vector4
+  QuaternionEquals = (p: raylib::Vector4, q: raylib::Vector4) -> int
+  MatrixCompose = (translation: raylib::Vector3, rotation: raylib::Vector4, scale: raylib::Vector3) -> raylib::Matrix
+  MatrixDecompose = (mat: raylib::Matrix, translation: raw<raylib::Vector3>, rotation: raw<raylib::Vector4>, scale: raw<raylib::Vector3>) -> void

@@ -1,0 +1,21 @@
+-- Enlaces generados por «pengu bindgen» desde rcamera.h.
+-- Plataforma: linux x64 (LP64).
+-- No edites este archivo a mano: vuelve a ejecutar bindgen.
+
+realm rcamera
+
+invoke "native/raylib.d"
+
+extern "C"
+  GetCameraForward = (camera: raw<raylib::Camera3D>) -> raylib::Vector3
+  GetCameraUp = (camera: raw<raylib::Camera3D>) -> raylib::Vector3
+  GetCameraRight = (camera: raw<raylib::Camera3D>) -> raylib::Vector3
+  CameraMoveForward = (camera: raw<raylib::Camera3D>, distance: float, moveInWorldPlane: bool) -> void
+  CameraMoveUp = (camera: raw<raylib::Camera3D>, distance: float) -> void
+  CameraMoveRight = (camera: raw<raylib::Camera3D>, distance: float, moveInWorldPlane: bool) -> void
+  CameraMoveToTarget = (camera: raw<raylib::Camera3D>, delta: float) -> void
+  CameraYaw = (camera: raw<raylib::Camera3D>, angle: float, rotateAroundTarget: bool) -> void
+  CameraPitch = (camera: raw<raylib::Camera3D>, angle: float, lockView: bool, rotateAroundTarget: bool, rotateUp: bool) -> void
+  CameraRoll = (camera: raw<raylib::Camera3D>, angle: float) -> void
+  GetCameraViewMatrix = (camera: raw<raylib::Camera3D>) -> raylib::Matrix
+  GetCameraProjectionMatrix = (camera: raw<raylib::Camera3D>, aspect: float) -> raylib::Matrix

@@ -50,3 +50,9 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# PenguScript build cache
+.pengu-cache/
+
+# Native libraries built locally
+native/lib/

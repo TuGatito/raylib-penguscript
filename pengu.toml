@@ -1,0 +1,18 @@
+[package]
+name = "raylib-penguscript"
+version = "0.1.0"
+type = "lib"
+kind = "cpp"
+entry = "src/lib.pengu"
+description = "PenguScript bindings for raylib, raymath, rcamera, rlgl and raygui"
+license = "Zlib"
+
+[native]
+static_libs = ["native/lib/libraygui.a", "native/lib/libraylib.a"]
+links = ["GL", "m", "pthread", "dl", "rt", "X11", "Xrandr", "Xinerama", "Xcursor", "Xi"]
+
+# En un sistema sin los paquetes de desarrollo (mesa-libGL-devel, libX11-devel,
+# ...) no existen los enlaces `libGL.so`; `scripts/setup-linux.sh` los crea en
+# este directorio a partir de los .so.N del sistema.
+[native.linux]
+lib_dirs = ["native/lib/linker"]

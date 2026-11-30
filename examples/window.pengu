@@ -1,0 +1,32 @@
+invoke "std/io"
+invoke "std/ffi"
+invoke "../native/raylib.d"
+invoke "../native/raygui.d"
+
+const ANCHO = 900
+const ALTO = 600
+
+main = -> void
+  raylib::InitWindow(ANCHO, ALTO, "raylib + PenguScript")
+  raylib::SetTargetFPS(60)
+  mut texto = ffi::cstring("Hola desde PenguScript", size_t::from(128))
+  mut activo = false
+  mut frames = 0
+
+  while not raylib::WindowShouldClose()
+    frames += 1
+    if frames > 180
+      break
+    raylib::BeginDrawing()
+    raylib::ClearBackground(raylib::RAYWHITE)
+    raylib::DrawText("raylib #{raylib::RAYLIB_VERSION} + raygui", 40, 40, 30, raylib::DARKGRAY)
+    if raygui::GuiButton(raylib::Rectangle(float::from(40.0), float::from(100.0), float::from(220.0), float::from(40.0)), "Boton") == 1
+      io::println("boton")
+    unsafe
+      if raygui::GuiCheckBox(raylib::Rectangle(float::from(40.0), float::from(160.0), float::from(30.0), float::from(30.0)), "activo", raw<bool>(ref(activo))) == 1
+        io::println("checkbox: #{activo}")
+    if raygui::GuiTextBox(raylib::Rectangle(float::from(40.0), float::from(210.0), float::from(320.0), float::from(40.0)), mut ref(texto), 128, true) == 1
+      io::println("texto: #{texto.text()}")
+    raylib::EndDrawing()
+
+  raylib::CloseWindow()
