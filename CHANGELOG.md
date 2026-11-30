@@ -49,6 +49,18 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `examples/phase3.pengu`: mueve y rota una cámara alrededor de un cubo,
   imprime ejes y matrices, y demuestra que copiar una `CameraRig` no modifica
   la original.
+- Fase 4: `examples/showcase.pengu`, demo integrada con ventana, cámara, cubo,
+  rejilla, imagen generada, textura, render texture, fuente, `TextInput`,
+  checkbox, slider, barra de progreso, botón de reinicio, icono y captura
+  automática. Se cierra sola a los 240 frames.
+- `tests/headless.pengu`: pruebas de `TextInput`, resultados de raygui y
+  `CameraRig` sin abrir ventana.
+- `tests/graphics.pengu`: valida imagen, textura, render texture, fuente y
+  modelo, dibuja durante 20 frames y cierra la ventana.
+- `scripts/verify.sh`: ejecuta formato, diagnósticos y tests; los gráficos solo
+  con `DISPLAY` y se pueden omitir con `PENGU_SKIP_GRAPHICS=1`.
+- `docs/raylib_ext.md`, `docs/raygui_ext.md`, `docs/rcamera_ext.md` y
+  `docs/verificacion.md`, enlazados desde el README.
 
 ### Verificado
 
@@ -64,6 +76,14 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `pengu run examples/phase3.pengu` dibuja el cubo y la rejilla, imprime la
   cámara original y la copia modificada, y cierra sin errores; la captura
   `/tmp/pengu-raylib-phase3.png` muestra la cámara orbitando el cubo.
+- `pengu run tests/headless.pengu` termina con `headless: ok`.
+- `pengu run tests/graphics.pengu` termina con `graphics: ok (21 frames)` y
+  libera modelo, render texture, texturas y ventana.
+- `pengu run examples/showcase.pengu` termina con `showcase: 241 frames`; la
+  captura `/tmp/pengu-raylib-showcase.png` muestra la escena 3D, la textura, la
+  render texture y el panel completo de raygui.
+- `scripts/verify.sh` encadena formato, `pengu check`, tests headless y, con
+  `DISPLAY`, tests gráficos.
 
 ### Notas
 

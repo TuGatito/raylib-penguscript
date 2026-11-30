@@ -28,6 +28,15 @@ No sustituyen a los enlaces crudos: `.raw()`, `raygui::Gui*` y
 `rcamera::Camera*` siguen disponibles para cualquier función que no tenga
 wrapper.
 
+## Documentación
+
+| Guía | Contenido |
+|------|-----------|
+| [docs/raylib_ext.md](docs/raylib_ext.md) | Recursos, ciclo de vida, fábricas y límites de `raylib_ext` |
+| [docs/raygui_ext.md](docs/raygui_ext.md) | `TextInput`, controles con `mut`, estilos e iconos |
+| [docs/rcamera_ext.md](docs/rcamera_ext.md) | `CameraRig`, movimientos, matrices y modo 3D |
+| [docs/verificacion.md](docs/verificacion.md) | Tests, `scripts/verify.sh` y solución de problemas |
+
 ## Requisitos
 
 - [PenguScript](../PenguScript) con `bindgen` y soporte de `--include`.
@@ -50,6 +59,7 @@ pengu run examples/phase0.pengu
 pengu run examples/phase1.pengu
 pengu run examples/phase2.pengu
 pengu run examples/phase3.pengu
+pengu run examples/showcase.pengu
 ~~~
 
 `window.pengu` abre una ventana de 900×600 durante 180 frames con texto,
@@ -62,6 +72,23 @@ modelos y streams de audio, y verifica que todos se liberan al terminar.
 raygui, y comprueba el buffer fuera de la ventana. `phase3.pengu` mueve y rota
 una `CameraRig` alrededor de un cubo y demuestra que copiar la cámara no altera
 el original.
+
+`showcase.pengu` es la demo integrada: ventana, cámara, cubo, rejilla, imagen
+generada, textura, render texture, fuente, panel de raygui con `TextInput`,
+checkbox, slider, barra de progreso y botón de reinicio. Se cierra sola a los
+240 frames y guarda una captura en `/tmp/pengu-raylib-showcase.png`.
+
+### Verificación
+
+~~~sh
+./scripts/verify.sh
+~~~
+
+El script comprueba formato, diagnósticos, los tests sin ventana y, si hay
+`DISPLAY`, los tests gráficos. Usa `PENGU_SKIP_GRAPHICS=1` para omitir la
+ventana, `PENGU=/ruta/pengu` para elegir el binario y `TEST_TIMEOUT` /
+`GRAPHICS_TIMEOUT` para ajustar los límites. Los detalles están en
+[docs/verificacion.md](docs/verificacion.md).
 
 ### Capa extendida experimental
 
@@ -280,8 +307,11 @@ native/rcamera.d.pengu API de rcamera
 native/rlgl.d.pengu    API de rlgl
 native/raygui.d.pengu  API de raygui
 native/src/            unidad de implementación de raygui
-examples/              smoke, window, phase0, phase1, phase2 y phase3
+examples/              smoke, window, phase0-3 y showcase
+tests/                 headless.pengu y graphics.pengu
+docs/                  guías de las capas y de verificación
 scripts/setup-linux.sh prepara bibliotecas y enlaces del sistema
+scripts/verify.sh      formato, diagnósticos y tests
 ~~~
 
 ## Uso desde otro proyecto

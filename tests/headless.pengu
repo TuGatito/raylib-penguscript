@@ -1,0 +1,63 @@
+-- Pruebas sin ventana: buffers de raygui y matemática de la cámara.
+--
+-- No inicializa OpenGL ni audio. Se puede ejecutar en cualquier terminal.
+
+invoke "std/io"
+invoke "std/test"
+invoke "../native/raylib.d" as rl
+invoke "../src/raygui_ext"
+invoke "../src/rcamera_ext"
+
+main = -> void
+-- TextInput: buffer, longitud, capacidad y ciclo set/clear.
+  mut nombre = raygui_ext::text_input("pengu", 32)
+  test::is_true(nombre.text() == "pengu", "el texto inicial no coincide")
+  test::is_true(nombre.len() == size_t::from(5), "la longitud inicial no coincide")
+  test::is_true(nombre.max_len() == 32, "max_len no coincide")
+  test::is_true(nombre.capacity() >= size_t::from(32), "capacity es demasiado pequeña")
+  test::is_false(nombre.is_empty(), "el buffer no debería estar vacío")
+
+  nombre.set("hola")
+  test::is_true(nombre.text() == "hola", "set no actualizó el texto")
+  test::is_true(nombre.len() == size_t::from(4), "set no actualizó la longitud")
+
+  nombre.clear()
+  test::is_true(nombre.is_empty(), "clear no vació el buffer")
+  test::is_true(nombre.len() == size_t::from(0), "clear no puso len a cero")
+
+  -- Resultados de raygui: son un bitmask.
+  test::is_true(raygui_ext::is_pressed(raygui_ext::RESULT_PRESSED), "pressed no detectado")
+  test::is_false(raygui_ext::is_pressed(raygui_ext::RESULT_CHANGED), "changed no es pressed")
+  test::is_true(raygui_ext::is_changed(raygui_ext::RESULT_CHANGED), "changed no detectado")
+  test::is_true(raygui_ext::is_tab_close(raygui_ext::RESULT_TAB_CLOSE), "tab-close no detectado")
+  test::is_true(raygui_ext::is_changed(6), "el bitmask combinado no se detecta")
+
+  -- CameraRig: construcción, movimiento y copia por valor.
+  mut camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  test::is_true(camara.fovy() == float::from(45.0), "fovy inicial incorrecto")
+  test::is_true(camara.projection() == 0, "la proyección inicial no es perspectiva")
+  test::is_true(camara.forward().z == float::from(-1.0), "forward inicial incorrecto")
+
+  camara.move_forward(float::from(1.0), true)
+  test::is_true(camara.position().z == float::from(-1.0), "move_forward no avanzó en Z")
+
+  mut copia = camara
+  copia.move_forward(float::from(2.0), true)
+  test::is_true(camara.position().z == float::from(-1.0), "la copia modificó la cámara original")
+  test::is_true(copia.position().z == float::from(-3.0), "la copia no avanzó")
+
+  copia.set_fovy(float::from(60.0))
+  test::is_true(camara.fovy() == float::from(45.0), "set_fovy afectó al original")
+  test::is_true(copia.fovy() == float::from(60.0), "set_fovy no actualizó la copia")
+
+  vista = camara.view_matrix()
+  proyeccion = camara.projection_matrix(float::from(1.5))
+  test::is_true(vista.m15 == float::from(1.0), "la matriz de vista no es afín")
+  test::is_true(proyeccion.m0 > float::from(0.0), "la matriz de proyección no es válida")
+
+  otra = rcamera_ext::camera_look_at(rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+  test::is_true(otra.fovy() == float::from(45.0), "camera_look_at no usa fovy 45")
+  test::is_true(otra.forward().z < float::from(0.0), "camera_look_at no mira hacia el origen")
+
+  io::println("headless: ok")

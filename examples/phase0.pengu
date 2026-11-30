@@ -48,28 +48,15 @@ main = -> void
       if frames == 1
         io::println("copia: #{copia.id()}")
 
-    -- La copia ya murió. Si el estado compartido se hubiera liberado antes de
-    -- tiempo, este dibujo fallaría o la textura dejaría de verse.
+        -- La copia ya murió. Si el estado compartido se hubiera liberado antes de
+        -- tiempo, este dibujo fallaría o la textura dejaría de verse.
     textura.draw(240, 60, rl::WHITE)
 
-    fuente.draw(
-      "Fase 0: recurso compartido",
-      rl::Vector2(float::from(40.0), float::from(160.0)),
-      float::from(24.0),
-      float::from(2.0),
-      rl::DARKGRAY
-    )
+    fuente.draw("Fase 0: recurso compartido", rl::Vector2(float::from(40.0), float::from(160.0)), float::from(24.0), float::from(2.0), rl::DARKGRAY)
 
     -- Dibujo directo con la fuente por defecto después de que muriera el
     -- wrapper temporal: comprueba que nadie la descargó.
-    rl::DrawTextEx(
-      rl::GetFontDefault(),
-      "fuente por defecto intacta",
-      rl::Vector2(float::from(40.0), float::from(210.0)),
-      float::from(20.0),
-      float::from(2.0),
-      rl::DARKGRAY
-    )
+    rl::DrawTextEx(rl::GetFontDefault(), "fuente por defecto intacta", rl::Vector2(float::from(40.0), float::from(210.0)), float::from(20.0), float::from(2.0), rl::DARKGRAY)
 
     rl::EndDrawing()
 

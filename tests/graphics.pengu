@@ -1,0 +1,56 @@
+-- Pruebas gráficas mínimas: crean una ventana y recursos reales de raylib.
+--
+-- Se autolimita a 20 frames para poder ejecutarse en una sesión con DISPLAY.
+-- `scripts/verify.sh` la omite si no hay entorno gráfico.
+
+invoke "std/io"
+invoke "std/test"
+invoke "../native/raylib.d" as rl
+invoke "../src/raylib_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(480, 320, "raylib-penguscript: graphics")
+  ventana.set_target_fps(60)
+
+  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  test::is_true(imagen.is_valid(), "la imagen generada no es válida")
+  test::equal<int>(imagen.width(), 64, "ancho de imagen incorrecto")
+  test::equal<int>(imagen.height(), 64, "alto de imagen incorrecto")
+
+  textura = imagen.to_texture()
+  test::is_true(textura.is_valid(), "la textura no es válida")
+  test::equal<int>(textura.width(), 64, "ancho de textura incorrecto")
+  test::equal<int>(textura.height(), 64, "alto de textura incorrecto")
+
+  render = raylib_ext::render_texture(160, 100)
+  test::is_true(render.is_valid(), "la render texture no es válida")
+  test::equal<int>(render.width(), 160, "ancho de render texture incorrecto")
+  test::equal<int>(render.height(), 100, "alto de render texture incorrecto")
+
+  pintar_render = () -> void
+    rl::ClearBackground(rl::DARKBLUE)
+    textura.draw(48, 18, rl::WHITE)
+  render.with(pintar_render)
+
+  fuente = raylib_ext::default_font()
+  test::is_true(fuente.is_valid(), "la fuente por defecto no es válida")
+  test::is_true(fuente.glyph_count() > 0, "la fuente por defecto no tiene glifos")
+
+  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.0), float::from(1.0), float::from(1.0)))
+  test::is_true(modelo.is_valid(), "el modelo generado no es válido")
+  test::is_true(modelo.mesh_count() > 0, "el modelo no tiene mallas")
+
+  mut frames = 0
+  while not ventana.should_close()
+    frames += 1
+    if frames > 20
+      break
+
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
+    textura.draw(40, 40, rl::WHITE)
+    render.draw(140, 40, rl::WHITE)
+    fuente.draw("graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
+    ventana.end_drawing()
+
+  io::println("graphics: ok (#{frames} frames)")
