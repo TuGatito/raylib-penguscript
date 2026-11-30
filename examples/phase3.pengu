@@ -1,0 +1,77 @@
+-- Fase 3: cámara 3D segura sobre rcamera.
+--
+-- `rcamera` trabaja con `raw<Camera3D>` y obliga a `unsafe` en cada llamada.
+-- `rcamera_ext::CameraRig` guarda la cámara por valor y expone métodos seguros
+-- para moverla, consultar sus ejes y obtener sus matrices.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../native/raymath.d" as rm
+invoke "../src/raylib_ext"
+invoke "../src/rcamera_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(900, 560, "Fase 3: rcamera")
+  ventana.set_target_fps(60)
+
+  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.5), float::from(1.5), float::from(1.5)))
+  io::println("modelo válido: #{modelo.is_valid()}")
+
+  -- Constructor con todos los campos y fábrica con valores habituales.
+  mut camara = rcamera_ext::camera(rl::Vector3(float::from(3.5), float::from(2.5), float::from(3.5)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Copiar una cámara copia sus campos: mover la copia no altera el original.
+  mut copia = camara
+  copia.move_forward(float::from(0.75), true)
+  copia.move_up(float::from(0.25))
+  copia.move_right(float::from(0.5), true)
+  copia.move_to_target(float::from(0.1))
+  copia.yaw(float::from(12.0), false)
+  copia.pitch(float::from(6.0), false, false, true)
+  copia.roll(float::from(4.0))
+  copia.set_position(rl::Vector3(float::from(4.0), float::from(3.0), float::from(4.0)))
+  copia.set_target(rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)))
+  copia.set_up(rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)))
+  copia.set_fovy(float::from(50.0))
+  copia.set_projection(0)
+
+  io::println("original: x=#{camara.position().x} y=#{camara.position().y} z=#{camara.position().z}")
+  io::println("copia:    x=#{copia.position().x} y=#{copia.position().y} z=#{copia.position().z}")
+  io::println("fovy original/copia: #{camara.fovy()} / #{copia.fovy()}")
+  io::println("forward: x=#{camara.forward().x} y=#{camara.forward().y} z=#{camara.forward().z}")
+  io::println("up:      x=#{camara.up_vector().x} y=#{camara.up_vector().y} z=#{camara.up_vector().z}")
+  io::println("right:   x=#{camara.right().x} y=#{camara.right().y} z=#{camara.right().z}")
+
+  vista = camara.view_matrix()
+  proyeccion = camara.projection_matrix(float::from(900.0 / 560.0))
+  io::println("vista m0=#{vista.m0} m15=#{vista.m15}")
+  io::println("proyección m0=#{proyeccion.m0} m15=#{proyeccion.m15}")
+
+  dibujar = () -> void
+    rl::DrawGrid(20, float::from(1.0))
+    modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+
+  mut frames = 0
+  while not ventana.should_close()
+    frames += 1
+    if frames > 180
+      break
+
+    camara.yaw(float::from(0.35), true)
+
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
+
+    camara.with(dibujar)
+
+    rl::DrawText("Fase 3: rcamera con CameraRig segura", 20, 20, 22, rl::DARKGRAY)
+    rl::DrawText("forward: #{camara.forward().x}, #{camara.forward().z}", 20, 50, 18, rl::GRAY)
+    rl::DrawText("posición: #{camara.position().x}, #{camara.position().z}", 20, 74, 18, rl::GRAY)
+
+    ventana.end_drawing()
+
+    if frames == 60
+      ventana.take_screenshot("/tmp/pengu-raylib-phase3.png")
+
+  io::println("frames: #{frames}")
+  io::println("posición final: x=#{camara.position().x} y=#{camara.position().y} z=#{camara.position().z}")

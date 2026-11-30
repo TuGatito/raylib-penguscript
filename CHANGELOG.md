@@ -41,6 +41,14 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `examples/phase2.pengu`: panel con botón, checkbox, toggle, slider, barra de
   progreso, value box, spinner, `TextInput`, selector de color, value box float
   e icono; además prueba `set`/`clear`/`len` del buffer fuera de la ventana.
+- Fase 3: capa `rcamera_ext` con `CameraRig`, una cámara 3D por valor. Expone
+  `camera`/`camera_look_at`, acceso y edición de campos, `forward`,
+  `up_vector`, `right`, `move_forward`, `move_up`, `move_right`,
+  `move_to_target`, `yaw`, `pitch`, `roll`, `view_matrix`,
+  `projection_matrix`, `begin_mode`, `end_mode` y `with`.
+- `examples/phase3.pengu`: mueve y rota una cámara alrededor de un cubo,
+  imprime ejes y matrices, y demuestra que copiar una `CameraRig` no modifica
+  la original.
 
 ### Verificado
 
@@ -53,6 +61,9 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `pengu run examples/phase2.pengu` dibuja y cierra correctamente; la captura
   `/tmp/pengu-raylib-phase2.png` muestra los controles, el color picker y el
   icono. La prueba de buffer imprime `'hola' len=4 max=16`, luego vacío.
+- `pengu run examples/phase3.pengu` dibuja el cubo y la rejilla, imprime la
+  cámara original y la copia modificada, y cierra sin errores; la captura
+  `/tmp/pengu-raylib-phase3.png` muestra la cámara orbitando el cubo.
 
 ### Notas
 
@@ -69,6 +80,11 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `raygui_ext` no reexporta los enums de raygui: para estilos tipados hay que
   invocar también `native/raygui.d` y usar `raygui::GuiControl`,
   `GuiDefaultProperty`, etc.
+- La cámara se llama `CameraRig` y no `Camera` porque el compilador reduce los
+  tipos importados cualificados a su nombre simple y `Camera` choca con el
+  alias `Camera = Camera3D` de raylib. `CameraRig` es un valor copiable;
+  `with`/`begin_mode`/`end_mode` delegan en `BeginMode3D` y no capturan la
+  cámara.
 
 ## 0.1.0
 

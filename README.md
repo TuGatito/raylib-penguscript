@@ -12,7 +12,7 @@ generados con `pengu bindgen`. Incluye cinco módulos independientes:
 | `raygui` | `raygui.h` | 61 |
 
 Los archivos `native/*.d.pengu` son la API generada y se usan directamente con
-los nombres y tipos de C. Además hay dos capas experimentales, aditivas y
+los nombres y tipos de C. Además hay tres capas experimentales, aditivas y
 opcionales:
 
 - `src/raylib_ext.pengu`: recursos de ciclo de vida automático (ventana,
@@ -21,9 +21,12 @@ opcionales:
 - `src/raygui_ext.pengu`: controles con estado (`TextInput`), funciones que
   aceptan `mut` en lugar de punteros crudos, estilos tipados y resultados con
   bits.
+- `src/rcamera_ext.pengu`: `CameraRig`, una cámara 3D por valor con métodos
+  seguros para mover, rotar, consultar ejes y obtener matrices.
 
-No sustituyen a los enlaces crudos: `.raw()` y `raygui::Gui*` siguen
-disponibles para cualquier función que no tenga wrapper.
+No sustituyen a los enlaces crudos: `.raw()`, `raygui::Gui*` y
+`rcamera::Camera*` siguen disponibles para cualquier función que no tenga
+wrapper.
 
 ## Requisitos
 
@@ -46,6 +49,7 @@ pengu run examples/window.pengu
 pengu run examples/phase0.pengu
 pengu run examples/phase1.pengu
 pengu run examples/phase2.pengu
+pengu run examples/phase3.pengu
 ~~~
 
 `window.pengu` abre una ventana de 900×600 durante 180 frames con texto,
@@ -55,7 +59,9 @@ prueba la copia de recursos, la fuente por defecto y el orden de destrucción.
 `phase1.pengu` ejercita imágenes, texturas, render textures, fuentes, shaders,
 modelos y streams de audio, y verifica que todos se liberan al terminar.
 `phase2.pengu` usa `TextInput`, controles con `mut`, estilos tipados e iconos de
-raygui, y comprueba el buffer fuera de la ventana.
+raygui, y comprueba el buffer fuera de la ventana. `phase3.pengu` mueve y rota
+una `CameraRig` alrededor de un cubo y demuestra que copiar la cámara no altera
+el original.
 
 ### Capa extendida experimental
 
@@ -153,6 +159,49 @@ Los resultados de raygui se comprueban con `RESULT_NONE`, `RESULT_PRESSED`,
 Los controles que no aparecen en la tabla se pueden llamar desde
 `raygui::Gui*`; la capa es aditiva.
 
+### Capa rcamera experimental
+
+`raylib::Camera3D` es un valor, pero `rcamera` recibe `raw<Camera3D>` y obliga a
+`unsafe` en cada operación. `CameraRig` guarda la cámara por valor y expone los
+movimientos como métodos seguros. Se llama `CameraRig` para no chocar con el
+alias `Camera` de raylib.
+
+~~~pengu
+invoke "../raylib-penguscript/native/raylib.d" as rl
+invoke "../raylib-penguscript/src/raylib_ext"
+invoke "../raylib-penguscript/src/rcamera_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(800, 450, "Cámara")
+  mut camara = rcamera_ext::camera_look_at(
+    rl::Vector3(float::from(3.5), float::from(2.5), float::from(3.5)),
+    rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+  )
+
+  camara.move_forward(float::from(0.5), true)
+  camara.yaw(float::from(10.0), true)
+
+  dibujar = () -> void
+    rl::DrawGrid(20, float::from(1.0))
+
+  ventana.begin_drawing()
+  ventana.clear_background(rl::RAYWHITE)
+  camara.with(dibujar)
+  ventana.end_drawing()
+~~~
+
+| Grupo | Miembros |
+|-------|----------|
+| Fábricas | `camera`, `camera_look_at` |
+| Campos | `position`, `target`, `up`, `fovy`, `projection`, `set_position`, `set_target`, `look_at`, `set_up`, `set_fovy`, `set_projection` |
+| Ejes | `forward`, `up_vector`, `right` |
+| Movimiento | `move_forward`, `move_up`, `move_right`, `move_to_target`, `yaw`, `pitch`, `roll` |
+| Matrices y modo 3D | `view_matrix`, `projection_matrix`, `begin_mode`, `end_mode`, `with` |
+| Escape hatch | `raw` |
+
+Copiar una `CameraRig` copia sus campos: modificar la copia no altera la
+original.
+
 ### Bibliotecas nativas
 
 `native/lib/libraylib.a` y `native/lib/libraygui.a` no se versionan
@@ -224,13 +273,14 @@ pengu.toml             manifiesto: bibliotecas estáticas y enlaces
 src/lib.pengu          módulo que invoca los cinco reinos
 src/raylib_ext.pengu   capa experimental de recursos con ciclo de vida
 src/raygui_ext.pengu   capa experimental de controles y buffers de raygui
+src/rcamera_ext.pengu  capa experimental de cámara 3D segura
 native/raylib.d.pengu  API de raylib
 native/raymath.d.pengu API de raymath
 native/rcamera.d.pengu API de rcamera
 native/rlgl.d.pengu    API de rlgl
 native/raygui.d.pengu  API de raygui
 native/src/            unidad de implementación de raygui
-examples/              smoke, window, phase0, phase1 y phase2
+examples/              smoke, window, phase0, phase1, phase2 y phase3
 scripts/setup-linux.sh prepara bibliotecas y enlaces del sistema
 ~~~
 
