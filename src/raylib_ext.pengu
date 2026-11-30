@@ -1,0 +1,74 @@
+-- Capa extendida de raylib: recursos con ciclo de vida automático.
+--
+-- Los bindings crudos de `native/raylib.d` siguen siendo la API base. Este
+-- módulo añade wrappers para los recursos que raylib obliga a liberar a mano
+-- (`Unload*`). La copia de un wrapper comparte el recurso; el último wrapper
+-- vivo lo libera.
+
+realm raylib_ext
+
+invoke "../native/raylib.d" as rl
+
+-- Estado interno de una ventana. Se guarda tras `shared` para que copiar un
+-- `Window` no cierre la ventana mientras otra copia sigue viva.
+rune WindowState
+  destructor
+    rl::CloseWindow()
+
+rune Window
+  _state: shared<WindowState>
+
+  constructor(ancho: int, alto: int, titulo: string)
+    rl::InitWindow(ancho, alto, titulo)
+    @_state = shared<WindowState>()
+
+-- Estado interno de una textura.
+rune TextureState
+  handle: rl::Texture
+
+  destructor
+    if @handle.id > 0
+      rl::UnloadTexture(@handle)
+
+rune TextureHandle
+  _state: shared<TextureState>
+
+  constructor(handle: rl::Texture)
+    @_state = shared<TextureState>(handle)
+
+enchanting TextureHandle
+  raw = -> rl::Texture
+    @_state.handle
+
+  id = -> uint32_t
+    @_state.handle.id
+
+  draw = (x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    rl::DrawTexture(@_state.handle, x, y, tint)
+
+-- Estado interno de una fuente. `owned` distingue las fuentes cargadas de la
+-- fuente por defecto de raylib, que no debe liberarse.
+rune FontState
+  handle: rl::Font
+  owned: bool
+
+  destructor
+    if @owned and @handle.texture.id > 0
+      rl::UnloadFont(@handle)
+
+rune FontHandle
+  _state: shared<FontState>
+
+  constructor(handle: rl::Font, owned: bool)
+    @_state = shared<FontState>(handle, owned)
+
+enchanting FontHandle
+  raw = -> rl::Font
+    @_state.handle
+
+  draw = (texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+    rl::DrawTextEx(@_state.handle, texto, posicion, tamano, espaciado, tint)
+
+-- La fuente por defecto pertenece a raylib: el wrapper no debe descargarla.
+default_font = -> FontHandle
+  FontHandle(rl::GetFontDefault(), false)

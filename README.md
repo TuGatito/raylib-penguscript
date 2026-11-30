@@ -11,8 +11,10 @@ generados con `pengu bindgen`. Incluye cinco módulos independientes:
 | `rlgl` | `rlgl.h` | 163 |
 | `raygui` | `raygui.h` | 61 |
 
-Los archivos `native/*.d.pengu` son la API generada. Todavía no hay un
-envoltorio idiomático: se usan directamente los nombres y tipos de C.
+Los archivos `native/*.d.pengu` son la API generada y se usan directamente con
+los nombres y tipos de C. Además, `src/raylib_ext.pengu` empieza una capa
+experimental con recursos de ciclo de vida automático (`Window`,
+`TextureHandle`, `FontHandle`); es aditiva y no sustituye a los enlaces crudos.
 
 ## Requisitos
 
@@ -32,11 +34,36 @@ envoltorio idiomático: se usan directamente los nombres y tipos de C.
 pengu check examples/smoke.pengu
 pengu run examples/smoke.pengu
 pengu run examples/window.pengu
+pengu run examples/phase0.pengu
 ~~~
 
 `window.pengu` abre una ventana de 900×600 durante 180 frames con texto,
 `GuiButton`, `GuiCheckBox` y `GuiTextBox`. `smoke.pengu` no abre ventana:
-comprueba versiones, colores, `raymath`, `rlgl` y `rcamera`.
+comprueba versiones, colores, `raymath`, `rlgl` y `rcamera`. `phase0.pengu`
+prueba la capa `raylib_ext`: copia de recursos, fuente por defecto y orden de
+destrucción.
+
+### Capa extendida experimental
+
+~~~pengu
+invoke "../raylib-penguscript/native/raylib.d"
+invoke "../raylib-penguscript/src/raylib_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(800, 450, "hola")
+  fuente = raylib_ext::default_font()
+
+  while not raylib::WindowShouldClose()
+    raylib::BeginDrawing()
+    raylib::ClearBackground(raylib::RAYWHITE)
+    fuente.draw("hola", raylib::Vector2(float::from(20.0), float::from(20.0)), float::from(20.0), float::from(2.0))
+    raylib::EndDrawing()
+~~~
+
+`Window`, `TextureHandle` y `FontHandle` son copiables: todas las copias
+comparten el recurso y la última lo libera. `TextureHandle.raw()` y
+`FontHandle.raw()` dan acceso al valor crudo para llamar a cualquier función de
+`raylib`. La fuente por defecto se marca como no propia y nunca se descarga.
 
 ### Bibliotecas nativas
 
@@ -107,6 +134,7 @@ comprometido sigue al día sin reescribirlo.
 ~~~
 pengu.toml             manifiesto: bibliotecas estáticas y enlaces
 src/lib.pengu          módulo que invoca los cinco reinos
+src/raylib_ext.pengu   capa experimental de recursos con ciclo de vida
 native/raylib.d.pengu  API de raylib
 native/raymath.d.pengu API de raymath
 native/rcamera.d.pengu API de rcamera

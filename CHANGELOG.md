@@ -4,6 +4,26 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## No publicado
+
+### Añadido
+
+- Fase 0 de la capa extendida `raylib_ext`: prueba de concepto de recursos con
+  ciclo de vida automático. `Window`, `TextureHandle` y `FontHandle` guardan su
+  estado tras `shared`; las copias comparten el recurso y el último wrapper vivo
+  lo libera.
+- `TextureHandle.raw()`/`FontHandle.raw()` como escape hatch a la API cruda, y
+  `default_font()` para la fuente por defecto, que no se descarga.
+- `examples/phase0.pengu`: comprueba copia de textura, copia de ventana, fuente
+  por defecto intacta tras morir el wrapper y orden de destrucción.
+
+### Notas
+
+- Los nombres `TextureHandle` y `FontHandle` son provisionales. El compilador
+  actual reduce los tipos cualificados a su nombre simple, así que un wrapper
+  local llamado `Texture` o `Font` taparía al tipo crudo homónimo.
+- La capa es aditiva: `native/*.d.pengu` y los ejemplos existentes no cambian.
+
 ## 0.1.0
 
 Primera versión de los enlaces crudos de raylib para PenguScript. Todavía no

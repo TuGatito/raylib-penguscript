@@ -1,0 +1,79 @@
+-- Fase 0: prueba de concepto de la capa extendida.
+--
+-- Comprueba que:
+--   * un recurso envuelto en `shared` se libera una sola vez;
+--   * copiar un wrapper no descarga el recurso original;
+--   * la fuente por defecto no se descarga al morir el wrapper;
+--   * el orden de destrucción (recursos antes que ventana) es correcto.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../src/raylib_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(640, 400, "Fase 0: wrappers raylib")
+  rl::SetTargetFPS(60)
+
+  -- Copiar la ventana comparte su estado; al morir la copia la ventana sigue.
+  do
+    copia_ventana = ventana
+
+  imagen = rl::GenImageChecked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  textura = raylib_ext::TextureHandle(rl::LoadTextureFromImage(imagen))
+  rl::UnloadImage(imagen)
+  io::println("textura: #{textura.id()}")
+
+  fuente = raylib_ext::default_font()
+
+  -- La fuente por defecto no pertenece al wrapper: al morir esta copia debe
+  -- seguir viva la fuente global de raylib.
+  do
+    fuente_temporal = raylib_ext::default_font()
+  io::println("fuente por defecto: #{rl::GetFontDefault().texture.id}")
+
+  mut frames = 0
+  while not rl::WindowShouldClose()
+    frames += 1
+    if frames > 120
+      break
+
+    rl::BeginDrawing()
+    rl::ClearBackground(rl::RAYWHITE)
+
+    textura.draw(40, 60, rl::WHITE)
+
+    do
+      copia = textura
+      copia.draw(140, 60, rl::WHITE)
+      if frames == 1
+        io::println("copia: #{copia.id()}")
+
+    -- La copia ya murió. Si el estado compartido se hubiera liberado antes de
+    -- tiempo, este dibujo fallaría o la textura dejaría de verse.
+    textura.draw(240, 60, rl::WHITE)
+
+    fuente.draw(
+      "Fase 0: recurso compartido",
+      rl::Vector2(float::from(40.0), float::from(160.0)),
+      float::from(24.0),
+      float::from(2.0),
+      rl::DARKGRAY
+    )
+
+    -- Dibujo directo con la fuente por defecto después de que muriera el
+    -- wrapper temporal: comprueba que nadie la descargó.
+    rl::DrawTextEx(
+      rl::GetFontDefault(),
+      "fuente por defecto intacta",
+      rl::Vector2(float::from(40.0), float::from(210.0)),
+      float::from(20.0),
+      float::from(2.0),
+      rl::DARKGRAY
+    )
+
+    rl::EndDrawing()
+
+    if frames == 30
+      rl::TakeScreenshot("/tmp/pengu-raylib-phase0.png")
+
+  io::println("frames: #{frames}")
