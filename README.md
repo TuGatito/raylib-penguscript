@@ -12,10 +12,18 @@ generados con `pengu bindgen`. Incluye cinco módulos independientes:
 | `raygui` | `raygui.h` | 61 |
 
 Los archivos `native/*.d.pengu` son la API generada y se usan directamente con
-los nombres y tipos de C. Además, `src/raylib_ext.pengu` ofrece una capa
-experimental con recursos de ciclo de vida automático: ventana, imágenes,
-texturas, render textures, fuentes, shaders, modelos, ondas, sonidos, música y
-streams de audio. Es aditiva y no sustituye a los enlaces crudos.
+los nombres y tipos de C. Además hay dos capas experimentales, aditivas y
+opcionales:
+
+- `src/raylib_ext.pengu`: recursos de ciclo de vida automático (ventana,
+  imágenes, texturas, render textures, fuentes, shaders, modelos, ondas,
+  sonidos, música y streams de audio).
+- `src/raygui_ext.pengu`: controles con estado (`TextInput`), funciones que
+  aceptan `mut` en lugar de punteros crudos, estilos tipados y resultados con
+  bits.
+
+No sustituyen a los enlaces crudos: `.raw()` y `raygui::Gui*` siguen
+disponibles para cualquier función que no tenga wrapper.
 
 ## Requisitos
 
@@ -37,6 +45,7 @@ pengu run examples/smoke.pengu
 pengu run examples/window.pengu
 pengu run examples/phase0.pengu
 pengu run examples/phase1.pengu
+pengu run examples/phase2.pengu
 ~~~
 
 `window.pengu` abre una ventana de 900×600 durante 180 frames con texto,
@@ -45,6 +54,8 @@ comprueba versiones, colores, `raymath`, `rlgl` y `rcamera`. `phase0.pengu`
 prueba la copia de recursos, la fuente por defecto y el orden de destrucción.
 `phase1.pengu` ejercita imágenes, texturas, render textures, fuentes, shaders,
 modelos y streams de audio, y verifica que todos se liberan al terminar.
+`phase2.pengu` usa `TextInput`, controles con `mut`, estilos tipados e iconos de
+raygui, y comprueba el buffer fuera de la ventana.
 
 ### Capa extendida experimental
 
@@ -95,6 +106,52 @@ casos que no tienen método propio (por ejemplo, `SetShaderValue` o
 | Sonido | `SoundHandle` | `load_sound`, `sound_from_wave` |
 | Música | `MusicHandle` | `load_music`, `music_from_memory` |
 | Stream de audio | `AudioStreamHandle` | `load_audio_stream` |
+
+### Capa raygui experimental
+
+`raygui_ext` evita repetir `mut ref(ffi::CString)` y `raw<T>(ref(...))` en cada
+control. `TextInput` guarda el buffer y su tamaño máximo; el resto de funciones
+reciben `mut` y actualizan la variable del llamador.
+
+~~~pengu
+invoke "std/io"
+invoke "../raylib-penguscript/native/raylib.d" as rl
+invoke "../raylib-penguscript/native/raygui.d" as gui
+invoke "../raylib-penguscript/src/raygui_ext"
+
+main = -> void
+  mut nombre = raygui_ext::text_input("PenguScript", 128)
+  mut activo = true
+
+  raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SIZE, 18)
+
+  if raygui_ext::is_changed(raygui_ext::checkbox(
+    rl::Rectangle(float::from(20.0), float::from(20.0), float::from(30.0), float::from(30.0)),
+    "activo",
+    mut activo
+  ))
+    io::println("activo: #{activo}")
+
+  if nombre.textbox(rl::Rectangle(float::from(20.0), float::from(60.0), float::from(240.0), float::from(32.0))) == raygui_ext::RESULT_CHANGED
+    io::println("texto: #{nombre.text()}")
+~~~
+
+`TextInput` expone `text`, `set`, `clear`, `len`, `capacity`, `max_len`,
+`is_empty`, `textbox`, `textbox_readonly`, `value_box_float` e `input_box`.
+Los resultados de raygui se comprueban con `RESULT_NONE`, `RESULT_PRESSED`,
+`RESULT_CHANGED`, `RESULT_TAB_CLOSE`, `is_pressed`, `is_changed` e
+`is_tab_close`.
+
+| Grupo | Funciones |
+|-------|-----------|
+| Buffer | `text_input`, `TextInput` |
+| Controles | `label`, `button`, `label_button`, `toggle`, `checkbox`, `combo_box`, `value_box`, `spinner`, `slider`, `slider_bar`, `progress_bar`, `status_bar`, `panel`, `group_box`, `line`, `window_box`, `dummy_rec`, `list_view`, `tab_bar`, `message_box` |
+| Color | `color_picker`, `color_panel`, `color_bar_alpha`, `color_bar_hue`, `color_picker_hsv`, `color_panel_hsv` |
+| Estilos | `set_control_style`, `get_control_style`, `set_default_style`, `get_default_style`, `set_alpha`, `set_state`, `get_state`, `enable`, `disable`, `lock`, `unlock`, `is_locked`, `set_font`, `get_font`, `load_style*` |
+| Iconos | `icon_text`, `draw_icon`, `set_icon_scale`, `get_text_width` |
+
+Los controles que no aparecen en la tabla se pueden llamar desde
+`raygui::Gui*`; la capa es aditiva.
 
 ### Bibliotecas nativas
 
@@ -166,13 +223,14 @@ comprometido sigue al día sin reescribirlo.
 pengu.toml             manifiesto: bibliotecas estáticas y enlaces
 src/lib.pengu          módulo que invoca los cinco reinos
 src/raylib_ext.pengu   capa experimental de recursos con ciclo de vida
+src/raygui_ext.pengu   capa experimental de controles y buffers de raygui
 native/raylib.d.pengu  API de raylib
 native/raymath.d.pengu API de raymath
 native/rcamera.d.pengu API de rcamera
 native/rlgl.d.pengu    API de rlgl
 native/raygui.d.pengu  API de raygui
 native/src/            unidad de implementación de raygui
-examples/              smoke, window, phase0 y phase1
+examples/              smoke, window, phase0, phase1 y phase2
 scripts/setup-linux.sh prepara bibliotecas y enlaces del sistema
 ~~~
 

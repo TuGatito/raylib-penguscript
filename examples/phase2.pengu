@@ -1,0 +1,84 @@
+-- Fase 2: capa idiomática sobre raygui.
+--
+-- Muestra `TextInput` (buffer mutable con capacidad), controles que aceptan
+-- `mut` en lugar de punteros crudos, estilos tipados y resultados con bits.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../native/raygui.d" as gui
+invoke "../src/raylib_ext"
+invoke "../src/raygui_ext"
+
+main = -> void
+  ventana = raylib_ext::Window(860, 560, "Fase 2: raygui idiomático")
+  ventana.set_target_fps(60)
+
+  raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SIZE, 18)
+  raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SPACING, 1)
+
+  mut nombre = raygui_ext::text_input("PenguScript", 128)
+  mut numero_texto = raygui_ext::text_input("42.5", 32)
+  mut activo = true
+  mut modo = true
+  mut volumen = float::from(0.65)
+  mut cantidad = 7
+  mut color = rl::RED
+  mut valor = float::from(42.5)
+  mut frames = 0
+
+  while not ventana.should_close()
+    frames += 1
+    if frames > 180
+      break
+
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
+    rl::DrawText("Fase 2: raygui con estado", 40, 30, 28, rl::DARKGRAY)
+
+    raygui_ext::panel(rl::Rectangle(float::from(30.0), float::from(75.0), float::from(400.0), float::from(445.0)), "Controles")
+
+    if raygui_ext::button(rl::Rectangle(float::from(50.0), float::from(115.0), float::from(180.0), float::from(36.0)), "Pulsar") == raygui_ext::RESULT_PRESSED
+      io::println("boton pulsado")
+
+    if raygui_ext::is_changed(raygui_ext::checkbox(rl::Rectangle(float::from(50.0), float::from(165.0), float::from(30.0), float::from(30.0)), "Activo", mut activo))
+      io::println("activo: #{activo}")
+
+    if raygui_ext::is_changed(raygui_ext::toggle(rl::Rectangle(float::from(50.0), float::from(205.0), float::from(150.0), float::from(32.0)), "Modo", mut modo))
+      io::println("modo: #{modo}")
+
+    raygui_ext::slider(rl::Rectangle(float::from(50.0), float::from(250.0), float::from(300.0), float::from(30.0)), "0", "1", mut volumen, float::from(0.0), float::from(1.0))
+    raygui_ext::progress_bar(rl::Rectangle(float::from(50.0), float::from(295.0), float::from(300.0), float::from(24.0)), "", "#{volumen}", volumen, float::from(0.0), float::from(1.0))
+
+    raygui_ext::value_box(rl::Rectangle(float::from(150.0), float::from(335.0), float::from(120.0), float::from(30.0)), "cantidad", mut cantidad, 0, 100)
+    raygui_ext::spinner(rl::Rectangle(float::from(280.0), float::from(335.0), float::from(100.0), float::from(30.0)), "", mut cantidad, 0, 100)
+
+    if nombre.textbox(rl::Rectangle(float::from(50.0), float::from(385.0), float::from(300.0), float::from(36.0))) == raygui_ext::RESULT_CHANGED
+      io::println("texto: #{nombre.text()} (#{nombre.len()} bytes)")
+
+    rl::DrawText("Texto: #{nombre.text()}", 50, 435, 18, rl::DARKGRAY)
+    raygui_ext::draw_icon(gui::GuiIconName::ICON_INFO, 50, 468, 2, rl::BLUE)
+    rl::DrawText("raygui_ext: estilos y buffers", 75, 470, 18, rl::DARKGRAY)
+
+    raygui_ext::color_picker(rl::Rectangle(float::from(460.0), float::from(75.0), float::from(340.0), float::from(300.0)), "Color", mut color)
+
+    raygui_ext::label(rl::Rectangle(float::from(460.0), float::from(395.0), float::from(120.0), float::from(24.0)), "Valor float")
+    numero_texto.value_box_float(rl::Rectangle(float::from(460.0), float::from(420.0), float::from(200.0), float::from(36.0)), "", mut valor)
+
+    rl::DrawText("valor: #{valor}", 680, 428, 18, rl::DARKGRAY)
+    rl::DrawText("ancho texto: #{raygui_ext::get_text_width(nombre.text())} px", 460, 475, 18, rl::DARKGRAY)
+
+    ventana.end_drawing()
+
+    if frames == 60
+      ventana.take_screenshot("/tmp/pengu-raylib-phase2.png")
+
+  io::println("frames: #{frames}")
+  io::println("texto final: #{nombre.text()} / valor final: #{valor} / cantidad: #{cantidad}")
+
+  -- Prueba del buffer fuera de la ventana: set, clear y métricas.
+  mut prueba = raygui_ext::text_input("abc", 16)
+  prueba.set("hola")
+  io::println("buffer: '#{prueba.text()}' len=#{prueba.len()} max=#{prueba.max_len()} vacio=#{prueba.is_empty()}")
+  prueba.clear()
+  io::println("buffer limpio: vacio=#{prueba.is_empty()} len=#{prueba.len()}")
+  io::println("resultados: pressed=#{raygui_ext::is_pressed(raygui_ext::RESULT_PRESSED)} changed=#{raygui_ext::is_changed(raygui_ext::RESULT_CHANGED)}")

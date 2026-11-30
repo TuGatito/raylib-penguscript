@@ -25,6 +25,22 @@ usa [versionado semántico](https://semver.org/lang/es/).
   Verifica que todos los recursos se descargan una sola vez y en orden.
 - `TextureHandle.raw()`/`FontHandle.raw()` como escape hatch a la API cruda, y
   `default_font()` para la fuente por defecto, que no se descarga.
+- Fase 2: capa `raygui_ext` sobre raygui. `TextInput` encapsula un
+  `ffi::CString` y su capacidad, con `textbox`, `textbox_readonly`,
+  `value_box_float`, `input_box`, `text`, `set`, `clear`, `len`, `capacity`,
+  `max_len` e `is_empty`.
+- Funciones de raygui que aceptan `mut` en vez de punteros crudos para
+  `toggle`, `checkbox`, `combo_box`, `value_box`, `spinner`, `slider`,
+  `slider_bar`, `list_view`, `tab_bar`, `message_box`, `color_picker`,
+  `color_panel`, `color_bar_alpha`, `color_bar_hue`, `color_picker_hsv` y
+  `color_panel_hsv`.
+- Ayudas tipadas de estilo (`set_control_style`, `get_control_style`,
+  `set_default_style`, `get_default_style`, estado, alpha, fuente, tooltip y
+  carga de estilos), iconos (`icon_text`, `draw_icon`, `set_icon_scale`) y
+  resultados (`RESULT_*`, `is_pressed`, `is_changed`, `is_tab_close`).
+- `examples/phase2.pengu`: panel con botón, checkbox, toggle, slider, barra de
+  progreso, value box, spinner, `TextInput`, selector de color, value box float
+  e icono; además prueba `set`/`clear`/`len` del buffer fuera de la ventana.
 
 ### Verificado
 
@@ -34,6 +50,9 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - Prueba temporal con un WAV y una fuente del sistema: `load_font`,
   `load_wave`, `load_sound`, `wave.to_sound()` y `load_music` funcionan y sus
   recursos se liberan al salir.
+- `pengu run examples/phase2.pengu` dibuja y cierra correctamente; la captura
+  `/tmp/pengu-raylib-phase2.png` muestra los controles, el color picker y el
+  icono. La prueba de buffer imprime `'hola' len=4 max=16`, luego vacío.
 
 ### Notas
 
@@ -44,6 +63,12 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `model_from_mesh` toma posesión de la malla; `sound_from_wave` no toma
   posesión de la onda. La fuente por defecto y el shader por defecto de raylib
   no se descargan desde los wrappers.
+- `TextInput.textbox` copia el buffer al local mutable que exige la firma C y
+  lo vuelve a guardar después; `max_len` incluye el terminador NUL. Los
+  controles con `mut` crean el puntero crudo solo durante la llamada.
+- `raygui_ext` no reexporta los enums de raygui: para estilos tipados hay que
+  invocar también `native/raygui.d` y usar `raygui::GuiControl`,
+  `GuiDefaultProperty`, etc.
 
 ## 0.1.0
 

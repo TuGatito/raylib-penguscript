@@ -1,0 +1,287 @@
+-- Capa extendida de raygui: controles con estado y ayudas tipadas.
+--
+-- Los bindings crudos de `native/raygui.d` siguen siendo la API base. Este
+-- módulo añade:
+--   * `TextInput`, que encapsula un `ffi::CString` y su tamaño máximo.
+--   * Funciones para los controles más comunes que aceptan `mut` en lugar de
+--     punteros crudos.
+--   * Ayudas tipadas para estilos, iconos y resultados.
+--
+-- Los controles que no tengan wrapper se pueden seguir llamando desde
+-- `raygui::Gui*` con sus punteros crudos.
+
+realm raygui_ext
+
+invoke "std/ffi"
+invoke "../native/raylib.d" as rl
+invoke "../native/raygui.d" as gui
+
+-- Resultados de raygui. Son bits: un control puede devolver PRESSED y
+-- CHANGED a la vez.
+const RESULT_NONE: int = 0
+const RESULT_PRESSED: int = 1
+const RESULT_CHANGED: int = 2
+const RESULT_TAB_CLOSE: int = 4
+
+is_pressed = (resultado: int) -> bool
+  (resultado & RESULT_PRESSED) != 0
+
+is_changed = (resultado: int) -> bool
+  (resultado & RESULT_CHANGED) != 0
+
+is_tab_close = (resultado: int) -> bool
+  (resultado & RESULT_TAB_CLOSE) != 0
+
+  -- ===========================================================================
+  -- Entrada de texto
+  -- ===========================================================================
+
+  -- Buffer mutable para `GuiTextBox`, `GuiValueBoxFloat` y `GuiTextInputBox`.
+  -- `max_len` es el número máximo de bytes que raygui puede escribir, incluido
+  -- el terminador NUL.
+rune TextInput
+  _buffer: ffi::CString
+  _max_len: int
+
+  constructor(texto: string, max_len: int)
+    @_buffer = ffi::cstring(texto, size_t::from(max_len))
+    @_max_len = max_len
+
+enchanting TextInput
+  text = -> string
+    @_buffer.text()
+
+  mut set = (texto: string) -> void
+    @_buffer.set(texto)
+
+  mut clear = -> void
+    @_buffer.clear()
+
+  len = -> size_t
+    #@.text()
+
+  capacity = -> size_t
+    @_buffer.capacity()
+
+  max_len = -> int
+    @_max_len
+
+  is_empty = -> bool
+    @.text().is_empty()
+
+    -- `GuiTextBox`. El buffer se copia al local mutable que exige la firma C y
+    -- se vuelve a guardar después de la llamada.
+  mut textbox = (bounds: rl::Rectangle, edit_mode: bool = true) -> int
+    mut local = @_buffer
+    resultado = gui::GuiTextBox(bounds, mut ref(local), @_max_len, edit_mode)
+    @_buffer = local
+    resultado
+
+  mut textbox_readonly = (bounds: rl::Rectangle) -> int
+    @textbox(bounds, false)
+
+    -- `GuiValueBoxFloat`: actualiza el texto y el valor numérico.
+  mut value_box_float = (bounds: rl::Rectangle, texto: string, mut valor: float, edit_mode: bool = true) -> int
+    mut local = @_buffer
+    mut numero = valor
+    mut resultado: int = 0
+    unsafe
+      resultado = gui::GuiValueBoxFloat(bounds, texto, mut ref(local), raw<float>(ref(numero)), edit_mode)
+    @_buffer = local
+    valor = numero
+    resultado
+
+    -- `GuiTextInputBox`: diálogo modal con botones y texto opcionalmente oculto.
+  mut input_box = (bounds: rl::Rectangle, titulo: string, mensaje: string, texto_boton: string, mut boton_activo: int, mut ver_secreto: bool) -> int
+    mut local = @_buffer
+    mut resultado: int = 0
+    unsafe
+      resultado = gui::GuiTextInputBox(bounds, titulo, mensaje, mut ref(local), @_max_len, texto_boton, raw<int>(ref(boton_activo)), raw<bool>(ref(ver_secreto)))
+    @_buffer = local
+    resultado
+
+text_input = (texto: string = "", max_len: int = 256) -> TextInput
+  TextInput(texto, max_len)
+
+  -- ===========================================================================
+  -- Estilos e iconos
+  -- ===========================================================================
+
+set_control_style = (control: gui::GuiControl, property: gui::GuiControlProperty, valor: int) -> void
+  unsafe
+    gui::GuiSetStyle(control as int, property as int, valor)
+
+get_control_style = (control: gui::GuiControl, property: gui::GuiControlProperty) -> int
+  unsafe
+    gui::GuiGetStyle(control as int, property as int)
+
+set_default_style = (property: gui::GuiDefaultProperty, valor: int) -> void
+  unsafe
+    gui::GuiSetStyle(0, property as int, valor)
+
+get_default_style = (property: gui::GuiDefaultProperty) -> int
+  unsafe
+    gui::GuiGetStyle(0, property as int)
+
+set_alpha = (alpha: float) -> void
+  gui::GuiSetAlpha(alpha)
+
+set_state = (estado: gui::GuiState) -> void
+  unsafe
+    gui::GuiSetState(estado as int)
+
+get_state = -> int
+  gui::GuiGetState()
+
+enable = -> void
+  gui::GuiEnable()
+
+disable = -> void
+  gui::GuiDisable()
+
+lock = -> void
+  gui::GuiLock()
+
+unlock = -> void
+  gui::GuiUnlock()
+
+is_locked = -> bool
+  gui::GuiIsLocked()
+
+set_font = (fuente: rl::Font) -> void
+  gui::GuiSetFont(fuente)
+
+get_font = -> rl::Font
+  gui::GuiGetFont()
+
+set_tooltip = (texto: string) -> void
+  gui::GuiSetTooltip(texto)
+
+enable_tooltip = -> void
+  gui::GuiEnableTooltip()
+
+disable_tooltip = -> void
+  gui::GuiDisableTooltip()
+
+set_icon_scale = (escala: int) -> void
+  gui::GuiSetIconScale(escala)
+
+icon_text = (icono: gui::GuiIconName, texto: string) -> string
+  unsafe
+    gui::GuiIconText(icono as int, texto)
+
+draw_icon = (icono: gui::GuiIconName, x: int, y: int, tamano_pixel: int, color: rl::Color) -> void
+  unsafe
+    gui::GuiDrawIcon(icono as int, x, y, tamano_pixel, color)
+
+get_text_width = (texto: string) -> int
+  gui::GuiGetTextWidth(texto)
+
+load_style = (ruta: string) -> void
+  gui::GuiLoadStyle(ruta)
+
+load_style_default = -> void
+  gui::GuiLoadStyleDefault()
+
+load_style_from_memory = (datos: raw<uint8_t>, tamano: int) -> void
+  gui::GuiLoadStyleFromMemory(datos, tamano)
+
+  -- ===========================================================================
+  -- Controles comunes
+  -- ===========================================================================
+
+label = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiLabel(bounds, texto)
+
+button = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiButton(bounds, texto)
+
+label_button = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiLabelButton(bounds, texto)
+
+toggle = (bounds: rl::Rectangle, texto: string, mut activo: bool) -> int
+  unsafe
+    gui::GuiToggle(bounds, texto, raw<bool>(ref(activo)))
+
+checkbox = (bounds: rl::Rectangle, texto: string, mut marcado: bool) -> int
+  unsafe
+    gui::GuiCheckBox(bounds, texto, raw<bool>(ref(marcado)))
+
+combo_box = (bounds: rl::Rectangle, texto: string, mut activo: int) -> int
+  unsafe
+    gui::GuiComboBox(bounds, texto, raw<int>(ref(activo)))
+
+value_box = (bounds: rl::Rectangle, texto: string, mut valor: int, minimo: int, maximo: int, edit_mode: bool = false) -> int
+  unsafe
+    gui::GuiValueBox(bounds, texto, raw<int>(ref(valor)), minimo, maximo, edit_mode)
+
+spinner = (bounds: rl::Rectangle, texto: string, mut valor: int, minimo: int, maximo: int, edit_mode: bool = false) -> int
+  unsafe
+    gui::GuiSpinner(bounds, texto, raw<int>(ref(valor)), minimo, maximo, edit_mode)
+
+slider = (bounds: rl::Rectangle, izquierda: string, derecha: string, mut valor: float, minimo: float, maximo: float) -> int
+  unsafe
+    gui::GuiSlider(bounds, izquierda, derecha, raw<float>(ref(valor)), minimo, maximo)
+
+slider_bar = (bounds: rl::Rectangle, izquierda: string, derecha: string, mut valor: float, minimo: float, maximo: float) -> int
+  unsafe
+    gui::GuiSliderBar(bounds, izquierda, derecha, raw<float>(ref(valor)), minimo, maximo)
+
+progress_bar = (bounds: rl::Rectangle, izquierda: string, derecha: string, valor: float, minimo: float, maximo: float) -> int
+  mut actual = valor
+  unsafe
+    gui::GuiProgressBar(bounds, izquierda, derecha, raw<float>(ref(actual)), minimo, maximo)
+
+status_bar = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiStatusBar(bounds, texto)
+
+panel = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiPanel(bounds, texto)
+
+group_box = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiGroupBox(bounds, texto)
+
+line = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiLine(bounds, texto)
+
+window_box = (bounds: rl::Rectangle, titulo: string) -> int
+  gui::GuiWindowBox(bounds, titulo)
+
+dummy_rec = (bounds: rl::Rectangle, texto: string) -> int
+  gui::GuiDummyRec(bounds, texto)
+
+list_view = (bounds: rl::Rectangle, texto: string, mut scroll: int, mut activo: int) -> int
+  unsafe
+    gui::GuiListView(bounds, texto, raw<int>(ref(scroll)), raw<int>(ref(activo)))
+
+tab_bar = (bounds: rl::Rectangle, texto: string, mut scroll: int, mut activo: int) -> int
+  unsafe
+    gui::GuiTabBar(bounds, texto, raw<int>(ref(scroll)), raw<int>(ref(activo)))
+
+message_box = (bounds: rl::Rectangle, titulo: string, mensaje: string, texto_botones: string, mut boton_activo: int) -> int
+  unsafe
+    gui::GuiMessageBox(bounds, titulo, mensaje, texto_botones, raw<int>(ref(boton_activo)))
+
+color_picker = (bounds: rl::Rectangle, texto: string, mut color: rl::Color) -> int
+  unsafe
+    gui::GuiColorPicker(bounds, texto, raw<rl::Color>(ref(color)))
+
+color_panel = (bounds: rl::Rectangle, texto: string, mut color: rl::Color) -> int
+  unsafe
+    gui::GuiColorPanel(bounds, texto, raw<rl::Color>(ref(color)))
+
+color_bar_alpha = (bounds: rl::Rectangle, texto: string, mut alpha: float) -> int
+  unsafe
+    gui::GuiColorBarAlpha(bounds, texto, raw<float>(ref(alpha)))
+
+color_bar_hue = (bounds: rl::Rectangle, texto: string, mut hue: float) -> int
+  unsafe
+    gui::GuiColorBarHue(bounds, texto, raw<float>(ref(hue)))
+
+color_picker_hsv = (bounds: rl::Rectangle, texto: string, mut color: rl::Vector3) -> int
+  unsafe
+    gui::GuiColorPickerHSV(bounds, texto, raw<rl::Vector3>(ref(color)))
+
+color_panel_hsv = (bounds: rl::Rectangle, texto: string, mut color: rl::Vector3) -> int
+  unsafe
+    gui::GuiColorPanelHSV(bounds, texto, raw<rl::Vector3>(ref(color)))
