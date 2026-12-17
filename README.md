@@ -409,7 +409,9 @@ PENGU_SKIP_GRAPHICS=1 scripts/verify.sh   # skip window tests
 - `pengu audit` and `pengu bindgen --check` for all generated bindings;
 - `scripts/check-bindings.sh` (header/function coverage and C shim parity);
 - `scripts/check-contracts.sh` (compile-time security contracts);
-- `tests/headless.pengu` and `tests/invalid_handles.pengu`;
+- `tests/headless.pengu`, `tests/invalid_handles.pengu`,
+  `tests/callbacks.pengu`, `tests/audio_runtime.pengu` and
+  `tests/stress.pengu`;
 - with `DISPLAY`: `tests/graphics.pengu` and
   `scripts/check-runtime-contracts.sh`.
 

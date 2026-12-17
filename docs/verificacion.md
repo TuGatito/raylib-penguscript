@@ -206,6 +206,20 @@ actualizas el formateador, ejecuta:
 pengu fmt examples/phase0.pengu
 ~~~
 
+## Pruebas de producción 0.9
+
+- `tests/audio_runtime.pengu`: dispositivo real, callbacks de stream en
+  8/16/32 bits y procesadores de stream y mezcla. Usa `PENGU_SKIP_AUDIO=1`
+  para omitirla en máquinas sin audio.
+- `tests/stress.pengu`: ciclos de creación/mutación/liberación de imágenes y
+  utilidades aleatorias.
+- `tests/benchmark.pengu` + `scripts/benchmark.sh`: benchmark headless
+  reproducible de mutaciones de imagen y lectura masiva de colores.
+- `examples/game_slice.pengu`: vertical slice 2D con cámara, colisiones, HUD y
+  RAII.
+- `.github/workflows/verify.yml`: CI Linux con Xvfb; ejecuta `verify.sh` y el
+  benchmark (omite audio con `PENGU_SKIP_AUDIO=1`).
+
 ## Referencias de seguridad
 
 - `Window`/`AudioDevice` únicos con guard atómico en C; recursos GPU y de audio

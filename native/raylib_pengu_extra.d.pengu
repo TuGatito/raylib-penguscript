@@ -138,3 +138,17 @@ extern "C"
   rp_audio_mixed_processor_clear = () -> void
   rp_save_file_text_callback_install = (fn: RpSaveTextCallback) -> int
   rp_save_file_text_callback_clear = () -> void
+  rp_shader_set_array_float = (shader: raylib::Shader, locIndex: int, values: raw<float>, count: int) -> int
+  rp_shader_set_array_int = (shader: raylib::Shader, locIndex: int, values: raw<int>, count: int) -> int
+  rp_shader_set_array_vec2 = (shader: raylib::Shader, locIndex: int, values: raw<raylib::Vector2>, count: int) -> int
+  rp_shader_set_array_vec3 = (shader: raylib::Shader, locIndex: int, values: raw<raylib::Vector3>, count: int) -> int
+  rp_shader_set_array_vec4 = (shader: raylib::Shader, locIndex: int, values: raw<raylib::Vector4>, count: int) -> int
+  rp_draw_mesh_instanced = (mesh: raylib::Mesh, material: raylib::Material, transforms: raw<raylib::Matrix>, instances: int) -> void
+  rp_color_array_get = (colors: raw<raylib::Color>, index: int) -> raylib::Color
+  rp_byte_array_get = (data: raw<uint8_t>, index: int) -> uint8_t
+  rp_image_colors_to_buffer = (id: uint64_t, out: raw<raylib::Color>, capacity: int) -> int
+  rp_image_color_at = (id: uint64_t, index: int) -> raylib::Color
+  rp_free_bytes = (data: raw<uint8_t>) -> void
+  rp_time_now = () -> double
+  rp_wait_seconds = (seconds: double) -> void
+  rp_free_text = (text: raw<char>) -> void

@@ -62,6 +62,44 @@ usa [versionado semántico](https://semver.org/lang/es/).
   primitivas de dibujo y recursos ampliados; documentación y límites
   actualizados.
 
+## 0.9.0 — 2026-12-17
+
+### Añadido
+
+- Dibujo 3D/2D avanzado: `FrameGuard.draw_triangle_fan`,
+  `draw_triangle_strip`, `draw_triangle_strip_3d`, `draw_spline` (lineal,
+  base, Catmull-Rom y Bézier cuadrática/cúbica) y
+  `draw_mesh_instanced` con `vector<Matrix>`.
+- `ShaderHandle.set_float_array`, `set_int_array`, `set_vec2_array`,
+  `set_vec3_array` y `set_vec4_array` mediante `SetShaderValueV` en el shim C.
+- Imágenes: `image_colors`, `image_palette`, `export_memory`, `convolve`,
+  `draw_image`, `load_image_anim`, `image_anim_from_memory` y
+  `ImageAnimHandle`.
+- Fuentes: `glyph_info`, `measure_codepoints`, `draw_codepoints` y
+  `load_font_from_memory_ex` con lista de puntos de código.
+- `frame_time()`; `time_now()`/`wait_time()` ahora usan reloj monotónico y
+  `nanosleep` en C, independientes de GLFW (antes `WaitTime` se colgaba sin
+  ventana abierta).
+- Callbacks y procesadores de audio con punteros atómicos en C;
+  `tests/audio_runtime.pengu` prueba runtime real en 8/16/32 bits y
+  procesadores de stream y mezcla.
+- `tests/stress.pengu`, `tests/benchmark.pengu`, `scripts/benchmark.sh`,
+  vertical slice `examples/game_slice.pengu` y CI Linux con Xvfb en
+  `.github/workflows/verify.yml`.
+- `tests/headless.pengu` y `tests/graphics.pengu` ampliados con colores,
+  paleta, exportación, convolución, splines, instancing, arrays de shader y
+  fuentes por codepoints.
+
+### Documentación
+
+- `docs/penguray.md` y README actualizados con las APIs 0.9 y límites reales;
+  los callbacks de carga de texto quedan documentados como no envueltos por la
+  limitación de retorno `string` de PenguScript 0.4.0.
+
+### Verificado
+
+- `scripts/verify.sh` completo y `scripts/benchmark.sh`.
+
 ## 0.6.0 — 2026-12-17
 
 ### Añadido

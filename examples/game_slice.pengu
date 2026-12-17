@@ -1,0 +1,49 @@
+-- Vertical slice mínimo 2D con la API segura: movimiento, cámara 2D, HUD,
+-- colisiones puras y dibujo de primitivas. Ejecutar con DISPLAY disponible.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+
+ancho = 800
+alto = 450
+
+main = -> void
+  ventana = penguray::Window(ancho, alto, "penguray: game slice")
+  ventana.set_target_fps(60)
+  mut jugador = rl::Vector2(float::from(400.0), float::from(240.0))
+  mut puntos: int = 0
+  mut monedas: vector<rl::Vector2> = [rl::Vector2(float::from(180.0), float::from(140.0)), rl::Vector2(float::from(620.0), float::from(130.0)), rl::Vector2(float::from(250.0), float::from(360.0)), rl::Vector2(float::from(580.0), float::from(340.0)), rl::Vector2(float::from(400.0), float::from(90.0))]
+  camara = rl::Camera2D(rl::Vector2(float::from(ancho as float / float::from(2.0)), float::from(alto as float / float::from(2.0))), rl::Vector2(float::from(ancho as float / float::from(2.0)), float::from(alto as float / float::from(2.0))), float::from(0.0), float::from(1.0))
+
+  while not ventana.should_close()
+    dt = float::from(penguray::frame_time())
+    if ventana.key_down(rl::KeyboardKey::KEY_A) or ventana.key_down(rl::KeyboardKey::KEY_LEFT)
+      jugador.x -= float::from(260.0) * dt
+    if ventana.key_down(rl::KeyboardKey::KEY_D) or ventana.key_down(rl::KeyboardKey::KEY_RIGHT)
+      jugador.x += float::from(260.0) * dt
+    if ventana.key_down(rl::KeyboardKey::KEY_W) or ventana.key_down(rl::KeyboardKey::KEY_UP)
+      jugador.y -= float::from(260.0) * dt
+    if ventana.key_down(rl::KeyboardKey::KEY_S) or ventana.key_down(rl::KeyboardKey::KEY_DOWN)
+      jugador.y += float::from(260.0) * dt
+
+    mut i: int = 0
+    while i < #monedas
+      if penguray::check_collision_circles(jugador, float::from(18.0), monedas[i], float::from(18.0))
+        puntos += 1
+        monedas[i] = rl::Vector2(float::from(-1000.0), float::from(-1000.0))
+      i += 1
+
+    marco = ventana.begin_frame()
+    marco.clear_background(rl::Color(24, 28, 44, 255))
+    dibujar = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_circle(jugador, float::from(18.0), rl::SKYBLUE)
+      for moneda in monedas
+        if moneda.x > float::from(0.0)
+          m.draw_circle(moneda, float::from(14.0), rl::GOLD)
+      m.draw_text("Puntos: #{puntos}", 20, 20, 24, rl::RAYWHITE)
+      m.draw_fps(700, 20)
+    penguray::with_mode2d(ref(marco), camara, dibujar)
+    imprimir = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_text("WASD / flechas para moverte", 20, 420, 18, rl::GRAY)
+    ventana.with_frame(imprimir)

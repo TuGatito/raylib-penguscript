@@ -1,0 +1,33 @@
+-- Benchmark headless reproducible de operaciones seguras de imagen y utilidades.
+-- Ejecutar con: scripts/benchmark.sh
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+
+main = -> void
+  iteraciones = 200
+  mut inicio = penguray::time_now()
+  mut i: int = 0
+  while i < iteraciones
+    mut imagen = penguray::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+    imagen.resize(128, 128)
+    imagen.resize_nn(64, 64)
+    imagen.tint(rl::Color(200, 180, 220, 255))
+    imagen.flip_vertical()
+    i += 1
+  imagen_s = penguray::time_now() - inicio
+
+  mut inicio = penguray::time_now()
+  imagen_fija = penguray::gen_image_color(128, 128, rl::GREEN)
+  mut total: int = 0
+  mut j: int = 0
+  while j < 20
+    colores = imagen_fija.image_colors()
+    total += int::from(#colores)
+    j += 1
+  colores_s = penguray::time_now() - inicio
+
+  io::println("benchmark imagen_mut (#{iteraciones}): #{imagen_s} s")
+  io::println("benchmark image_colors (#{total} colores): #{colores_s} s")
+  io::println("benchmark: ok")

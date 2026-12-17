@@ -70,6 +70,8 @@ info "Prueba headless"
 con_timeout "$test_timeout" "$pengu" run tests/headless.pengu
 con_timeout "$test_timeout" "$pengu" run tests/invalid_handles.pengu
 con_timeout "$test_timeout" "$pengu" run tests/callbacks.pengu
+con_timeout "$test_timeout" "$pengu" run tests/audio_runtime.pengu
+con_timeout "$test_timeout" "$pengu" run tests/stress.pengu
 
 if [[ "${PENGU_SKIP_GRAPHICS:-0}" == "1" ]]; then
   info "Prueba gráfica omitida (PENGU_SKIP_GRAPHICS=1)"

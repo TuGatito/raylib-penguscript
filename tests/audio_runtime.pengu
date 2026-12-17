@@ -1,0 +1,91 @@
+-- Pruebas de runtime de audio: dispositivo real, callbacks de muestras en
+-- 8/16/32 bits y procesadores de stream/mezcla. Se puede omitir con
+-- PENGU_SKIP_AUDIO=1 en entornos sin dispositivo de audio.
+
+invoke "std/io"
+invoke "std/os"
+invoke "std/test"
+invoke "../src/penguray"
+
+static mut muestras_procesadas: int = 0
+static mut procesador_stream: int = 0
+static mut procesador_mixto: int = 0
+
+procesar = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+  unsafe
+    muestras_procesadas += int::from(frame - frame + uint32_t::from(1))
+  if canal == uint32_t::from(99)
+    float::from(0.0)
+  else
+    muestra
+
+procesar_stream_fn = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+  unsafe
+    procesador_stream += int::from(frame - frame + uint32_t::from(1))
+  if canal == uint32_t::from(99)
+    float::from(0.0)
+  else
+    muestra
+
+procesar_mixto_fn = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+  unsafe
+    procesador_mixto += int::from(frame - frame + uint32_t::from(1))
+  if canal == uint32_t::from(99)
+    float::from(0.0)
+  else
+    muestra
+
+probar_callback = (dispositivo: penguray::AudioDevice, bits: uint32_t) -> void
+  unsafe
+    muestras_procesadas = 0
+  stream = penguray::load_audio_stream(dispositivo, uint32_t::from(44100), bits, uint32_t::from(2))
+  test::is_true(stream.is_valid(), "el stream de audio no es válido")
+  if true
+    guardia = penguray::set_audio_stream_callback(stream, procesar)
+    stream.play()
+    penguray::wait_time(float::from(0.15))
+    stream.stop()
+  mut total: int = 0
+  unsafe
+    total = muestras_procesadas
+  test::is_true(total > 0, "el callback de audio no fue invocado para #{bits} bits")
+
+probar_procesadores = (dispositivo: penguray::AudioDevice) -> void
+  stream = penguray::load_audio_stream(dispositivo, uint32_t::from(44100), uint32_t::from(16), uint32_t::from(2))
+  pcm = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  stream.play()
+  if true
+    guardia = penguray::set_audio_stream_processor(stream, procesar_stream_fn)
+    stream.update(pcm, 64)
+    stream.update(pcm, 64)
+    penguray::wait_time(float::from(0.15))
+    stream.stop()
+  mut total_stream: int = 0
+  unsafe
+    total_stream = procesador_stream
+  test::is_true(total_stream > 0, "el procesador de stream no fue invocado")
+
+  unsafe
+    procesador_mixto = 0
+  stream.update(pcm, 64)
+  stream.update(pcm, 64)
+  stream.play()
+  if true
+    guardia_mixta = penguray::set_audio_mixed_processor(procesar_mixto_fn)
+    penguray::wait_time(float::from(0.15))
+    stream.stop()
+  mut total_mixto: int = 0
+  unsafe
+    total_mixto = procesador_mixto
+  test::is_true(total_mixto > 0, "el procesador mixto no fue invocado")
+
+main = -> void
+  if os::env_or("PENGU_SKIP_AUDIO", "") == "1"
+    io::println("audio runtime: omitido")
+    return
+  dispositivo = penguray::AudioDevice()
+  probar_callback(dispositivo, uint32_t::from(8))
+  probar_callback(dispositivo, uint32_t::from(16))
+  probar_callback(dispositivo, uint32_t::from(32))
+  probar_procesadores(dispositivo)
+  io::println("audio runtime: ok")

@@ -1,0 +1,27 @@
+-- Estrés headless: ciclos de creación/mutación/liberación de imágenes y
+-- operaciones puras para detectar fugas o corrupción del registro C.
+
+invoke "std/io"
+invoke "std/test"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+
+main = -> void
+  mut i: int = 0
+  while i < 150
+    mut imagen = penguray::gen_image_gradient_linear(24, 24, 45, rl::RED, rl::BLUE)
+    imagen.resize(32, 32)
+    imagen.crop(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(16.0), float::from(16.0)))
+    imagen.flip_horizontal()
+    imagen.set_pixel(0, 0, rl::GREEN)
+    copia = imagen.duplicate()
+    test::is_true(copia.pixel_color(0, 0).g > 200, "la copia de estrés no conserva el píxel")
+    i += 1
+  penguray::set_random_seed(uint32_t::from(42))
+  mut j: int = 0
+  while j < 5000
+    valor = penguray::random_value(0, 100)
+    if valor < 0 or valor > 100
+      test::is_false( true, "random_value fuera de rango")
+    j += 1
+  io::println("stress: ok")

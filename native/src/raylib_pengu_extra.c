@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdarg.h>
+#include <time.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -779,7 +780,7 @@ typedef void (*RpTraceCallback)(int, const char *);
 typedef float (*RpAudioSampleCallback)(uint32_t, uint32_t, float);
 
 static atomic_bool rp_trace_active = false;
-static RpTraceCallback rp_trace_fn = NULL;
+static _Atomic(RpTraceCallback) rp_trace_fn = NULL;
 
 static void rp_trace_trampoline(int logLevel, const char *text, va_list args) {
     char buffer[1024];
@@ -788,7 +789,7 @@ static void rp_trace_trampoline(int logLevel, const char *text, va_list args) {
         vsnprintf(buffer, sizeof(buffer), text, args);
         buffer[sizeof(buffer) - 1] = '\0';
     }
-    RpTraceCallback fn = rp_trace_fn;
+    RpTraceCallback fn = atomic_load(&rp_trace_fn);
     if (fn != NULL) fn(logLevel, buffer);
 }
 
@@ -796,7 +797,7 @@ int rp_trace_callback_install(RpTraceCallback callback) {
     if (callback == NULL) return 0;
     bool expected = false;
     if (!atomic_compare_exchange_strong(&rp_trace_active, &expected, true)) return 0;
-    rp_trace_fn = callback;
+    atomic_store(&rp_trace_fn, callback);
     SetTraceLogCallback(rp_trace_trampoline);
     return 1;
 }
@@ -804,14 +805,14 @@ int rp_trace_callback_install(RpTraceCallback callback) {
 void rp_trace_callback_clear(void) {
     if (atomic_exchange(&rp_trace_active, false)) {
         SetTraceLogCallback(NULL);
-        rp_trace_fn = NULL;
+        atomic_store(&rp_trace_fn, NULL);
     }
 }
 
 // Un solo callback de stream activo a la vez: raylib no pasa contexto al
 // callback y el trampolín necesita saber cómo convertir el buffer.
 static atomic_bool rp_audio_cb_active = false;
-static RpAudioSampleCallback rp_audio_cb_fn = NULL;
+static _Atomic(RpAudioSampleCallback) rp_audio_cb_fn = NULL;
 static int rp_audio_cb_sample_size = 0;
 static int rp_audio_cb_channels = 0;
 
@@ -845,7 +846,7 @@ static void rp_audio_write_sample(void *buffer, size_t index, int sampleSize, fl
 
 static void rp_audio_stream_trampoline(void *buffer, unsigned int frames) {
     if (buffer == NULL) return;
-    RpAudioSampleCallback fn = rp_audio_cb_fn;
+    RpAudioSampleCallback fn = atomic_load(&rp_audio_cb_fn);
     if (fn == NULL) return;
     int channels = rp_audio_cb_channels;
     int sampleSize = rp_audio_cb_sample_size;
@@ -870,7 +871,7 @@ int rp_audio_stream_callback_install(AudioStream stream, RpAudioSampleCallback c
     if (stream.channels <= 0 || stream.channels > 8) return 0;
     bool expected = false;
     if (!atomic_compare_exchange_strong(&rp_audio_cb_active, &expected, true)) return 0;
-    rp_audio_cb_fn = callback;
+    atomic_store(&rp_audio_cb_fn, callback);
     rp_audio_cb_sample_size = (int)stream.sampleSize;
     rp_audio_cb_channels = (int)stream.channels;
     SetAudioStreamCallback(stream, rp_audio_stream_trampoline);
@@ -880,7 +881,7 @@ int rp_audio_stream_callback_install(AudioStream stream, RpAudioSampleCallback c
 void rp_audio_stream_callback_clear(AudioStream stream) {
     if (atomic_exchange(&rp_audio_cb_active, false)) {
         if (IsAudioStreamValid(stream)) SetAudioStreamCallback(stream, NULL);
-        rp_audio_cb_fn = NULL;
+        atomic_store(&rp_audio_cb_fn, NULL);
         rp_audio_cb_sample_size = 0;
         rp_audio_cb_channels = 0;
     }
@@ -1671,11 +1672,11 @@ int rp_model_animation_update_ex(uint64_t modelId, uint64_t animId, int indexA, 
 // Procesadores PCM float32 estéreo (raylib entrega el buffer mezclado en
 // float32 con los canales del dispositivo).
 static atomic_bool rp_audio_proc_active = false;
-static RpAudioSampleCallback rp_audio_proc_fn = NULL;
+static _Atomic(RpAudioSampleCallback) rp_audio_proc_fn = NULL;
 
 static void rp_audio_processor_trampoline(void *buffer, unsigned int frames) {
     if (buffer == NULL) return;
-    RpAudioSampleCallback fn = rp_audio_proc_fn;
+    RpAudioSampleCallback fn = atomic_load(&rp_audio_proc_fn);
     if (fn == NULL) return;
     float *p = (float *)buffer;
     for (unsigned int frame = 0; frame < frames; frame++) {
@@ -1694,7 +1695,7 @@ int rp_audio_stream_processor_install(AudioStream stream, RpAudioSampleCallback 
     if (fn == NULL || !IsAudioStreamValid(stream)) return 0;
     bool expected = false;
     if (!atomic_compare_exchange_strong(&rp_audio_proc_active, &expected, true)) return 0;
-    rp_audio_proc_fn = fn;
+    atomic_store(&rp_audio_proc_fn, fn);
     AttachAudioStreamProcessor(stream, rp_audio_processor_trampoline);
     return 1;
 }
@@ -1702,7 +1703,7 @@ int rp_audio_stream_processor_install(AudioStream stream, RpAudioSampleCallback 
 void rp_audio_stream_processor_clear(AudioStream stream) {
     if (atomic_exchange(&rp_audio_proc_active, false)) {
         if (IsAudioStreamValid(stream)) DetachAudioStreamProcessor(stream, rp_audio_processor_trampoline);
-        rp_audio_proc_fn = NULL;
+        atomic_store(&rp_audio_proc_fn, NULL);
     }
 }
 
@@ -1710,7 +1711,7 @@ int rp_audio_mixed_processor_install(RpAudioSampleCallback fn) {
     if (fn == NULL) return 0;
     bool expected = false;
     if (!atomic_compare_exchange_strong(&rp_audio_proc_active, &expected, true)) return 0;
-    rp_audio_proc_fn = fn;
+    atomic_store(&rp_audio_proc_fn, fn);
     AttachAudioMixedProcessor(rp_audio_processor_trampoline);
     return 1;
 }
@@ -1718,16 +1719,16 @@ int rp_audio_mixed_processor_install(RpAudioSampleCallback fn) {
 void rp_audio_mixed_processor_clear(void) {
     if (atomic_exchange(&rp_audio_proc_active, false)) {
         DetachAudioMixedProcessor(rp_audio_processor_trampoline);
-        rp_audio_proc_fn = NULL;
+        atomic_store(&rp_audio_proc_fn, NULL);
     }
 }
 
 typedef bool (*RpSaveTextCallback)(const char *, const char *);
 static atomic_bool rp_save_text_active = false;
-static RpSaveTextCallback rp_save_text_fn = NULL;
+static _Atomic(RpSaveTextCallback) rp_save_text_fn = NULL;
 
 static bool rp_save_text_trampoline(const char *fileName, const char *text) {
-    RpSaveTextCallback fn = rp_save_text_fn;
+    RpSaveTextCallback fn = atomic_load(&rp_save_text_fn);
     if (fn == NULL) return false;
     return fn(fileName != NULL ? fileName : "", text != NULL ? text : "");
 }
@@ -1736,7 +1737,7 @@ int rp_save_file_text_callback_install(RpSaveTextCallback fn) {
     if (fn == NULL) return 0;
     bool expected = false;
     if (!atomic_compare_exchange_strong(&rp_save_text_active, &expected, true)) return 0;
-    rp_save_text_fn = fn;
+    atomic_store(&rp_save_text_fn, fn);
     SetSaveFileTextCallback(rp_save_text_trampoline);
     return 1;
 }
@@ -1744,6 +1745,125 @@ int rp_save_file_text_callback_install(RpSaveTextCallback fn) {
 void rp_save_file_text_callback_clear(void) {
     if (atomic_exchange(&rp_save_text_active, false)) {
         SetSaveFileTextCallback(NULL);
-        rp_save_text_fn = NULL;
+        atomic_store(&rp_save_text_fn, NULL);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shaders: arrays de uniforms tipados.
+// ---------------------------------------------------------------------------
+
+int rp_shader_set_array_float(Shader shader, int locIndex, const float *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_FLOAT, count);
+    return 1;
+}
+
+int rp_shader_set_array_int(Shader shader, int locIndex, const int *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_INT, count);
+    return 1;
+}
+
+int rp_shader_set_array_vec2(Shader shader, int locIndex, const Vector2 *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_VEC2, count);
+    return 1;
+}
+
+int rp_shader_set_array_vec3(Shader shader, int locIndex, const Vector3 *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_VEC3, count);
+    return 1;
+}
+
+int rp_shader_set_array_vec4(Shader shader, int locIndex, const Vector4 *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_VEC4, count);
+    return 1;
+}
+
+void rp_draw_mesh_instanced(Mesh mesh, Material material, const Matrix *transforms, int instances) {
+    if (transforms == NULL || instances <= 0) return;
+    DrawMeshInstanced(mesh, material, transforms, instances);
+}
+
+// ---------------------------------------------------------------------------
+// Acceso a arrays de color y bytes de imagen sin exponer punteros a Pengu.
+// ---------------------------------------------------------------------------
+
+Color rp_color_array_get(const Color *colors, int index) {
+    Color none = { 0, 0, 0, 0 };
+    if (colors == NULL || index < 0) return none;
+    return colors[index];
+}
+
+uint8_t rp_byte_array_get(const uint8_t *data, int index) {
+    if (data == NULL || index < 0) return 0;
+    return data[index];
+}
+
+int rp_image_colors_to_buffer(uint64_t id, Color *out, int capacity) {
+    if (out == NULL || capacity <= 0) return 0;
+    pthread_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(id);
+    int count = 0;
+    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL) {
+        int total = entry->image.width * entry->image.height;
+        if (total > capacity) total = capacity;
+        Color *colors = LoadImageColors(entry->image);
+        if (colors != NULL) {
+            memcpy(out, colors, (size_t)total * sizeof(Color));
+            count = total;
+            UnloadImageColors(colors);
+        }
+    }
+    pthread_mutex_unlock(&rp_image_mutex);
+    return count;
+}
+
+Color rp_image_color_at(uint64_t id, int index) {
+    Color none = { 0, 0, 0, 0 };
+    pthread_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(id);
+    Color result = none;
+    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL && index >= 0) {
+        int total = entry->image.width * entry->image.height;
+        if (index < total) {
+            int x = index % entry->image.width;
+            int y = index / entry->image.width;
+            result = GetImageColor(entry->image, x, y);
+        }
+    }
+    pthread_mutex_unlock(&rp_image_mutex);
+    return result;
+}
+
+// Reloj monotónico y espera independientes de GLFW: GetTime/WaitTime de
+// raylib usan glfwGetTime() y quedan congelados si no hay ventana inicializada.
+double rp_time_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0;
+}
+
+void rp_wait_seconds(double seconds) {
+    if (!(seconds >= 0.0) || seconds > 3600.0) return;
+    struct timespec req;
+    req.tv_sec = (time_t)seconds;
+    req.tv_nsec = (long)((seconds - (double)req.tv_sec) * 1000000000.0);
+    if (req.tv_nsec < 0) req.tv_nsec = 0;
+    if (req.tv_nsec >= 1000000000L) { req.tv_sec += 1; req.tv_nsec -= 1000000000L; }
+    struct timespec rem = req;
+    while (nanosleep(&rem, &rem) == -1 && rem.tv_sec >= 0) {
+        if (rem.tv_sec == 0 && rem.tv_nsec == 0) break;
+    }
+}
+
+void rp_free_text(char *text) {
+    free(text);
+}
+
+void rp_free_bytes(uint8_t *data) {
+    free(data);
 }

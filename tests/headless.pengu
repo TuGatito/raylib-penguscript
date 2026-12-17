@@ -111,6 +111,27 @@ main = -> void
   canal = penguray::image_from_channel(gradiente, 0)
   test::is_true(canal.is_valid(), "image_from_channel no creó una imagen válida")
 
+  -- Colores masivos, paleta, exportación a memoria y convolución.
+  colores = imagen.image_colors()
+  test::is_true(#colores == size_t::from(16), "image_colors debería devolver 16 colores")
+  paleta = gradiente.image_palette(16)
+  test::is_true(#paleta > size_t::from(0), "image_palette debería devolver colores")
+  png = gradiente.export_memory(".png")
+  test::is_true(#png > size_t::from(0), "export_memory debería producir datos PNG")
+  kernel: vector<float> = [float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0), float::from(1.0), float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0)]
+  imagen.convolve(kernel, 3)
+  test::is_true(imagen.is_valid(), "convolve dejó la imagen inválida")
+
+  mut lienzo = penguray::gen_image_color(8, 8, rl::BLACK)
+  lienzo.draw_image(sub_imagen, 2, 2, rl::WHITE)
+  test::is_true(lienzo.is_valid(), "draw_image dejó la imagen inválida")
+
+  -- Reloj monotónico y espera sin ventana.
+  inicio_tiempo = penguray::time_now()
+  test::is_true(inicio_tiempo > 0.0, "time_now debería ser positivo")
+  penguray::wait_time(0.01)
+  test::is_true(penguray::time_now() >= inicio_tiempo, "time_now retrocedió tras wait_time")
+
   -- Callback de traza: solo hay uno activo y se limpia al salir del ámbito.
   if true
     guardia_traza = penguray::set_trace_callback(usando_traza)

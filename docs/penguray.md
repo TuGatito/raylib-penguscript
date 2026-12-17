@@ -392,13 +392,46 @@ Utilidades puras sin `unsafe`: colores (`fade`, `color_to_int`,
 `glyph_index`, `glyph_atlas_rec`, `export_as_code` y `load_font_from_memory`;
 `MeshHandle` añade exportación y `gen_mesh_hemisphere`/`heightmap`/`cubicmap`.
 
+## Rendimiento, assets y novedades 0.9
+
+- **Dibujo avanzado:** `FrameGuard.draw_triangle_fan`, `draw_triangle_strip`,
+  `draw_triangle_strip_3d` y `draw_spline(puntos, grosor, tipo, color)` con
+  `tipo` 0 lineal, 1 base, 2 Catmull-Rom, 3 Bézier cuadrática y 4 Bézier
+  cúbica. `draw_mesh_instanced(ref<marco>, malla, material, vector<Matrix>)`
+  dibuja instancias con validación de malla/material y lista no vacía.
+- **Shaders:** `ShaderHandle.set_float_array`, `set_int_array`,
+  `set_vec2_array`, `set_vec3_array` y `set_vec4_array` usan `SetShaderValueV`
+  a través del shim C con localización validada y vector no vacío.
+- **Imágenes:** `image_colors()` devuelve todos los píxeles como
+  `vector<Color>`, `image_palette(maximo)` la paleta, `export_memory(tipo)`
+  codifica a memoria (`".png"`), `convolve(kernel, tamano)` aplica una
+  convolución cuadrada y `draw_image(origen, x, y, tint)` compone otra imagen
+  de forma transaccional. `load_image_anim`/`image_anim_from_memory` devuelven
+  `ImageAnimHandle` con `frame_count()` e `image()`.
+- **Fuentes:** `glyph_info(codepoint)`, `measure_codepoints`,
+  `draw_codepoints` y `load_font_from_memory_ex(..., codepoints)` para cargar
+  y dibujar por puntos de código Unicode.
+- **Tiempo:** `time_now()` y `wait_time(segundos)` usan un reloj monotónico C
+  (`clock_gettime`/`nanosleep`) independiente de GLFW; `frame_time()` expone
+  `GetFrameTime` para el bucle de juego.
+- **Audio y callbacks:** los callbacks/procesadores usan punteros atómicos en
+  el shim C. `tests/audio_runtime.pengu` verifica en dispositivo real los
+  callbacks de stream en 8/16/32 bits y los procesadores de stream y mezcla
+  (`PENGU_SKIP_AUDIO=1` lo omite si no hay dispositivo). Los callbacks de
+  carga de archivos de texto no se envuelven porque PenguScript 0.4.0 no
+  soporta de forma segura callbacks C que devuelvan `string`; el guardado de
+  texto sí está envuelto con `set_save_text_file_callback`.
+- **Producción:** `tests/benchmark.pengu` + `scripts/benchmark.sh`,
+  `tests/stress.pengu`, vertical slice `examples/game_slice.pengu` y workflow
+  de CI Linux en `.github/workflows/verify.yml`.
+
 ## Límites
 
-Los bindings crudos siguen siendo necesarios para funciones muy avanzadas no
-envueltas (callbacks de archivo, procesadores de audio mixtos, animaciones de
-modelos, `rlgl` de bajo nivel, eventos de automatización, VR y utilidades
-`Mem*`). Para eso se usa `native/raylib.d` dentro de `unsafe`; la API segura
-cubre recursos, dibujo, ventana/entrada, imágenes, mallas/materiales/modelos,
-audio, fuentes, shaders, callbacks de traza/muestras y utilidades matemáticas.
-El paquete está verificado en Linux x64 LP64; el binding generado no promete
-otras ABI.
+La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,
+mallas/materiales/modelos, animaciones de modelos, audio con callbacks y
+procesadores, fuentes, shaders, callbacks de traza/guardado de texto y
+utilidades matemáticas. Siguen siendo necesarios los bindings crudos para
+callbacks binarios o de carga de archivos, `rlgl` de bajo nivel, eventos de
+automatización, VR y utilidades `Mem*`. Para eso se usa `native/raylib.d`
+dentro de `unsafe`. El paquete está verificado en Linux x64 LP64 y el CI usa
+Xvfb; no se promete compatibilidad con otras ABI o plataformas sin verificar.

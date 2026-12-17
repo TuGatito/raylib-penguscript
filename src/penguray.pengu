@@ -932,6 +932,64 @@ enchanting FrameGuard
     unsafe
       rl::DrawBoundingBox(caja, color)
 
+  draw_triangle_fan = (puntos: vector<rl::Vector2>, color: rl::Color) -> void
+    if #puntos < 3
+      assert::fail("draw_triangle_fan necesita al menos 3 puntos")
+    for punto in puntos
+      if not float::is_finite(punto.x) or not float::is_finite(punto.y)
+        assert::fail("draw_triangle_fan necesita puntos finitos")
+    unsafe
+      rl::DrawTriangleFan(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), color)
+
+  draw_triangle_strip = (puntos: vector<rl::Vector2>, color: rl::Color) -> void
+    if #puntos < 3
+      assert::fail("draw_triangle_strip necesita al menos 3 puntos")
+    for punto in puntos
+      if not float::is_finite(punto.x) or not float::is_finite(punto.y)
+        assert::fail("draw_triangle_strip necesita puntos finitos")
+    unsafe
+      rl::DrawTriangleStrip(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), color)
+
+  draw_triangle_strip_3d = (puntos: vector<rl::Vector3>, color: rl::Color) -> void
+    if #puntos < 3
+      assert::fail("draw_triangle_strip_3d necesita al menos 3 puntos")
+    for punto in puntos
+      if not float::is_finite(punto.x) or not float::is_finite(punto.y) or not float::is_finite(punto.z)
+        assert::fail("draw_triangle_strip_3d necesita puntos finitos")
+    unsafe
+      rl::DrawTriangleStrip3D(raw<rl::Vector3>(ref(puntos[0])), int::from(#puntos), color)
+
+  -- tipo: 0 lineal, 1 base, 2 Catmull-Rom, 3 Bézier cuadrática, 4 Bézier cúbica.
+  draw_spline = (puntos: vector<rl::Vector2>, grosor: float, tipo: int, color: rl::Color) -> void
+    if #puntos < 2
+      assert::fail("draw_spline necesita al menos 2 puntos")
+    if tipo < 0 or tipo > 4
+      assert::fail("draw_spline necesita un tipo entre 0 y 4")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_spline necesita un grosor positivo")
+    for punto in puntos
+      if not float::is_finite(punto.x) or not float::is_finite(punto.y)
+        assert::fail("draw_spline necesita puntos finitos")
+    if tipo == 0
+      unsafe
+        rl::DrawSplineLinear(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), grosor, color)
+    else if tipo == 1
+      unsafe
+        rl::DrawSplineBasis(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), grosor, color)
+    else if tipo == 2
+      unsafe
+        rl::DrawSplineCatmullRom(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), grosor, color)
+    else if tipo == 3
+      if #puntos < 3
+        assert::fail("draw_spline Bézier cuadrática necesita al menos 3 puntos")
+      unsafe
+        rl::DrawSplineBezierQuadratic(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), grosor, color)
+    else
+      if #puntos < 4
+        assert::fail("draw_spline Bézier cúbica necesita al menos 4 puntos")
+      unsafe
+        rl::DrawSplineBezierCubic(raw<rl::Vector2>(ref(puntos[0])), int::from(#puntos), grosor, color)
+
 -- ===========================================================================
 -- Imágenes
 -- ===========================================================================
@@ -1025,6 +1083,84 @@ enchanting ImageHandle
     mut nueva = @clon()
     unsafe
       rl::ImageDrawPixel(raw<rl::Image>(ref(nueva)), x, y, color)
+    @confirmar(nueva)
+
+  image_colors = -> vector<rl::Color>
+    @comprobar("ImageHandle.image_colors")
+    mut salida: vector<rl::Color> = []
+    ancho = @width()
+    alto = @height()
+    mut i: int = 0
+    total = ancho * alto
+    while i < total
+      mut color = rl::Color(0, 0, 0, 0)
+      unsafe
+        color = rlx::rp_image_color_at(@_state.id, i)
+      salida.push(color)
+      i += 1
+    salida
+
+  image_palette = (maximo: int) -> vector<rl::Color>
+    @comprobar("ImageHandle.image_palette")
+    if maximo <= 0 or maximo > 65536
+      assert::fail("ImageHandle.image_palette necesita un máximo entre 1 y 65536")
+    mut cantidad: int = 0
+    colores = unsafe
+      rl::LoadImagePalette(rlx::rp_image_get(@_state.id), maximo, raw<int>(ref(cantidad)))
+    mut salida: vector<rl::Color> = []
+    mut i: int = 0
+    while i < cantidad
+      if colores != nullptr
+        mut color = rl::Color(0, 0, 0, 0)
+        unsafe
+          color = rlx::rp_color_array_get(colores, i)
+        salida.push(color)
+      i += 1
+    unsafe
+      if colores != nullptr
+        rl::UnloadImagePalette(colores)
+    salida
+
+  export_memory = (tipo: string) -> vector<uint8_t>
+    @comprobar("ImageHandle.export_memory")
+    if tipo.is_empty()
+      assert::fail("ImageHandle.export_memory necesita un tipo de archivo")
+    mut tamano: int = 0
+    datos = unsafe
+      rl::ExportImageToMemory(rlx::rp_image_get(@_state.id), tipo, raw<int>(ref(tamano)))
+    mut salida: vector<uint8_t> = []
+    mut i: int = 0
+    if datos != nullptr and tamano > 0
+      while i < tamano
+        mut byte: uint8_t = 0
+        unsafe
+          byte = rlx::rp_byte_array_get(datos, i)
+        salida.push(byte)
+        i += 1
+    unsafe
+      rlx::rp_free_bytes(datos)
+    salida
+
+  mut convolve = (kernel: vector<float>, tamano_kernel: int) -> void
+    @comprobar("ImageHandle.convolve")
+    if tamano_kernel < 3 or tamano_kernel > 25
+      assert::fail("ImageHandle.convolve necesita un kernel entre 3 y 25")
+    if #kernel != size_t::from(tamano_kernel * tamano_kernel)
+      assert::fail("ImageHandle.convolve esperaba #{tamano_kernel * tamano_kernel} coeficientes")
+    for coeficiente in kernel
+      if not float::is_finite(coeficiente)
+        assert::fail("ImageHandle.convolve necesita coeficientes finitos")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageKernelConvolution(raw<rl::Image>(ref(nueva)), raw<float>(ref(kernel[0])), tamano_kernel)
+    @confirmar(nueva)
+
+  mut draw_image = (origen: ImageHandle, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    @comprobar("ImageHandle.draw_image")
+    origen.comprobar("ImageHandle.draw_image")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawImage(raw<rl::Image>(ref(nueva)), rlx::rp_image_get(origen._state.id), x, y, tint)
     @confirmar(nueva)
 
   -- Operaciones de formato y geometría. Todas trabajan sobre una copia y
@@ -1486,6 +1622,56 @@ gen_image_text = (ancho: int, alto: int, texto: string) -> ImageHandle
     rl::GenImageText(ancho, alto, texto)
   registrar_imagen(imagen)
 
+rune ImageAnimState
+  private _image: shared<ImageState>
+  private _frames: int
+
+  private constructor(imagen: shared<ImageState>, frames: int)
+    @_image = imagen
+    @_frames = frames
+
+rune ImageAnimHandle
+  private _state: shared<ImageAnimState>
+
+  private constructor(state: shared<ImageAnimState>)
+    @_state = state
+
+enchanting ImageAnimHandle
+  is_valid = -> bool
+    mut valida: bool = false
+    unsafe
+      valida = rlx::rp_image_valid(@_state._image.id) != 0
+    valida
+
+  frame_count = -> int
+    @_state._frames
+
+  image = -> ImageHandle
+    ImageHandle(@_state._image)
+
+load_image_anim = (ruta: string) -> ImageAnimHandle
+  if ruta.is_empty()
+    assert::fail("load_image_anim necesita una ruta")
+  mut frames: int = 0
+  imagen = unsafe
+    rl::LoadImageAnim(ruta, raw<int>(ref(frames)))
+  if frames < 0
+    frames = 0
+  handle_imagen = registrar_imagen(imagen)
+  ImageAnimHandle(shared<ImageAnimState>(handle_imagen._state, frames))
+
+image_anim_from_memory = (tipo: string, datos: string) -> ImageAnimHandle
+  if tipo.is_empty()
+    assert::fail("image_anim_from_memory necesita una extensión")
+  validar_longitud("datos", #datos)
+  mut frames: int = 0
+  imagen = unsafe
+    rl::LoadImageAnimFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos), raw<int>(ref(frames)))
+  if frames < 0
+    frames = 0
+  handle_imagen = registrar_imagen(imagen)
+  ImageAnimHandle(shared<ImageAnimState>(handle_imagen._state, frames))
+
 -- ===========================================================================
 -- Texturas
 -- ===========================================================================
@@ -1794,6 +1980,38 @@ enchanting FontHandle
     unsafe
       rl::GetGlyphAtlasRec(@_state.handle, codepoint)
 
+  glyph_info = (codepoint: int) -> rl::GlyphInfo
+    if not @is_valid()
+      assert::fail("FontHandle.glyph_info necesita una fuente válida")
+    if codepoint < 0
+      assert::fail("FontHandle.glyph_info necesita un codepoint no negativo")
+    unsafe
+      rl::GetGlyphInfo(@_state.handle, codepoint)
+
+  measure_codepoints = (codepoints: vector<int>, tamano: float, espaciado: float) -> rl::Vector2
+    if not @is_valid()
+      assert::fail("FontHandle.measure_codepoints necesita una fuente válida")
+    if #codepoints == 0
+      assert::fail("FontHandle.measure_codepoints necesita al menos un codepoint")
+    if not float::is_finite(tamano) or tamano <= float::from(0.0)
+      assert::fail("FontHandle.measure_codepoints necesita tamaño positivo")
+    if not float::is_finite(espaciado)
+      assert::fail("FontHandle.measure_codepoints necesita espaciado finito")
+    unsafe
+      rl::MeasureTextCodepoints(@_state.handle, raw<int>(ref(codepoints[0])), int::from(#codepoints), tamano, espaciado)
+
+  draw_codepoints = (marco: ref<FrameGuard>, codepoints: vector<int>, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.draw_codepoints necesita una fuente válida")
+    if #codepoints == 0
+      assert::fail("FontHandle.draw_codepoints necesita al menos un codepoint")
+    if not float::is_finite(tamano) or tamano <= float::from(0.0)
+      assert::fail("FontHandle.draw_codepoints necesita tamaño positivo")
+    if not float::is_finite(espaciado)
+      assert::fail("FontHandle.draw_codepoints necesita espaciado finito")
+    unsafe
+      rl::DrawTextCodepoints(@_state.handle, raw<int>(ref(codepoints[0])), int::from(#codepoints), posicion, tamano, espaciado, tint)
+
   export_as_code = (ruta: string) -> bool
     if ruta.is_empty()
       assert::fail("FontHandle.export_as_code necesita una ruta")
@@ -1835,6 +2053,22 @@ load_font_from_memory = (ventana: Window, tipo: string, datos: string, tamano: i
   tolerada = ventana._state
   fuente = unsafe
     rl::LoadFontFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos), tamano, nullptr, 0)
+  FontHandle(shared<FontState>(tolerada, fuente, true))
+
+load_font_from_memory_ex = (ventana: Window, tipo: string, datos: string, tamano: int, codepoints: vector<int>) -> FontHandle
+  if tipo.is_empty()
+    assert::fail("load_font_from_memory_ex necesita un tipo de fuente")
+  validar_longitud("datos", #datos)
+  if tamano <= 0 or tamano > MAX_FONT_SIZE
+    assert::fail("load_font_from_memory_ex necesita tamaño entre 1 y #{MAX_FONT_SIZE}")
+  if #codepoints == 0
+    return load_font_from_memory(ventana, tipo, datos, tamano)
+  for cp in codepoints
+    if cp < 0
+      assert::fail("load_font_from_memory_ex necesita codepoints no negativos")
+  tolerada = ventana._state
+  fuente = unsafe
+    rl::LoadFontFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos), tamano, raw<int>(ref(codepoints[0])), int::from(#codepoints))
   FontHandle(shared<FontState>(tolerada, fuente, true))
 
 font_from_image = (ventana: Window, imagen: ImageHandle, clave: rl::Color, primer_caracter: int) -> FontHandle
@@ -2015,6 +2249,74 @@ enchanting ShaderHandle
       ok = rlx::rp_shader_set_texture(@_state.handle, loc, textura._state.handle)
     if ok == 0
       assert::fail("ShaderHandle.set_texture no pudo actualizar el uniform")
+
+  set_float_array = (loc: int, valores: vector<float>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_float_array necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_float_array necesita una localización >= 0")
+    if #valores == 0
+      assert::fail("ShaderHandle.set_float_array necesita al menos un valor")
+    for valor in valores
+      if not float::is_finite(valor)
+        assert::fail("ShaderHandle.set_float_array necesita valores finitos")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_float(@_state.handle, loc, raw<float>(ref(valores[0])), int::from(#valores))
+    if ok == 0
+      assert::fail("ShaderHandle.set_float_array no pudo actualizar el uniform")
+
+  set_int_array = (loc: int, valores: vector<int>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_int_array necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_int_array necesita una localización >= 0")
+    if #valores == 0
+      assert::fail("ShaderHandle.set_int_array necesita al menos un valor")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_int(@_state.handle, loc, raw<int>(ref(valores[0])), int::from(#valores))
+    if ok == 0
+      assert::fail("ShaderHandle.set_int_array no pudo actualizar el uniform")
+
+  set_vec2_array = (loc: int, valores: vector<rl::Vector2>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec2_array necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec2_array necesita una localización >= 0")
+    if #valores == 0
+      assert::fail("ShaderHandle.set_vec2_array necesita al menos un valor")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_vec2(@_state.handle, loc, raw<rl::Vector2>(ref(valores[0])), int::from(#valores))
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec2_array no pudo actualizar el uniform")
+
+  set_vec3_array = (loc: int, valores: vector<rl::Vector3>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec3_array necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec3_array necesita una localización >= 0")
+    if #valores == 0
+      assert::fail("ShaderHandle.set_vec3_array necesita al menos un valor")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_vec3(@_state.handle, loc, raw<rl::Vector3>(ref(valores[0])), int::from(#valores))
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec3_array no pudo actualizar el uniform")
+
+  set_vec4_array = (loc: int, valores: vector<rl::Vector4>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec4_array necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec4_array necesita una localización >= 0")
+    if #valores == 0
+      assert::fail("ShaderHandle.set_vec4_array necesita al menos un valor")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_vec4(@_state.handle, loc, raw<rl::Vector4>(ref(valores[0])), int::from(#valores))
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec4_array no pudo actualizar el uniform")
 
 load_shader = (ventana: Window, ruta_vs: string, ruta_fs: string) -> ShaderHandle
   if ruta_vs.is_empty()
@@ -2315,6 +2617,16 @@ draw_mesh = (marco: ref<FrameGuard>, malla: MeshHandle, material: MaterialHandle
     assert::fail("draw_mesh necesita un material válido")
   unsafe
     rlx::rp_draw_mesh(malla._state.handle, rlx::rp_material_get(material._state.id), transformacion)
+
+draw_mesh_instanced = (marco: ref<FrameGuard>, malla: MeshHandle, material: MaterialHandle, transformaciones: vector<rl::Matrix>) -> void
+  if not malla.is_valid()
+    assert::fail("draw_mesh_instanced necesita una malla válida")
+  if not material.is_valid()
+    assert::fail("draw_mesh_instanced necesita un material válido")
+  if #transformaciones == 0
+    assert::fail("draw_mesh_instanced necesita al menos una transformación")
+  unsafe
+    rlx::rp_draw_mesh_instanced(malla._state.handle, rlx::rp_material_get(material._state.id), raw<rl::Matrix>(ref(transformaciones[0])), int::from(#transformaciones))
 
 mesh_from_generated = (ventana: Window, mut malla: rl::Mesh, nombre: string) -> MeshHandle
   tolerada = ventana._state
@@ -3485,9 +3797,15 @@ color_from_int = (hex: uint32_t) -> rl::Color
   unsafe
     rl::GetColor(hex)
 
-time_now = -> double
+frame_time = -> float
   unsafe
-    rl::GetTime()
+    rl::GetFrameTime()
+
+time_now = -> double
+  mut valor: double = 0.0
+  unsafe
+    valor = rlx::rp_time_now()
+  valor
 
 wait_time = (segundos: double) -> void
   if not(segundos == segundos)
@@ -3495,7 +3813,7 @@ wait_time = (segundos: double) -> void
   if segundos < 0.0 or segundos > 3600.0
     assert::fail("wait_time necesita segundos entre 0 y 3600")
   unsafe
-    rl::WaitTime(segundos)
+    rlx::rp_wait_seconds(segundos)
 
 set_random_seed = (semilla: uint32_t) -> void
   unsafe

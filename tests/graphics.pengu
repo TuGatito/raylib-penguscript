@@ -87,6 +87,7 @@ main = -> void
   shader.set_float(loc_alpha, float::from(1.0))
   shader.set_vec4(shader.location("colDiffuse"), rl::Vector4(float::from(1.0), float::from(1.0), float::from(1.0), float::from(1.0)))
   shader.set_texture(shader.location("texture0"), textura)
+  shader.set_float_array(loc_alpha, [float::from(1.0)])
   modelo.set_shader(0, shader)
   modelo.generate_tangents(0)
   material.set_shader(shader)
@@ -129,9 +130,19 @@ main = -> void
     marco.draw_circle(rl::Vector2(float::from(30.0), float::from(30.0)), float::from(8.0), rl::BLUE)
     marco.draw_line(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(40.0), float::from(40.0)), rl::GREEN)
     textura.draw(ref(marco), 40, 40, rl::WHITE)
+    marco.draw_triangle_fan([rl::Vector2(float::from(10.0), float::from(100.0)), rl::Vector2(float::from(30.0), float::from(100.0)), rl::Vector2(float::from(20.0), float::from(120.0))], rl::GREEN)
+    marco.draw_triangle_strip([rl::Vector2(float::from(40.0), float::from(100.0)), rl::Vector2(float::from(60.0), float::from(100.0)), rl::Vector2(float::from(50.0), float::from(120.0)), rl::Vector2(float::from(70.0), float::from(120.0))], rl::BLUE)
+    marco.draw_spline([rl::Vector2(float::from(80.0), float::from(100.0)), rl::Vector2(float::from(100.0), float::from(120.0)), rl::Vector2(float::from(120.0), float::from(100.0))], float::from(2.0), 2, rl::RED)
+    penguray::draw_mesh_instanced(ref(marco), malla, material, [pengumath::MatrixIdentity()])
     render.draw(ref(marco), 140, 40, rl::WHITE)
     dibujar_texto = (m: ref<penguray::FrameGuard>) -> void
       fuente.draw(m, "graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
+    codigos: vector<int> = [65, 66]
+    medidas = fuente.measure_codepoints(codigos, float::from(20.0), float::from(1.0))
+    test::is_true(medidas.x >= float::from(0.0), "measure_codepoints devolvió un ancho inválido")
+    fuente.draw_codepoints(ref(marco), codigos, rl::Vector2(float::from(40.0), float::from(280.0)), float::from(20.0), float::from(1.0), rl::DARKGRAY)
+    info_glifo = fuente.glyph_info(65)
+    test::is_true(info_glifo.value > 0, "glyph_info no devolvió un glifo válido")
     penguray::with_font(ref(marco), fuente, dibujar_texto)
 
   datos_buffer = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
