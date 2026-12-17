@@ -89,11 +89,11 @@ The default dependency alias is `raylib_penguscript`, so the installed imports
 are:
 
 ```pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
-invoke "std/raylib_penguscript/src/raylib_ext"
-invoke "std/raylib_penguscript/src/raygui_ext"
-invoke "std/raylib_penguscript/src/rcamera_ext"
-invoke "std/raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/src/raygui_ext"
+invoke "raylib_penguscript/src/rcamera_ext"
+invoke "raylib_penguscript/src/raymath_ext"
 ```
 
 You can choose a shorter alias with `--name`:
@@ -102,11 +102,11 @@ You can choose a shorter alias with `--name`:
 pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.5.0"
 ```
 
-Then import from `std/raylib/...`:
+Then import from `raylib/...`:
 
 ```pengu
-invoke "std/raylib/native/raylib.d" as rl
-invoke "std/raylib/src/raylib_ext"
+invoke "raylib/native/raylib.d" as rl
+invoke "raylib/src/raylib_ext"
 ```
 
 `pengu add` only resolves Git metadata and updates `pengu.toml`/`pengu.lock`;
@@ -124,8 +124,8 @@ consumer project compiles the vendored raylib/raygui sources with
 ## Quick start with safe wrappers
 
 ```pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
-invoke "std/raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/raylib_ext"
 
 main = -> void
   window = raylib_ext::Window(800, 450, "hello raylib")
@@ -157,9 +157,9 @@ automatically in the right order. `frame.clear_background`, `texture.draw`, and
 ### Safe raygui controls
 
 ```pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
-invoke "std/raylib_penguscript/src/raylib_ext"
-invoke "std/raylib_penguscript/src/raygui_ext"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/src/raygui_ext"
 
 main = -> void
   window = raylib_ext::Window(640, 360, "raygui")
@@ -184,9 +184,9 @@ main = -> void
 The safe layers also cover common game-building operations:
 
 ```pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
-invoke "std/raylib_penguscript/src/raylib_ext"
-invoke "std/raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/src/raymath_ext"
 
 main = -> void
   window = raylib_ext::Window(800, 450, "safe game")
@@ -229,7 +229,7 @@ exits.
 > safe wrappers instead.
 
 ```pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/native/raylib.d" as rl
 
 main = -> void
   unsafe

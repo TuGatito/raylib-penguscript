@@ -4,6 +4,15 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## Unreleased
+
+### Documentación
+
+- Las guías y ejemplos de consumidor importan el binding por su alias de
+  dependencia sin `std/`: `raylib_penguscript/...` (alias por defecto) o
+  `raylib/...` con `--name raylib`. `std/` queda reservado para la biblioteca
+  estándar del compilador.
+
 ## 0.5.0
 
 ### Seguridad y correcciones

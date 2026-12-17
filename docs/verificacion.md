@@ -156,11 +156,11 @@ pengu add file:///ruta/a/raylib-penguscript --version "^0.5.0"
 En un proyecto nuevo, importa las rutas instaladas:
 
 ~~~pengu
-invoke "std/raylib_penguscript/native/raylib.d" as rl
-invoke "std/raylib_penguscript/src/raylib_ext"
-invoke "std/raylib_penguscript/src/raygui_ext"
-invoke "std/raylib_penguscript/src/rcamera_ext"
-invoke "std/raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/src/raygui_ext"
+invoke "raylib_penguscript/src/rcamera_ext"
+invoke "raylib_penguscript/src/raymath_ext"
 ~~~
 
 `pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila

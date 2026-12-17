@@ -14,8 +14,8 @@ invoke "../src/raylib_ext"
 ~~~
 
 En un proyecto consumidor se usa la ruta instalada:
-`invoke "std/raylib_penguscript/native/raylib.d" as rl` y
-`invoke "std/raylib_penguscript/src/raylib_ext"`.
+`invoke "raylib_penguscript/native/raylib.d" as rl` y
+`invoke "raylib_penguscript/src/raylib_ext"`.
 
 ## Contexto, ownership e hilos
 
