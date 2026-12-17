@@ -7,10 +7,12 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "raylib.h"
+#include "raymath.h"
 #include "rcamera.h"
 #include "raygui.h"
 
@@ -159,16 +161,20 @@ void rp_shader_mode_end(void) {
     }
 }
 
+static Font rp_previous_gui_font = { 0 };
+
 int rp_gui_font_begin(Font font) {
     if (!atomic_load(&rp_frame_active)) return 0;
     if (!rp_begin_exclusive(&rp_gui_font_active)) return 0;
+    rp_previous_gui_font = GuiGetFont();
+    if (rp_previous_gui_font.texture.id <= 0) rp_previous_gui_font = GetFontDefault();
     GuiSetFont(font);
     return 1;
 }
 
 void rp_gui_font_end(void) {
     if (atomic_exchange(&rp_gui_font_active, false)) {
-        GuiSetFont(GetFontDefault());
+        GuiSetFont(rp_previous_gui_font);
     }
 }
 
@@ -229,6 +235,104 @@ Matrix rp_camera_view_matrix(Camera3D camera) {
 
 Matrix rp_camera_projection_matrix(Camera3D camera, float aspect) {
     return GetCameraProjectionMatrix(&camera, aspect);
+}
+
+// ---------------------------------------------------------------------------
+// raymath: funciones con parámetros de salida convertidas a valores
+// ---------------------------------------------------------------------------
+
+Vector3 rp_raymath_vector3_orthonormalize_v1(Vector3 v1, Vector3 v2) {
+    Vector3OrthoNormalize(&v1, &v2);
+    return v1;
+}
+
+Vector3 rp_raymath_vector3_orthonormalize_v2(Vector3 v1, Vector3 v2) {
+    Vector3OrthoNormalize(&v1, &v2);
+    return v2;
+}
+
+Vector3 rp_raymath_quaternion_axis(Vector4 q) {
+    Vector3 axis = { 0 };
+    float angle = 0.0f;
+    QuaternionToAxisAngle(q, &axis, &angle);
+    return axis;
+}
+
+float rp_raymath_quaternion_angle(Vector4 q) {
+    Vector3 axis = { 0 };
+    float angle = 0.0f;
+    QuaternionToAxisAngle(q, &axis, &angle);
+    return angle;
+}
+
+Vector3 rp_raymath_matrix_decompose_translation(Matrix mat) {
+    Vector3 translation = { 0 };
+    Vector4 rotation = { 0 };
+    Vector3 scale = { 0 };
+    MatrixDecompose(mat, &translation, &rotation, &scale);
+    return translation;
+}
+
+Vector4 rp_raymath_matrix_decompose_rotation(Matrix mat) {
+    Vector3 translation = { 0 };
+    Vector4 rotation = { 0 };
+    Vector3 scale = { 0 };
+    MatrixDecompose(mat, &translation, &rotation, &scale);
+    return rotation;
+}
+
+Vector3 rp_raymath_matrix_decompose_scale(Matrix mat) {
+    Vector3 translation = { 0 };
+    Vector4 rotation = { 0 };
+    Vector3 scale = { 0 };
+    MatrixDecompose(mat, &translation, &rotation, &scale);
+    return scale;
+}
+
+// ---------------------------------------------------------------------------
+// Shaders: uniforms tipados sin exponer punteros
+// ---------------------------------------------------------------------------
+
+int rp_shader_set_float(Shader shader, int locIndex, float value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &value, SHADER_UNIFORM_FLOAT);
+    return 1;
+}
+
+int rp_shader_set_int(Shader shader, int locIndex, int value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &value, SHADER_UNIFORM_INT);
+    return 1;
+}
+
+int rp_shader_set_vec2(Shader shader, int locIndex, Vector2 value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &value, SHADER_UNIFORM_VEC2);
+    return 1;
+}
+
+int rp_shader_set_vec3(Shader shader, int locIndex, Vector3 value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &value, SHADER_UNIFORM_VEC3);
+    return 1;
+}
+
+int rp_shader_set_vec4(Shader shader, int locIndex, Vector4 value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &value, SHADER_UNIFORM_VEC4);
+    return 1;
+}
+
+int rp_shader_set_matrix(Shader shader, int locIndex, Matrix value) {
+    if (shader.id == 0 || locIndex < 0) return 0;
+    SetShaderValueMatrix(shader, locIndex, value);
+    return 1;
+}
+
+int rp_shader_set_texture(Shader shader, int locIndex, Texture2D texture) {
+    if (shader.id == 0 || locIndex < 0 || texture.id == 0) return 0;
+    SetShaderValueTexture(shader, locIndex, texture);
+    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -434,12 +538,175 @@ void rp_gui_set_tooltip(const char *text) {
 }
 
 // Códigos de retorno de las cargas de estilo:
-//   1 = cargado, 0 = argumento/búfer inválido, -1 = prohibido con with_font activo.
+//   1 = cargado, 0 = argumento/búfer inválido o no soportado,
+//   -1 = prohibido con with_font activo.
+//
+// raygui 5.1 no valida longitudes ni ids al parsear .rgs: los ids fuera de
+// rango escriben fuera de guiStyle y los tamaños incoherentes leen fuera del
+// búfer. El shim valida y aplica las propiedades directamente con GuiSetStyle,
+// rechazando secciones de fuente personalizada (para eso está with_font).
+#define RP_MAX_STYLE_BYTES (4u * 1024u * 1024u)
+#define RP_MAX_STYLE_PROPERTIES 4096
+#define RP_GUI_MAX_CONTROLS 16
+#define RP_GUI_MAX_PROPERTIES 24
+
+typedef struct RpStyleProperty {
+    int control;
+    int property;
+    unsigned int value;
+} RpStyleProperty;
+
+static int rp_gui_style_property_valid(int control, int property) {
+    return control >= 0 && control < RP_GUI_MAX_CONTROLS &&
+           property >= 0 && property < RP_GUI_MAX_PROPERTIES;
+}
+
+static int rp_gui_validate_binary_style(const unsigned char *data, size_t len) {
+    if (data == NULL || len < 12 || len > (size_t)INT_MAX) return 0;
+    if (memcmp(data, "rGS ", 4) != 0) return 0;
+
+    int16_t version = 0;
+    int32_t propertyCount = 0;
+    memcpy(&version, data + 4, sizeof(version));
+    memcpy(&propertyCount, data + 8, sizeof(propertyCount));
+    if (version < 200 || version > 600) return 0;
+    if (propertyCount < 0 || propertyCount > RP_MAX_STYLE_PROPERTIES) return 0;
+
+    size_t offset = 12;
+    size_t propertiesBytes = (size_t)propertyCount * 8u;
+    if (propertiesBytes / 8u != (size_t)propertyCount) return 0;
+    if (offset + propertiesBytes + 4u < offset) return 0;
+    if (offset + propertiesBytes + 4u > len) return 0;
+
+    for (int i = 0; i < propertyCount; i++) {
+        int16_t control = 0;
+        int16_t property = 0;
+        memcpy(&control, data + offset + (size_t)i * 8u, sizeof(control));
+        memcpy(&property, data + offset + (size_t)i * 8u + 2u, sizeof(property));
+        if (!rp_gui_style_property_valid((int)control, (int)property)) return 0;
+    }
+
+    int32_t fontDataSize = 0;
+    memcpy(&fontDataSize, data + offset + propertiesBytes, sizeof(fontDataSize));
+    if (fontDataSize != 0) return 0; // fuente personalizada: usar with_font
+    return 1;
+}
+
+static void rp_gui_apply_binary_style(const unsigned char *data) {
+    int32_t propertyCount = 0;
+    memcpy(&propertyCount, data + 8, sizeof(propertyCount));
+    size_t offset = 12;
+    for (int i = 0; i < propertyCount; i++) {
+        int16_t control = 0;
+        int16_t property = 0;
+        uint32_t value = 0;
+        memcpy(&control, data + offset + (size_t)i * 8u, sizeof(control));
+        memcpy(&property, data + offset + (size_t)i * 8u + 2u, sizeof(property));
+        memcpy(&value, data + offset + (size_t)i * 8u + 4u, sizeof(value));
+        GuiSetStyle((int)control, (int)property, (int)value);
+    }
+}
+
+// Parsea una línea de .rgs de texto. Devuelve 1 si es una propiedad válida,
+// 0 si debe ignorarse y -1 si el archivo es inválido o usa una fuente.
+static int rp_gui_parse_text_line(const char *line, size_t length, RpStyleProperty *out) {
+    while (length > 0 && (line[length - 1] == '\r' || line[length - 1] == '\n')) length--;
+    size_t start = 0;
+    while (start < length && (line[start] == ' ' || line[start] == '\t')) start++;
+    if (start == length || line[start] == '#' || line[start] == ';') return 0;
+    if (length - start >= 4096) return -1;
+
+    char buffer[4096];
+    memcpy(buffer, line + start, length - start);
+    buffer[length - start] = '\0';
+
+    if (buffer[0] == 'v') {
+        int version = 0;
+        if (sscanf(buffer, "v %d", &version) != 1) return -1;
+        if (version < 200 || version > 600) return -1;
+        return 0;
+    }
+    if (buffer[0] == 'p') {
+        int control = 0;
+        int property = 0;
+        unsigned int value = 0;
+        if (sscanf(buffer, "p %d %d %x", &control, &property, &value) != 3) return -1;
+        if (!rp_gui_style_property_valid(control, property)) return -1;
+        out->control = control;
+        out->property = property;
+        out->value = value;
+        return 1;
+    }
+    // 'f' carga fuentes desde el estilo; no se acepta en la capa segura.
+    return -1;
+}
+
+static int rp_gui_validate_text_style(const unsigned char *data, size_t len) {
+    size_t position = 0;
+    while (position < len) {
+        size_t lineEnd = position;
+        while (lineEnd < len && data[lineEnd] != '\n') lineEnd++;
+        RpStyleProperty property;
+        int result = rp_gui_parse_text_line((const char *)data + position, lineEnd - position, &property);
+        if (result < 0) return 0;
+        position = lineEnd < len ? lineEnd + 1 : len;
+    }
+    return 1;
+}
+
+static void rp_gui_apply_text_style(const unsigned char *data, size_t len) {
+    size_t position = 0;
+    while (position < len) {
+        size_t lineEnd = position;
+        while (lineEnd < len && data[lineEnd] != '\n') lineEnd++;
+        RpStyleProperty property;
+        if (rp_gui_parse_text_line((const char *)data + position, lineEnd - position, &property) == 1) {
+            GuiSetStyle(property.control, property.property, (int)property.value);
+        }
+        position = lineEnd < len ? lineEnd + 1 : len;
+    }
+}
+
+static int rp_gui_read_style_file(const char *path, unsigned char **data, size_t *len) {
+    *data = NULL;
+    *len = 0;
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) return 0;
+    if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return 0; }
+    long size = ftell(file);
+    if (size < 0 || (size_t)size > RP_MAX_STYLE_BYTES) { fclose(file); return 0; }
+    rewind(file);
+    unsigned char *buffer = (unsigned char *)malloc(size > 0 ? (size_t)size : 1u);
+    if (buffer == NULL) { fclose(file); return 0; }
+    if (size > 0 && fread(buffer, 1, (size_t)size, file) != (size_t)size) {
+        free(buffer);
+        fclose(file);
+        return 0;
+    }
+    fclose(file);
+    *data = buffer;
+    *len = (size_t)size;
+    return 1;
+}
+
 int rp_gui_load_style(const char *path) {
     if (path == NULL) return 0;
     if (atomic_load(&rp_gui_font_active)) return -1;
-    GuiLoadStyle(path);
-    return 1;
+    unsigned char *data = NULL;
+    size_t len = 0;
+    if (!rp_gui_read_style_file(path, &data, &len)) return 0;
+    int loaded = 0;
+    if (len > 0 && data[0] == '#') {
+        if (rp_gui_validate_text_style(data, len)) {
+            rp_gui_apply_text_style(data, len);
+            loaded = 1;
+        }
+    } else if (rp_gui_validate_binary_style(data, len)) {
+        rp_gui_apply_binary_style(data);
+        loaded = 1;
+    }
+    free(data);
+    return loaded;
 }
 
 int rp_gui_load_style_default(void) {
@@ -450,8 +717,8 @@ int rp_gui_load_style_default(void) {
 
 int rp_gui_load_style_from_memory(const char *data, size_t len) {
     if (data == NULL || len < 12 || len > (size_t)INT_MAX) return 0;
-    if (memcmp(data, "rGS ", 4) != 0) return 0;
+    if (!rp_gui_validate_binary_style((const unsigned char *)data, len)) return 0;
     if (atomic_load(&rp_gui_font_active)) return -1;
-    GuiLoadStyleFromMemory((const unsigned char *)data, (int)len);
+    rp_gui_apply_binary_style((const unsigned char *)data);
     return 1;
 }

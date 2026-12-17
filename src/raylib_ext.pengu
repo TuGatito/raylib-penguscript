@@ -12,11 +12,14 @@ realm raylib_ext
 
 invoke "std/assert"
 invoke "std/ffi"
+invoke "std/float"
+invoke "std/result"
 invoke "../native/raylib.d" as rl
 invoke "../native/raylib_pengu_extra.d" as rlx
 
 MAX_DIM: int = 16384
 MAX_INT: int = 2147483647
+MAX_FONT_SIZE: int = 4096
 
 validar_dimension = (nombre: string, valor: int) -> void
   if valor <= 0 or valor > MAX_DIM
@@ -27,6 +30,22 @@ validar_longitud = (nombre: string, longitud: size_t) -> void
     assert::fail("#{nombre} no puede estar vacío")
   if longitud > size_t::from(MAX_INT)
     assert::fail("#{nombre} excede el máximo admitido por raylib")
+
+validar_finito = (nombre: string, valor: float) -> void
+  if not float::is_finite(valor)
+    assert::fail("#{nombre} debe ser un número finito")
+
+validar_rectangulo = (nombre: string, rec: rl::Rectangle) -> void
+  validar_finito("#{nombre}.x", rec.x)
+  validar_finito("#{nombre}.y", rec.y)
+  validar_finito("#{nombre}.width", rec.width)
+  validar_finito("#{nombre}.height", rec.height)
+  if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+    assert::fail("#{nombre} necesita ancho y alto no negativos")
+
+validar_vector2 = (nombre: string, v: rl::Vector2) -> void
+  validar_finito("#{nombre}.x", v.x)
+  validar_finito("#{nombre}.y", v.y)
 
 -- ===========================================================================
 -- Ventana y frame
@@ -68,6 +87,116 @@ enchanting Window
       assert::fail("set_target_fps necesita fps > 0")
     unsafe
       rl::SetTargetFPS(fps)
+
+  width = -> int
+    unsafe
+      rl::GetScreenWidth()
+
+  height = -> int
+    unsafe
+      rl::GetScreenHeight()
+
+  fps = -> int
+    unsafe
+      rl::GetFPS()
+
+  set_title = (titulo: string) -> void
+    if titulo.is_empty()
+      assert::fail("Window.set_title necesita un título no vacío")
+    unsafe
+      rl::SetWindowTitle(titulo)
+
+  set_size = (ancho: int, alto: int) -> void
+    if ancho <= 0 or ancho > 16384
+      assert::fail("ancho debe estar entre 1 y 16384")
+    if alto <= 0 or alto > 16384
+      assert::fail("alto debe estar entre 1 y 16384")
+    unsafe
+      rl::SetWindowSize(ancho, alto)
+
+  set_min_size = (ancho: int, alto: int) -> void
+    if ancho < 0 or alto < 0 or ancho > 16384 or alto > 16384
+      assert::fail("Window.set_min_size necesita dimensiones entre 0 y 16384")
+    unsafe
+      rl::SetWindowMinSize(ancho, alto)
+
+  set_max_size = (ancho: int, alto: int) -> void
+    if ancho < 0 or alto < 0 or ancho > 16384 or alto > 16384
+      assert::fail("Window.set_max_size necesita dimensiones entre 0 y 16384")
+    unsafe
+      rl::SetWindowMaxSize(ancho, alto)
+
+  toggle_fullscreen = -> void
+    unsafe
+      rl::ToggleFullscreen()
+
+  set_opacity = (opacidad: float) -> void
+    if not float::is_finite(opacidad)
+      assert::fail("opacidad debe ser un número finito")
+    if opacidad < float::from(0.0) or opacidad > float::from(1.0)
+      assert::fail("Window.set_opacity necesita opacidad entre 0 y 1")
+    unsafe
+      rl::SetWindowOpacity(opacidad)
+
+  set_focused = -> void
+    unsafe
+      rl::SetWindowFocused()
+
+  key_down = (tecla: rl::KeyboardKey) -> bool
+    unsafe
+      rl::IsKeyDown(tecla as int)
+
+  key_pressed = (tecla: rl::KeyboardKey) -> bool
+    unsafe
+      rl::IsKeyPressed(tecla as int)
+
+  key_released = (tecla: rl::KeyboardKey) -> bool
+    unsafe
+      rl::IsKeyReleased(tecla as int)
+
+  key_up = (tecla: rl::KeyboardKey) -> bool
+    unsafe
+      rl::IsKeyUp(tecla as int)
+
+  char_pressed = -> int
+    unsafe
+      rl::GetCharPressed()
+
+  mouse_x = -> int
+    unsafe
+      rl::GetMouseX()
+
+  mouse_y = -> int
+    unsafe
+      rl::GetMouseY()
+
+  mouse_position = -> rl::Vector2
+    unsafe
+      rl::GetMousePosition()
+
+  mouse_delta = -> rl::Vector2
+    unsafe
+      rl::GetMouseDelta()
+
+  mouse_wheel = -> float
+    unsafe
+      rl::GetMouseWheelMove()
+
+  mouse_button_down = (boton: rl::MouseButton) -> bool
+    unsafe
+      rl::IsMouseButtonDown(boton as int)
+
+  mouse_button_pressed = (boton: rl::MouseButton) -> bool
+    unsafe
+      rl::IsMouseButtonPressed(boton as int)
+
+  mouse_button_released = (boton: rl::MouseButton) -> bool
+    unsafe
+      rl::IsMouseButtonReleased(boton as int)
+
+  mouse_button_up = (boton: rl::MouseButton) -> bool
+    unsafe
+      rl::IsMouseButtonUp(boton as int)
 
   take_screenshot = (ruta: string) -> void
     if ruta.is_empty()
@@ -114,10 +243,150 @@ enchanting FrameGuard
       rl::DrawText(texto, x, y, tamano, color)
 
   draw_grid = (divisiones: int, espaciado: float) -> void
+    if not float::is_finite(espaciado)
+      assert::fail("espaciado debe ser un número finito")
     if divisiones <= 0 or espaciado <= float::from(0.0)
       assert::fail("draw_grid necesita divisiones y espaciado positivos")
     unsafe
       rl::DrawGrid(divisiones, espaciado)
+
+  draw_line = (inicio: rl::Vector2, fin: rl::Vector2, color: rl::Color) -> void
+    if not float::is_finite(inicio.x)
+      assert::fail("inicio.x debe ser un número finito")
+    if not float::is_finite(inicio.y)
+      assert::fail("inicio.y debe ser un número finito")
+    if not float::is_finite(fin.x)
+      assert::fail("fin.x debe ser un número finito")
+    if not float::is_finite(fin.y)
+      assert::fail("fin.y debe ser un número finito")
+    unsafe
+      rl::DrawLineV(inicio, fin, color)
+
+  draw_line_ex = (inicio: rl::Vector2, fin: rl::Vector2, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(inicio.x)
+      assert::fail("inicio.x debe ser un número finito")
+    if not float::is_finite(inicio.y)
+      assert::fail("inicio.y debe ser un número finito")
+    if not float::is_finite(fin.x)
+      assert::fail("fin.x debe ser un número finito")
+    if not float::is_finite(fin.y)
+      assert::fail("fin.y debe ser un número finito")
+    if not float::is_finite(grosor)
+      assert::fail("grosor debe ser un número finito")
+    if grosor <= float::from(0.0)
+      assert::fail("draw_line_ex necesita un grosor positivo")
+    unsafe
+      rl::DrawLineEx(inicio, fin, grosor, color)
+
+  draw_rectangle = (rec: rl::Rectangle, color: rl::Color) -> void
+    if not float::is_finite(rec.x)
+      assert::fail("rec.x debe ser un número finito")
+    if not float::is_finite(rec.y)
+      assert::fail("rec.y debe ser un número finito")
+    if not float::is_finite(rec.width)
+      assert::fail("rec.width debe ser un número finito")
+    if not float::is_finite(rec.height)
+      assert::fail("rec.height debe ser un número finito")
+    if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+      assert::fail("rec necesita ancho y alto no negativos")
+    unsafe
+      rl::DrawRectangleRec(rec, color)
+
+  draw_rectangle_lines = (rec: rl::Rectangle, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(rec.x)
+      assert::fail("rec.x debe ser un número finito")
+    if not float::is_finite(rec.y)
+      assert::fail("rec.y debe ser un número finito")
+    if not float::is_finite(rec.width)
+      assert::fail("rec.width debe ser un número finito")
+    if not float::is_finite(rec.height)
+      assert::fail("rec.height debe ser un número finito")
+    if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+      assert::fail("rec necesita ancho y alto no negativos")
+    if not float::is_finite(grosor)
+      assert::fail("grosor debe ser un número finito")
+    if grosor <= float::from(0.0)
+      assert::fail("draw_rectangle_lines necesita un grosor positivo")
+    unsafe
+      rl::DrawRectangleLinesEx(rec, grosor, color)
+
+  draw_rectangle_rounded = (rec: rl::Rectangle, redondeo: float, segmentos: int, color: rl::Color) -> void
+    if not float::is_finite(rec.x)
+      assert::fail("rec.x debe ser un número finito")
+    if not float::is_finite(rec.y)
+      assert::fail("rec.y debe ser un número finito")
+    if not float::is_finite(rec.width)
+      assert::fail("rec.width debe ser un número finito")
+    if not float::is_finite(rec.height)
+      assert::fail("rec.height debe ser un número finito")
+    if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+      assert::fail("rec necesita ancho y alto no negativos")
+    if not float::is_finite(redondeo)
+      assert::fail("redondeo debe ser un número finito")
+    if redondeo < float::from(0.0) or redondeo > float::from(1.0)
+      assert::fail("draw_rectangle_rounded necesita redondeo entre 0 y 1")
+    if segmentos <= 0
+      assert::fail("draw_rectangle_rounded necesita segmentos positivos")
+    unsafe
+      rl::DrawRectangleRounded(rec, redondeo, segmentos, color)
+
+  draw_circle = (centro: rl::Vector2, radio: float, color: rl::Color) -> void
+    if not float::is_finite(centro.x)
+      assert::fail("centro.x debe ser un número finito")
+    if not float::is_finite(centro.y)
+      assert::fail("centro.y debe ser un número finito")
+    if not float::is_finite(radio)
+      assert::fail("radio debe ser un número finito")
+    if radio < float::from(0.0)
+      assert::fail("draw_circle necesita un radio no negativo")
+    unsafe
+      rl::DrawCircleV(centro, radio, color)
+
+  draw_circle_lines = (centro: rl::Vector2, radio: float, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(centro.x)
+      assert::fail("centro.x debe ser un número finito")
+    if not float::is_finite(centro.y)
+      assert::fail("centro.y debe ser un número finito")
+    if not float::is_finite(radio)
+      assert::fail("radio debe ser un número finito")
+    if not float::is_finite(grosor)
+      assert::fail("grosor debe ser un número finito")
+    if radio < float::from(0.0) or grosor <= float::from(0.0)
+      assert::fail("draw_circle_lines necesita radio no negativo y grosor positivo")
+    unsafe
+      rl::DrawCircleLinesEx(centro, radio, grosor, color)
+
+  draw_triangle = (v1: rl::Vector2, v2: rl::Vector2, v3: rl::Vector2, color: rl::Color) -> void
+    if not float::is_finite(v1.x)
+      assert::fail("v1.x debe ser un número finito")
+    if not float::is_finite(v1.y)
+      assert::fail("v1.y debe ser un número finito")
+    if not float::is_finite(v2.x)
+      assert::fail("v2.x debe ser un número finito")
+    if not float::is_finite(v2.y)
+      assert::fail("v2.y debe ser un número finito")
+    if not float::is_finite(v3.x)
+      assert::fail("v3.x debe ser un número finito")
+    if not float::is_finite(v3.y)
+      assert::fail("v3.y debe ser un número finito")
+    unsafe
+      rl::DrawTriangle(v1, v2, v3, color)
+
+  draw_poly = (centro: rl::Vector2, lados: int, radio: float, rotacion: float, color: rl::Color) -> void
+    if not float::is_finite(centro.x)
+      assert::fail("centro.x debe ser un número finito")
+    if not float::is_finite(centro.y)
+      assert::fail("centro.y debe ser un número finito")
+    if not float::is_finite(radio)
+      assert::fail("radio debe ser un número finito")
+    if not float::is_finite(rotacion)
+      assert::fail("rotacion debe ser un número finito")
+    if lados < 3
+      assert::fail("draw_poly necesita al menos 3 lados")
+    if radio < float::from(0.0)
+      assert::fail("draw_poly necesita un radio no negativo")
+    unsafe
+      rl::DrawPoly(centro, lados, radio, rotacion, color)
 
 -- ===========================================================================
 -- Imágenes
@@ -155,6 +424,8 @@ enchanting ImageHandle
     @_state.handle.format
 
   duplicate = -> ImageHandle
+    if not @is_valid()
+      assert::fail("ImageHandle.duplicate necesita una imagen válida")
     mut copia: rl::Image = @_state.handle
     unsafe
       copia = rl::ImageCopy(@_state.handle)
@@ -163,12 +434,16 @@ enchanting ImageHandle
   save = (ruta: string) -> bool
     if ruta.is_empty()
       assert::fail("ImageHandle.save necesita una ruta")
+    if not @is_valid()
+      return false
     unsafe
       rl::ExportImage(@_state.handle, ruta)
 
   save_as_code = (ruta: string) -> bool
     if ruta.is_empty()
       assert::fail("ImageHandle.save_as_code necesita una ruta")
+    if not @is_valid()
+      return false
     unsafe
       rl::ExportImageAsCode(@_state.handle, ruta)
 
@@ -190,6 +465,8 @@ image_from_memory = (tipo: string, datos: string) -> ImageHandle
 image_from_texture = (ventana: Window, textura: TextureHandle) -> ImageHandle
   tolerada = ventana._state
   _ = tolerada
+  if not textura.is_valid()
+    assert::fail("image_from_texture necesita una textura válida")
   imagen = unsafe
     rl::LoadImageFromTexture(textura._state.handle)
   ImageHandle(shared<ImageState>(imagen))
@@ -220,6 +497,7 @@ gen_image_checked = (ancho: int, alto: int, checks_x: int, checks_y: int, color_
 gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
   validar_dimension("ancho", ancho)
   validar_dimension("alto", alto)
+  validar_finito("factor", factor)
   if factor < float::from(0.0) or factor > float::from(1.0)
     assert::fail("gen_image_white_noise necesita factor entre 0 y 1")
   imagen = unsafe
@@ -229,6 +507,7 @@ gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
 gen_image_perlin_noise = (ancho: int, alto: int, offset_x: int, offset_y: int, escala: float) -> ImageHandle
   validar_dimension("ancho", ancho)
   validar_dimension("alto", alto)
+  validar_finito("escala", escala)
   if escala <= float::from(0.0)
     assert::fail("gen_image_perlin_noise necesita una escala positiva")
   imagen = unsafe
@@ -292,22 +571,32 @@ enchanting TextureHandle
     @_state.handle.format
 
   draw = (marco: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw necesita una textura válida")
     unsafe
       rl::DrawTexture(@_state.handle, x, y, tint)
 
   draw_v = (marco: ref<FrameGuard>, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw_v necesita una textura válida")
     unsafe
       rl::DrawTextureV(@_state.handle, posicion, tint)
 
   draw_ex = (marco: ref<FrameGuard>, posicion: rl::Vector2, rotacion: float, escala: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw_ex necesita una textura válida")
     unsafe
       rl::DrawTextureEx(@_state.handle, posicion, rotacion, escala, tint)
 
   draw_rec = (marco: ref<FrameGuard>, recorte: rl::Rectangle, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw_rec necesita una textura válida")
     unsafe
       rl::DrawTextureRec(@_state.handle, recorte, posicion, tint)
 
   draw_pro = (marco: ref<FrameGuard>, recorte: rl::Rectangle, destino: rl::Rectangle, origen: rl::Vector2, rotacion: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw_pro necesita una textura válida")
     unsafe
       rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
 
@@ -321,6 +610,8 @@ load_texture = (ventana: Window, ruta: string) -> TextureHandle
 
 texture_from_image = (ventana: Window, imagen: ImageHandle) -> TextureHandle
   tolerada = ventana._state
+  if not imagen.is_valid()
+    assert::fail("texture_from_image necesita una imagen válida")
   textura = unsafe
     rl::LoadTextureFromImage(imagen._state.handle)
   TextureHandle(shared<TextureState>(tolerada, textura))
@@ -383,6 +674,8 @@ enchanting RenderTextureHandle
     dibujar(marco)
 
   draw = (marco: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.draw necesita un recurso válido")
     unsafe
       rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
 
@@ -441,12 +734,20 @@ enchanting FontHandle
     @_state.handle.glyphCount
 
   measure = (texto: string, tamano: float, espaciado: float) -> rl::Vector2
+    if not @is_valid()
+      assert::fail("FontHandle.measure necesita una fuente válida")
+    if not float::is_finite(tamano)
+      assert::fail("tamano debe ser un número finito")
     if tamano <= float::from(0.0)
       assert::fail("FontHandle.measure necesita tamaño positivo")
     unsafe
       rl::MeasureTextEx(@_state.handle, texto, tamano, espaciado)
 
   draw = (marco: ref<FrameGuard>, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.draw necesita una fuente válida")
+    if not float::is_finite(tamano)
+      assert::fail("tamano debe ser un número finito")
     if tamano <= float::from(0.0)
       assert::fail("FontHandle.draw necesita tamaño positivo")
     unsafe
@@ -459,8 +760,8 @@ default_font = (ventana: Window) -> FontHandle
   FontHandle(shared<FontState>(tolerada, fuente, false))
 
 load_font = (ventana: Window, ruta: string, tamano: int) -> FontHandle
-  if ruta.is_empty() or tamano <= 0
-    assert::fail("load_font necesita ruta y tamaño positivo")
+  if ruta.is_empty() or tamano <= 0 or tamano > MAX_FONT_SIZE
+    assert::fail("load_font necesita ruta y tamaño entre 1 y #{MAX_FONT_SIZE}")
   tolerada = ventana._state
   fuente = unsafe
     rl::LoadFontEx(ruta, tamano, nullptr, 0)
@@ -469,8 +770,8 @@ load_font = (ventana: Window, ruta: string, tamano: int) -> FontHandle
 -- Carga la fuente limitándola a los caracteres Unicode de `caracteres` (UTF-8).
 -- Una cadena vacía carga el juego de caracteres por defecto de raylib.
 load_font_ex = (ventana: Window, ruta: string, tamano: int, caracteres: string) -> FontHandle
-  if ruta.is_empty() or tamano <= 0
-    assert::fail("load_font_ex necesita ruta y tamaño positivo")
+  if ruta.is_empty() or tamano <= 0 or tamano > MAX_FONT_SIZE
+    assert::fail("load_font_ex necesita ruta y tamaño entre 1 y #{MAX_FONT_SIZE}")
   tolerada = ventana._state
   fuente = unsafe
     rlx::rp_load_font_ex_utf8(ruta, tamano, caracteres, #caracteres)
@@ -479,6 +780,8 @@ load_font_ex = (ventana: Window, ruta: string, tamano: int, caracteres: string) 
 font_from_image = (ventana: Window, imagen: ImageHandle, clave: rl::Color, primer_caracter: int) -> FontHandle
   if primer_caracter < 0
     assert::fail("font_from_image necesita primer_caracter >= 0")
+  if not imagen.is_valid()
+    assert::fail("font_from_image necesita una imagen válida")
   tolerada = ventana._state
   fuente = unsafe
     rl::LoadFontFromImage(imagen._state.handle, clave, primer_caracter)
@@ -539,16 +842,119 @@ enchanting ShaderHandle
     @_state.handle.id
 
   location = (nombre: string) -> int
+    if not @is_valid()
+      assert::fail("ShaderHandle.location necesita un shader válido")
     if nombre.is_empty()
       assert::fail("ShaderHandle.location necesita un nombre")
     unsafe
       rl::GetShaderLocation(@_state.handle, nombre)
 
   location_attrib = (nombre: string) -> int
+    if not @is_valid()
+      assert::fail("ShaderHandle.location_attrib necesita un shader válido")
     if nombre.is_empty()
       assert::fail("ShaderHandle.location_attrib necesita un nombre")
     unsafe
       rl::GetShaderLocationAttrib(@_state.handle, nombre)
+
+  set_float = (loc: int, valor: float) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_float necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_float necesita una localización >= 0")
+    if not float::is_finite(valor)
+      assert::fail("valor debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_float(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_float no pudo actualizar el uniform")
+
+  set_int = (loc: int, valor: int) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_int necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_int necesita una localización >= 0")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_int(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_int no pudo actualizar el uniform")
+
+  set_vec2 = (loc: int, valor: rl::Vector2) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec2 necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec2 necesita una localización >= 0")
+    if not float::is_finite(valor.x)
+      assert::fail("valor.x debe ser un número finito")
+    if not float::is_finite(valor.y)
+      assert::fail("valor.y debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_vec2(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec2 no pudo actualizar el uniform")
+
+  set_vec3 = (loc: int, valor: rl::Vector3) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec3 necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec3 necesita una localización >= 0")
+    if not float::is_finite(valor.x)
+      assert::fail("valor.x debe ser un número finito")
+    if not float::is_finite(valor.y)
+      assert::fail("valor.y debe ser un número finito")
+    if not float::is_finite(valor.z)
+      assert::fail("valor.z debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_vec3(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec3 no pudo actualizar el uniform")
+
+  set_vec4 = (loc: int, valor: rl::Vector4) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_vec4 necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_vec4 necesita una localización >= 0")
+    if not float::is_finite(valor.x)
+      assert::fail("valor.x debe ser un número finito")
+    if not float::is_finite(valor.y)
+      assert::fail("valor.y debe ser un número finito")
+    if not float::is_finite(valor.z)
+      assert::fail("valor.z debe ser un número finito")
+    if not float::is_finite(valor.w)
+      assert::fail("valor.w debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_vec4(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_vec4 no pudo actualizar el uniform")
+
+  set_matrix = (loc: int, valor: rl::Matrix) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_matrix necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_matrix necesita una localización >= 0")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_matrix(@_state.handle, loc, valor)
+    if ok == 0
+      assert::fail("ShaderHandle.set_matrix no pudo actualizar el uniform")
+
+  set_texture = (loc: int, textura: TextureHandle) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_texture necesita un shader válido")
+    if loc < 0
+      assert::fail("ShaderHandle.set_texture necesita una localización >= 0")
+    if not textura.is_valid()
+      assert::fail("ShaderHandle.set_texture necesita una textura válida")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_texture(@_state.handle, loc, textura._state.handle)
+    if ok == 0
+      assert::fail("ShaderHandle.set_texture no pudo actualizar el uniform")
 
 load_shader = (ventana: Window, ruta_vs: string, ruta_fs: string) -> ShaderHandle
   if ruta_vs.is_empty()
@@ -618,22 +1024,34 @@ enchanting ModelHandle
     @_state.handle.materialCount
 
   draw = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.draw necesita un modelo válido")
+    if not float::is_finite(escala)
+      assert::fail("escala debe ser un número finito")
     if escala <= float::from(0.0)
       assert::fail("ModelHandle.draw necesita escala positiva")
     unsafe
       rl::DrawModel(@_state.handle, posicion, escala, tint)
 
   draw_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.draw_ex necesita un modelo válido")
     unsafe
       rl::DrawModelEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
 
   draw_wires = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.draw_wires necesita un modelo válido")
+    if not float::is_finite(escala)
+      assert::fail("escala debe ser un número finito")
     if escala <= float::from(0.0)
       assert::fail("ModelHandle.draw_wires necesita escala positiva")
     unsafe
       rl::DrawModelWires(@_state.handle, posicion, escala, tint)
 
   draw_wires_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.draw_wires_ex necesita un modelo válido")
     unsafe
       rl::DrawModelWiresEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
 
@@ -648,6 +1066,9 @@ load_model = (ventana: Window, ruta: string) -> ModelHandle
 -- Crea un modelo cúbico sin exponer un `Mesh` crudo. El modelo es dueño de la
 -- malla generada y la libera al destruirse.
 model_from_cube = (ventana: Window, ancho: float, alto: float, fondo: float) -> ModelHandle
+  validar_finito("ancho", ancho)
+  validar_finito("alto", alto)
+  validar_finito("fondo", fondo)
   if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
     assert::fail("model_from_cube necesita dimensiones positivas")
   tolerada = ventana._state
@@ -683,6 +1104,8 @@ enchanting AudioDevice
       rl::IsAudioDeviceReady()
 
   set_master_volume = (volumen: float) -> void
+    if not float::is_finite(volumen)
+      assert::fail("volumen debe ser un número finito")
     if volumen < float::from(0.0) or volumen > float::from(1.0)
       assert::fail("set_master_volume necesita volumen entre 0 y 1")
     unsafe
@@ -713,18 +1136,26 @@ enchanting SoundHandle
       rl::IsSoundValid(@_state.handle)
 
   play = -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.play necesita un sonido válido")
     unsafe
       rl::PlaySound(@_state.handle)
 
   stop = -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.stop necesita un sonido válido")
     unsafe
       rl::StopSound(@_state.handle)
 
   pause = -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.pause necesita un sonido válido")
     unsafe
       rl::PauseSound(@_state.handle)
 
   resume = -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.resume necesita un sonido válido")
     unsafe
       rl::ResumeSound(@_state.handle)
 
@@ -733,18 +1164,30 @@ enchanting SoundHandle
       rl::IsSoundPlaying(@_state.handle)
 
   set_volume = (volumen: float) -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.set_volume necesita un sonido válido")
+    if not float::is_finite(volumen)
+      assert::fail("volumen debe ser un número finito")
     if volumen < float::from(0.0) or volumen > float::from(1.0)
       assert::fail("SoundHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetSoundVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.set_pitch necesita un sonido válido")
+    if not float::is_finite(pitch)
+      assert::fail("pitch debe ser un número finito")
     if pitch <= float::from(0.0)
       assert::fail("SoundHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetSoundPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if not @is_valid()
+      assert::fail("SoundHandle.set_pan necesita un sonido válido")
+    if not float::is_finite(pan)
+      assert::fail("pan debe ser un número finito")
     if pan < float::from(-1.0) or pan > float::from(1.0)
       assert::fail("SoundHandle.set_pan necesita pan entre -1 y 1")
     unsafe
@@ -794,6 +1237,8 @@ enchanting WaveHandle
     @_state.handle.channels
 
   to_sound = (deviceo: AudioDevice) -> SoundHandle
+    if not @is_valid()
+      assert::fail("WaveHandle.to_sound necesita una onda válida")
     tolerado = deviceo._state
     sonido = unsafe
       rl::LoadSoundFromWave(@_state.handle)
@@ -802,6 +1247,8 @@ enchanting WaveHandle
   save = (ruta: string) -> bool
     if ruta.is_empty()
       assert::fail("WaveHandle.save necesita una ruta")
+    if not @is_valid()
+      return false
     unsafe
       rl::ExportWave(@_state.handle, ruta)
 
@@ -847,23 +1294,33 @@ enchanting MusicHandle
       rl::IsMusicValid(@_state.handle)
 
   play = -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.play necesita una música válida")
     unsafe
       rl::PlayMusicStream(@_state.handle)
 
   -- Debe llamarse una vez por frame mientras la música esté reproduciéndose.
   update = -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.update necesita una música válida")
     unsafe
       rl::UpdateMusicStream(@_state.handle)
 
   stop = -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.stop necesita una música válida")
     unsafe
       rl::StopMusicStream(@_state.handle)
 
   pause = -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.pause necesita una música válida")
     unsafe
       rl::PauseMusicStream(@_state.handle)
 
   resume = -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.resume necesita una música válida")
     unsafe
       rl::ResumeMusicStream(@_state.handle)
 
@@ -872,34 +1329,54 @@ enchanting MusicHandle
       rl::IsMusicStreamPlaying(@_state.handle)
 
   seek = (posicion: float) -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.seek necesita una música válida")
+    if not float::is_finite(posicion)
+      assert::fail("posicion debe ser un número finito")
     if posicion < float::from(0.0)
       assert::fail("MusicHandle.seek necesita una posición >= 0")
     unsafe
       rl::SeekMusicStream(@_state.handle, posicion)
 
   set_volume = (volumen: float) -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.set_volume necesita una música válida")
+    if not float::is_finite(volumen)
+      assert::fail("volumen debe ser un número finito")
     if volumen < float::from(0.0) or volumen > float::from(1.0)
       assert::fail("MusicHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetMusicVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.set_pitch necesita una música válida")
+    if not float::is_finite(pitch)
+      assert::fail("pitch debe ser un número finito")
     if pitch <= float::from(0.0)
       assert::fail("MusicHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetMusicPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if not @is_valid()
+      assert::fail("MusicHandle.set_pan necesita una música válida")
+    if not float::is_finite(pan)
+      assert::fail("pan debe ser un número finito")
     if pan < float::from(-1.0) or pan > float::from(1.0)
       assert::fail("MusicHandle.set_pan necesita pan entre -1 y 1")
     unsafe
       rl::SetMusicPan(@_state.handle, pan)
 
   time_length = -> float
+    if not @is_valid()
+      assert::fail("MusicHandle.time_length necesita una música válida")
     unsafe
       rl::GetMusicTimeLength(@_state.handle)
 
   time_played = -> float
+    if not @is_valid()
+      assert::fail("MusicHandle.time_played necesita una música válida")
     unsafe
       rl::GetMusicTimePlayed(@_state.handle)
 
@@ -950,18 +1427,26 @@ enchanting AudioStreamHandle
       rl::IsAudioStreamValid(@_state.handle)
 
   play = -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.play necesita un stream válido")
     unsafe
       rl::PlayAudioStream(@_state.handle)
 
   pause = -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.pause necesita un stream válido")
     unsafe
       rl::PauseAudioStream(@_state.handle)
 
   resume = -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.resume necesita un stream válido")
     unsafe
       rl::ResumeAudioStream(@_state.handle)
 
   stop = -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.stop necesita un stream válido")
     unsafe
       rl::StopAudioStream(@_state.handle)
 
@@ -974,18 +1459,30 @@ enchanting AudioStreamHandle
       rl::IsAudioStreamProcessed(@_state.handle)
 
   set_volume = (volumen: float) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.set_volume necesita un stream válido")
+    if not float::is_finite(volumen)
+      assert::fail("volumen debe ser un número finito")
     if volumen < float::from(0.0) or volumen > float::from(1.0)
       assert::fail("AudioStreamHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetAudioStreamVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.set_pitch necesita un stream válido")
+    if not float::is_finite(pitch)
+      assert::fail("pitch debe ser un número finito")
     if pitch <= float::from(0.0)
       assert::fail("AudioStreamHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetAudioStreamPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.set_pan necesita un stream válido")
+    if not float::is_finite(pan)
+      assert::fail("pan debe ser un número finito")
     if pan < float::from(-1.0) or pan > float::from(1.0)
       assert::fail("AudioStreamHandle.set_pan necesita pan entre -1 y 1")
     unsafe
@@ -994,6 +1491,8 @@ enchanting AudioStreamHandle
   -- Encola exactamente `frames` frames PCM (cada frame ocupa
   -- channels * (sampleSize / 8) bytes). La longitud de `datos` debe coincidir.
   update = (datos: string, frames: int) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.update necesita un stream válido")
     if frames <= 0
       assert::fail("AudioStreamHandle.update necesita frames > 0")
     if frames > 2147483647 / @_state.bytes_por_frame
@@ -1022,3 +1521,108 @@ load_audio_stream = (deviceo: AudioDevice, sample_rate: uint32_t, sample_size: u
 
 draw_text_ex = (marco: ref<FrameGuard>, fuente: FontHandle, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, color: rl::Color) -> void
   fuente.draw(marco, texto, posicion, tamano, espaciado, color)
+
+-- ===========================================================================
+-- Cargas con resultado explícito (estilo PenguScript con Result y ?)
+-- ===========================================================================
+
+try_load_image = (ruta: string) -> result::Result<ImageHandle, string>
+  if ruta.is_empty()
+    return result::err<ImageHandle, string>("try_load_image necesita una ruta")
+  imagen = load_image(ruta)
+  if imagen.is_valid()
+    result::ok<ImageHandle, string>(imagen)
+  else
+    result::err<ImageHandle, string>("no se pudo cargar la imagen: #{ruta}")
+
+try_load_texture = (ventana: Window, ruta: string) -> result::Result<TextureHandle, string>
+  if ruta.is_empty()
+    return result::err<TextureHandle, string>("try_load_texture necesita una ruta")
+  textura = load_texture(ventana, ruta)
+  if textura.is_valid()
+    result::ok<TextureHandle, string>(textura)
+  else
+    result::err<TextureHandle, string>("no se pudo cargar la textura: #{ruta}")
+
+try_load_font = (ventana: Window, ruta: string, tamano: int) -> result::Result<FontHandle, string>
+  if ruta.is_empty() or tamano <= 0 or tamano > MAX_FONT_SIZE
+    return result::err<FontHandle, string>("try_load_font necesita ruta y tamaño entre 1 y #{MAX_FONT_SIZE}")
+  fuente = load_font(ventana, ruta, tamano)
+  if fuente.is_valid()
+    result::ok<FontHandle, string>(fuente)
+  else
+    result::err<FontHandle, string>("no se pudo cargar la fuente: #{ruta}")
+
+try_load_font_ex = (ventana: Window, ruta: string, tamano: int, caracteres: string) -> result::Result<FontHandle, string>
+  if ruta.is_empty() or tamano <= 0 or tamano > MAX_FONT_SIZE
+    return result::err<FontHandle, string>("try_load_font_ex necesita ruta y tamaño entre 1 y #{MAX_FONT_SIZE}")
+  fuente = load_font_ex(ventana, ruta, tamano, caracteres)
+  if fuente.is_valid()
+    result::ok<FontHandle, string>(fuente)
+  else
+    result::err<FontHandle, string>("no se pudo cargar la fuente: #{ruta}")
+
+try_load_shader = (ventana: Window, ruta_vs: string, ruta_fs: string) -> result::Result<ShaderHandle, string>
+  if ruta_vs.is_empty()
+    return result::err<ShaderHandle, string>("try_load_shader necesita ruta_vs")
+  shader = load_shader(ventana, ruta_vs, ruta_fs)
+  if shader.is_valid()
+    result::ok<ShaderHandle, string>(shader)
+  else
+    result::err<ShaderHandle, string>("no se pudo cargar el shader")
+
+try_shader_from_memory = (ventana: Window, codigo_vs: string, codigo_fs: string) -> result::Result<ShaderHandle, string>
+  shader = shader_from_memory(ventana, codigo_vs, codigo_fs)
+  if shader.is_valid()
+    result::ok<ShaderHandle, string>(shader)
+  else
+    result::err<ShaderHandle, string>("no se pudo compilar el shader desde memoria")
+
+try_load_model = (ventana: Window, ruta: string) -> result::Result<ModelHandle, string>
+  if ruta.is_empty()
+    return result::err<ModelHandle, string>("try_load_model necesita una ruta")
+  modelo = load_model(ventana, ruta)
+  if modelo.is_valid()
+    result::ok<ModelHandle, string>(modelo)
+  else
+    result::err<ModelHandle, string>("no se pudo cargar el modelo: #{ruta}")
+
+try_load_wave = (ruta: string) -> result::Result<WaveHandle, string>
+  if ruta.is_empty()
+    return result::err<WaveHandle, string>("try_load_wave necesita una ruta")
+  onda = load_wave(ruta)
+  if onda.is_valid()
+    result::ok<WaveHandle, string>(onda)
+  else
+    result::err<WaveHandle, string>("no se pudo cargar la onda: #{ruta}")
+
+try_load_sound = (deviceo: AudioDevice, ruta: string) -> result::Result<SoundHandle, string>
+  if ruta.is_empty()
+    return result::err<SoundHandle, string>("try_load_sound necesita una ruta")
+  sonido = load_sound(deviceo, ruta)
+  if sonido.is_valid()
+    result::ok<SoundHandle, string>(sonido)
+  else
+    result::err<SoundHandle, string>("no se pudo cargar el sonido: #{ruta}")
+
+try_load_music = (deviceo: AudioDevice, ruta: string) -> result::Result<MusicHandle, string>
+  if ruta.is_empty()
+    return result::err<MusicHandle, string>("try_load_music necesita una ruta")
+  musica = load_music(deviceo, ruta)
+  if musica.is_valid()
+    result::ok<MusicHandle, string>(musica)
+  else
+    result::err<MusicHandle, string>("no se pudo cargar la música: #{ruta}")
+
+try_load_audio_stream = (deviceo: AudioDevice, sample_rate: uint32_t, sample_size: uint32_t, canales: uint32_t) -> result::Result<AudioStreamHandle, string>
+  if sample_rate == uint32_t::from(0) or sample_rate > uint32_t::from(192000)
+    return result::err<AudioStreamHandle, string>("try_load_audio_stream necesita sampleRate 1..192000")
+  if sample_size != uint32_t::from(8) and sample_size != uint32_t::from(16) and sample_size != uint32_t::from(32)
+    return result::err<AudioStreamHandle, string>("try_load_audio_stream necesita sampleSize 8, 16 o 32")
+  if canales == uint32_t::from(0) or canales > uint32_t::from(8)
+    return result::err<AudioStreamHandle, string>("try_load_audio_stream necesita channels 1..8")
+  stream = load_audio_stream(deviceo, sample_rate, sample_size, canales)
+  if stream.is_valid()
+    result::ok<AudioStreamHandle, string>(stream)
+  else
+    result::err<AudioStreamHandle, string>("no se pudo crear el audio stream")

@@ -9,6 +9,7 @@ realm raygui_ext
 
 invoke "std/assert"
 invoke "std/ffi"
+invoke "std/float"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
 invoke "../native/raylib_pengu_extra.d" as rlx
@@ -125,6 +126,8 @@ get_default_style = (marco: ref<ext::FrameGuard>, property: gui::GuiDefaultPrope
     gui::GuiGetStyle(0, property as int)
 
 set_alpha = (marco: ref<ext::FrameGuard>, alpha: float) -> void
+  if not float::is_finite(alpha)
+    assert::fail("raygui_ext::set_alpha necesita un alpha finito")
   if alpha < float::from(0.0) or alpha > float::from(1.0)
     assert::fail("raygui_ext::set_alpha necesita alpha entre 0 y 1")
   unsafe
@@ -190,7 +193,7 @@ get_text_width = (marco: ref<ext::FrameGuard>, texto: string) -> int
   unsafe
     gui::GuiGetTextWidth(texto)
 
-load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> void
+load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> bool
   if ruta.is_empty()
     assert::fail("raygui_ext::load_style necesita una ruta")
   mut cargado: int = 0
@@ -198,6 +201,7 @@ load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> void
     cargado = rlx::rp_gui_load_style(ruta)
   if cargado < 0
     assert::fail("raygui_ext::load_style no puede cambiar el estilo con with_font activo")
+  cargado != 0
 
 load_style_default = (marco: ref<ext::FrameGuard>) -> void
   mut cargado: int = 0

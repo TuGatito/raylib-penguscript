@@ -48,16 +48,25 @@ En un proyecto consumidor se usa la ruta instalada:
 | `is_ready()`, `should_close()` | Estado de la ventana |
 | `set_target_fps(fps)` | Valida `fps > 0` |
 | `take_screenshot(ruta)` | Guarda una captura; valida ruta no vacía |
+| `width()`, `height()`, `fps()` | Consulta tamaño de pantalla y FPS |
+| `set_title(titulo)`, `set_size(ancho, alto)`, `set_min_size`, `set_max_size` | Configuración de ventana validada |
+| `toggle_fullscreen()`, `set_opacity(opacidad)`, `set_focused()` | Estado de ventana |
+| `key_down/pressed/released/up(tecla)` | Entrada de teclado tipada |
+| `char_pressed()`, `mouse_x/y/position/delta/wheel` | Entrada de texto y ratón |
+| `mouse_button_down/pressed/released/up(boton)` | Botones del ratón |
 | `begin_frame() -> FrameGuard` | Empieza un frame; pánico si ya hay otro `FrameGuard` vivo; `EndDrawing` se ejecuta en el destructor |
 | `with_frame(dibujar)` | Crea un `FrameGuard` local y llama a `dibujar(ref(marco))` |
 
 `FrameGuard` es un rune no copiable con constructor privado. Sus métodos
 `clear_background(color)`, `draw_text(texto, x, y, tamano, color)` y
-`draw_grid(divisiones, espaciado)` validan sus argumentos. Los métodos de
-dibujo de los recursos y de raygui reciben `ref<FrameGuard>` para garantizar
-que hay un frame activo en ese hilo. El shim C comprueba además que el frame
-está activo y mantiene flags atómicos de cada modo para que los guards no se
-puedan anidar ni usar con la ventana cerrada.
+`draw_grid(divisiones, espaciado)` validan sus argumentos. También expone
+dibujo 2D validado: `draw_line`, `draw_line_ex`, `draw_rectangle`,
+`draw_rectangle_lines`, `draw_rectangle_rounded`, `draw_circle`,
+`draw_circle_lines`, `draw_triangle` y `draw_poly`. Los métodos de dibujo de
+los recursos y de raygui reciben `ref<FrameGuard>` para garantizar que hay un
+frame activo en ese hilo. El shim C comprueba además que el frame está activo
+y mantiene flags atómicos de cada modo para que los guards no se puedan anidar
+ni usar con la ventana cerrada.
 
 `RenderTextureHandle.with(ref(marco), dibujar)`, `CameraRig.with(...)`,
 `raylib_ext::with_shader(...)` y `raylib_ext::with_font(...)` usan guardas
@@ -121,12 +130,15 @@ secuencias malformadas. La fuente por defecto tiene `owned = false` y nunca se
 descarga.
 
 `with_font(ref<marco>, fuente, dibujar)`: instala la fuente en raygui durante
-el callback y restaura la fuente por defecto al salir; el `FontHandle`
-permanece vivo durante la guarda. Cargar o restablecer estilos dentro del
-callback falla con un pánico antes de cruzar a raygui.
+el callback y restaura la fuente GUI anterior al salir (o la fuente por
+defecto si no había una personalizada); el `FontHandle` permanece vivo durante
+la guarda. Cargar o restablecer estilos dentro del callback falla con un pánico
+antes de cruzar a raygui.
 
 `ShaderHandle`: `is_valid`, `id`, `location(nombre)`,
-`location_attrib(nombre)`. Fábricas: `load_shader(ventana, vs, fs)`,
+`location_attrib(nombre)`, `set_float`, `set_int`, `set_vec2`, `set_vec3`,
+`set_vec4`, `set_matrix`, `set_texture` (uniforms tipados con localización
+validada). Fábricas: `load_shader(ventana, vs, fs)`,
 `shader_from_memory(ventana, codigo_vs, codigo_fs)`. Modo seguro:
 `with_shader(ref<marco>, shader, dibujar)` con guarda RAII.
 
@@ -171,10 +183,20 @@ ownership ambiguo; el modelo libera la malla al destruirse.
 Las precondiciones inválidas fallan con `assert::fail` (pánico con mensaje)
 antes de cruzar la frontera C. Los fallos de carga de archivos de raylib
 devuelven handles con `is_valid() == false` (los destructores no descargan
-recursos inválidos). Los decodificadores de imágenes/audio/fuentes y el parser
-de estilos de raylib/raygui son código nativo de terceros: los bytes
-malformados siguen siendo la frontera de confianza no verificada por
-PenguScript.
+recursos inválidos). Las variantes `try_load_image`, `try_load_texture`,
+`try_load_font`, `try_load_font_ex`, `try_load_shader`,
+`try_shader_from_memory`, `try_load_model`, `try_load_wave`, `try_load_sound`,
+`try_load_music` y `try_load_audio_stream` devuelven `Result<T, string>` para
+tratar el fallo de forma explícita.
+
+Los métodos de acción sobre handles inválidos fallan con un pánico claro antes
+de cruzar la frontera C; `save`/`save_as_code` devuelven `false` si el recurso
+no es válido. Las validaciones flotantes rechazan `NaN`/infinito y el tamaño de
+fuente está acotado a `1..4096`. Los decodificadores de imágenes/audio/fuentes
+y el parser de estilos de raylib/raygui son código nativo de terceros: los
+bytes malformados siguen siendo la frontera de confianza no verificada por
+PenguScript; los estilos `.rgs` de propiedades sí se validan antes de aplicar
+propiedades (ver `docs/raygui_ext.md`).
 
 ## Límites
 

@@ -9,9 +9,15 @@ invoke "../native/raylib.d" as rl
 invoke "../src/raylib_ext"
 invoke "../src/raygui_ext"
 
+shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
+
+shader_fs = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nuniform vec4 colDiffuse;\nuniform float uAlpha;\nout vec4 finalColor;\nvoid main()\n{\n    vec4 texelColor = texture(texture0, fragTexCoord);\n    finalColor = texelColor*colDiffuse*fragColor*uAlpha;\n}"
+
 main = -> void
   ventana = raylib_ext::Window(480, 320, "raylib-penguscript: graphics")
   ventana.set_target_fps(60)
+  test::is_true(ventana.width() == 480 and ventana.height() == 320, "dimensiones de ventana incorrectas")
+  test::is_true(ventana.fps() >= 0, "fps de ventana inválido")
 
   imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
   test::is_true(imagen.is_valid(), "la imagen generada no es válida")
@@ -36,6 +42,14 @@ main = -> void
   test::is_true(modelo.is_valid(), "el modelo generado no es válido")
   test::is_true(modelo.mesh_count() > 0, "el modelo no tiene mallas")
 
+  shader = raylib_ext::shader_from_memory(ventana, shader_vs, shader_fs)
+  test::is_true(shader.is_valid(), "el shader no es válido")
+  loc_alpha = shader.location("uAlpha")
+  test::is_true(loc_alpha >= 0, "uniform uAlpha no encontrado")
+  shader.set_float(loc_alpha, float::from(1.0))
+  shader.set_vec4(shader.location("colDiffuse"), rl::Vector4(float::from(1.0), float::from(1.0), float::from(1.0), float::from(1.0)))
+  shader.set_texture(shader.location("texture0"), textura)
+
   mut frames = 0
   while not ventana.should_close()
     frames += 1
@@ -46,6 +60,13 @@ main = -> void
     test::is_false(raygui_ext::load_style_from_memory(ref(marco), ""), "estilo vacío debería rechazarse")
     test::is_false(raygui_ext::load_style_from_memory(ref(marco), "rGS "), "estilo corto debería rechazarse")
     test::is_false(raygui_ext::load_style_from_memory(ref(marco), "0123456789ab"), "firma inválida debería rechazarse")
+    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_bad_count.rgs"), "propertyCount enorme debería rechazarse")
+    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_bad_control.rgs"), "controlId fuera de rango debería rechazarse")
+    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_font.rgs"), "fuente personalizada debería rechazarse")
+    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_text_font.rgs"), "fuente en estilo de texto debería rechazarse")
+    test::is_true(raygui_ext::load_style(ref(marco), "tests/fixtures/style_valid.rgs"), "estilo binario de propiedades válido debería cargarse")
+    test::is_true(raygui_ext::load_style(ref(marco), "tests/fixtures/style_text_valid.rgs"), "estilo de texto de propiedades válido debería cargarse")
+    raygui_ext::load_style_default(ref(marco))
     raygui_ext::set_tooltip(ref(marco), "tooltip dinámico #{frames}")
     pintar_render = (m: ref<raylib_ext::FrameGuard>) -> void
       m.clear_background(rl::DARKBLUE)
@@ -53,6 +74,9 @@ main = -> void
     render.with(ref(marco), pintar_render)
 
     marco.clear_background(rl::RAYWHITE)
+    marco.draw_rectangle(rl::Rectangle(float::from(10.0), float::from(10.0), float::from(20.0), float::from(20.0)), rl::RED)
+    marco.draw_circle(rl::Vector2(float::from(30.0), float::from(30.0)), float::from(8.0), rl::BLUE)
+    marco.draw_line(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(40.0), float::from(40.0)), rl::GREEN)
     textura.draw(ref(marco), 40, 40, rl::WHITE)
     render.draw(ref(marco), 140, 40, rl::WHITE)
     dibujar_texto = (m: ref<raylib_ext::FrameGuard>) -> void

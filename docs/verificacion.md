@@ -28,10 +28,12 @@ Ejecuta, en orden:
 4. `scripts/check-contracts.sh`: contratos de compilación (constructores
    privados, ausencia de `.raw()`/`begin()` manual, rechazo de `Send`/captura de
    guards y ausencia de `raw<T>`/`unsafe` en firmas públicas).
-5. `tests/headless.pengu`.
+5. `tests/headless.pengu` y `tests/invalid_handles.pengu` (handles inválidos,
+   `try_load_*` y `raymath_ext`).
 6. `tests/graphics.pengu` y `scripts/check-runtime-contracts.sh` solo si hay
    `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu` y exige pánicos
-   controlados con cierre limpio de la ventana.
+   controlados con cierre limpio de la ventana, incluidos métodos sobre handles
+   inválidos.
 
 Variables: `PENGU`, `PENGU_SKIP_GRAPHICS=1`, `TEST_TIMEOUT`,
 `GRAPHICS_TIMEOUT`.
@@ -59,9 +61,11 @@ Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 - `RenderTextureHandle.with` con `FrameGuard` y `draw`.
 - `default_font(ventana)` y `with_font` (fuente viva durante el callback).
 - `model_from_cube`.
-- Tooltip dinámico (`set_tooltip` copia el texto) y rechazo de estilos en
-  memoria vacíos, demasiado cortos o con firma inválida
-  (`load_style_from_memory` devuelve `false`).
+- Tooltip dinámico (`set_tooltip` copia el texto), métodos de entrada/dibujo 2D
+  y estilos en `tests/fixtures/`: se rechazan `propertyCount` enorme,
+  `controlId` fuera de rango, secciones de fuente personalizada y estilos de
+  texto con fuente; se aceptan estilos binarios y de texto con propiedades
+  válidas (`load_style`/`load_style_from_memory`).
 
 Salida esperada: `graphics: ok (21 frames)` y descarga de modelo, framebuffer,
 texturas y ventana.
@@ -146,7 +150,7 @@ callbacks de `with`, `with_shader` y `with_font` reciben
 ## Uso desde otro proyecto
 
 ~~~sh
-pengu add file:///ruta/a/raylib-penguscript --version "^0.4.1"
+pengu add file:///ruta/a/raylib-penguscript --version "^0.5.0"
 ~~~
 
 En un proyecto nuevo, importa las rutas instaladas:
@@ -156,6 +160,7 @@ invoke "std/raylib_penguscript/native/raylib.d" as rl
 invoke "std/raylib_penguscript/src/raylib_ext"
 invoke "std/raylib_penguscript/src/raygui_ext"
 invoke "std/raylib_penguscript/src/rcamera_ext"
+invoke "std/raylib_penguscript/src/raymath_ext"
 ~~~
 
 `pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila
@@ -221,10 +226,20 @@ pengu fmt examples/phase0.pengu
   exactos; `load_audio_stream` valida formato. Los flags de ventana/audio usan
   `atomic_bool`/`atomic_exchange` para abrir/cerrar una sola vez sin estado
   obsoleto, y el tooltip copiado se protege con mutex.
-- `set_tooltip` copia el texto; `load_style_from_memory` valida longitud y
-  firma antes de cruzar a raygui y distingue búfer inválido (`false`) de
-  `with_font` activo (pánico). `rp_load_font_ex_utf8` valida UTF-8 estricto.
+- `set_tooltip` copia el texto; `load_style`/`load_style_from_memory` validan
+  la estructura `.rgs` (cabecera, longitudes, ids de control/propiedad y
+  secciones de fuente) y aplican solo propiedades validadas con `GuiSetStyle`,
+  sin pasar por el parser nativo inseguro de raygui. Los estilos con fuente
+  personalizada se rechazan y se usa `with_font`. `rp_load_font_ex_utf8` valida
+  UTF-8 estricto.
 - El shim C de cámara recibe y devuelve `Camera3D` por valor; `CameraRig` no
   contiene `raw<T>` ni `unsafe` en su API pública.
+- `src/raymath_ext.pengu` envuelve las 146 funciones de `raymath` sin
+  `raw<T>`/`unsafe`; las tres funciones con punteros de salida devuelven runes
+  de resultado.
+- Los métodos de acción sobre handles inválidos fallan con pánico antes de
+  llamar a raylib; `save`/`save_as_code` devuelven `false`. Los argumentos
+  flotantes validados rechazan `NaN`/infinito y el tamaño de fuente está
+  acotado a `1..4096`.
 - Los parsers de archivos/estilo de raylib/raygui y el código nativo de
   terceros siguen siendo la frontera no confiable del binding.

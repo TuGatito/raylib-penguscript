@@ -1,0 +1,800 @@
+-- Capa extendida segura de raymath.
+--
+-- Todas las funciones de `native/raymath.d` se exponen con valores puros,
+-- sin `raw<T>` ni `unsafe` en la API pública. Las tres funciones con
+-- parámetros de salida se convierten en runes de resultado o en valores
+-- devueltos por el shim C.
+
+realm raymath_ext
+
+invoke "../native/raylib.d" as rl
+invoke "../native/raymath.d" as rm
+invoke "../native/raylib_pengu_extra.d" as rlx
+
+rune OrthoNormalized
+  private _first: rl::Vector3
+  private _second: rl::Vector3
+
+  private constructor(first: rl::Vector3, second: rl::Vector3)
+    @_first = first
+    @_second = second
+
+enchanting OrthoNormalized
+  first = -> rl::Vector3
+    @_first
+
+  second = -> rl::Vector3
+    @_second
+
+rune AxisAngle
+  private _axis: rl::Vector3
+  private _angle: float
+
+  private constructor(axis: rl::Vector3, angle: float)
+    @_axis = axis
+    @_angle = angle
+
+enchanting AxisAngle
+  axis = -> rl::Vector3
+    @_axis
+
+  angle = -> float
+    @_angle
+
+rune MatrixDecomposition
+  private _translation: rl::Vector3
+  private _rotation: rl::Vector4
+  private _scale: rl::Vector3
+
+  private constructor(translation: rl::Vector3, rotation: rl::Vector4, scale: rl::Vector3)
+    @_translation = translation
+    @_rotation = rotation
+    @_scale = scale
+
+enchanting MatrixDecomposition
+  translation = -> rl::Vector3
+    @_translation
+
+  rotation = -> rl::Vector4
+    @_rotation
+
+  scale = -> rl::Vector3
+    @_scale
+
+Clamp = (value: float, min: float, max: float) -> float
+  resultado = unsafe
+    rm::Clamp(value, min, max)
+  resultado
+
+Lerp = (start: float, end: float, amount: float) -> float
+  resultado = unsafe
+    rm::Lerp(start, end, amount)
+  resultado
+
+Normalize = (value: float, start: float, end: float) -> float
+  resultado = unsafe
+    rm::Normalize(value, start, end)
+  resultado
+
+Remap = (value: float, inputStart: float, inputEnd: float, outputStart: float, outputEnd: float) -> float
+  resultado = unsafe
+    rm::Remap(value, inputStart, inputEnd, outputStart, outputEnd)
+  resultado
+
+Wrap = (value: float, min: float, max: float) -> float
+  resultado = unsafe
+    rm::Wrap(value, min, max)
+  resultado
+
+FloatEquals = (x: float, y: float) -> int
+  resultado = unsafe
+    rm::FloatEquals(x, y)
+  resultado
+
+Vector2Zero = () -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Zero()
+  resultado
+
+Vector2One = () -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2One()
+  resultado
+
+Vector2Add = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Add(v1, v2)
+  resultado
+
+Vector2AddValue = (v: rl::Vector2, add: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2AddValue(v, add)
+  resultado
+
+Vector2Subtract = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Subtract(v1, v2)
+  resultado
+
+Vector2SubtractValue = (v: rl::Vector2, sub: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2SubtractValue(v, sub)
+  resultado
+
+Vector2Length = (v: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2Length(v)
+  resultado
+
+Vector2LengthSqr = (v: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2LengthSqr(v)
+  resultado
+
+Vector2DotProduct = (v1: rl::Vector2, v2: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2DotProduct(v1, v2)
+  resultado
+
+Vector2CrossProduct = (v1: rl::Vector2, v2: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2CrossProduct(v1, v2)
+  resultado
+
+Vector2Distance = (v1: rl::Vector2, v2: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2Distance(v1, v2)
+  resultado
+
+Vector2DistanceSqr = (v1: rl::Vector2, v2: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2DistanceSqr(v1, v2)
+  resultado
+
+Vector2Angle = (v1: rl::Vector2, v2: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2Angle(v1, v2)
+  resultado
+
+Vector2LineAngle = (start: rl::Vector2, end: rl::Vector2) -> float
+  resultado = unsafe
+    rm::Vector2LineAngle(start, end)
+  resultado
+
+Vector2Scale = (v: rl::Vector2, scale: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Scale(v, scale)
+  resultado
+
+Vector2Multiply = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Multiply(v1, v2)
+  resultado
+
+Vector2Negate = (v: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Negate(v)
+  resultado
+
+Vector2Divide = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Divide(v1, v2)
+  resultado
+
+Vector2Normalize = (v: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Normalize(v)
+  resultado
+
+Vector2Transform = (v: rl::Vector2, mat: rl::Matrix) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Transform(v, mat)
+  resultado
+
+Vector2Lerp = (v1: rl::Vector2, v2: rl::Vector2, amount: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Lerp(v1, v2, amount)
+  resultado
+
+Vector2Reflect = (v: rl::Vector2, normal: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Reflect(v, normal)
+  resultado
+
+Vector2Min = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Min(v1, v2)
+  resultado
+
+Vector2Max = (v1: rl::Vector2, v2: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Max(v1, v2)
+  resultado
+
+Vector2Rotate = (v: rl::Vector2, angle: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Rotate(v, angle)
+  resultado
+
+Vector2MoveTowards = (v: rl::Vector2, target: rl::Vector2, maxDistance: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2MoveTowards(v, target, maxDistance)
+  resultado
+
+Vector2Invert = (v: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Invert(v)
+  resultado
+
+Vector2Clamp = (v: rl::Vector2, min: rl::Vector2, max: rl::Vector2) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Clamp(v, min, max)
+  resultado
+
+Vector2ClampValue = (v: rl::Vector2, min: float, max: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2ClampValue(v, min, max)
+  resultado
+
+Vector2Equals = (p: rl::Vector2, q: rl::Vector2) -> int
+  resultado = unsafe
+    rm::Vector2Equals(p, q)
+  resultado
+
+Vector2Refract = (v: rl::Vector2, n: rl::Vector2, r: float) -> rl::Vector2
+  resultado = unsafe
+    rm::Vector2Refract(v, n, r)
+  resultado
+
+Vector3Zero = () -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Zero()
+  resultado
+
+Vector3One = () -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3One()
+  resultado
+
+Vector3Add = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Add(v1, v2)
+  resultado
+
+Vector3AddValue = (v: rl::Vector3, add: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3AddValue(v, add)
+  resultado
+
+Vector3Subtract = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Subtract(v1, v2)
+  resultado
+
+Vector3SubtractValue = (v: rl::Vector3, sub: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3SubtractValue(v, sub)
+  resultado
+
+Vector3Scale = (v: rl::Vector3, scalar: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Scale(v, scalar)
+  resultado
+
+Vector3Multiply = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Multiply(v1, v2)
+  resultado
+
+Vector3CrossProduct = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3CrossProduct(v1, v2)
+  resultado
+
+Vector3Perpendicular = (v: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Perpendicular(v)
+  resultado
+
+Vector3Length = (v: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3Length(v)
+  resultado
+
+Vector3LengthSqr = (v: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3LengthSqr(v)
+  resultado
+
+Vector3DotProduct = (v1: rl::Vector3, v2: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3DotProduct(v1, v2)
+  resultado
+
+Vector3Distance = (v1: rl::Vector3, v2: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3Distance(v1, v2)
+  resultado
+
+Vector3DistanceSqr = (v1: rl::Vector3, v2: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3DistanceSqr(v1, v2)
+  resultado
+
+Vector3Angle = (v1: rl::Vector3, v2: rl::Vector3) -> float
+  resultado = unsafe
+    rm::Vector3Angle(v1, v2)
+  resultado
+
+Vector3Negate = (v: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Negate(v)
+  resultado
+
+Vector3Divide = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Divide(v1, v2)
+  resultado
+
+Vector3Normalize = (v: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Normalize(v)
+  resultado
+
+Vector3Project = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Project(v1, v2)
+  resultado
+
+Vector3Reject = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Reject(v1, v2)
+  resultado
+
+Vector3Transform = (v: rl::Vector3, mat: rl::Matrix) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Transform(v, mat)
+  resultado
+
+Vector3RotateByQuaternion = (v: rl::Vector3, q: rl::Vector4) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3RotateByQuaternion(v, q)
+  resultado
+
+Vector3RotateByAxisAngle = (v: rl::Vector3, axis: rl::Vector3, angle: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3RotateByAxisAngle(v, axis, angle)
+  resultado
+
+Vector3MoveTowards = (v: rl::Vector3, target: rl::Vector3, maxDistance: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3MoveTowards(v, target, maxDistance)
+  resultado
+
+Vector3Lerp = (v1: rl::Vector3, v2: rl::Vector3, amount: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Lerp(v1, v2, amount)
+  resultado
+
+Vector3CubicHermite = (v1: rl::Vector3, tangent1: rl::Vector3, v2: rl::Vector3, tangent2: rl::Vector3, amount: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3CubicHermite(v1, tangent1, v2, tangent2, amount)
+  resultado
+
+Vector3Reflect = (v: rl::Vector3, normal: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Reflect(v, normal)
+  resultado
+
+Vector3Min = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Min(v1, v2)
+  resultado
+
+Vector3Max = (v1: rl::Vector3, v2: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Max(v1, v2)
+  resultado
+
+Vector3Barycenter = (p: rl::Vector3, a: rl::Vector3, b: rl::Vector3, c: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Barycenter(p, a, b, c)
+  resultado
+
+Vector3Unproject = (source: rl::Vector3, projection: rl::Matrix, view: rl::Matrix) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Unproject(source, projection, view)
+  resultado
+
+Vector3ToFloatV = (v: rl::Vector3) -> rm::float3
+  resultado = unsafe
+    rm::Vector3ToFloatV(v)
+  resultado
+
+Vector3Invert = (v: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Invert(v)
+  resultado
+
+Vector3Clamp = (v: rl::Vector3, min: rl::Vector3, max: rl::Vector3) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Clamp(v, min, max)
+  resultado
+
+Vector3ClampValue = (v: rl::Vector3, min: float, max: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3ClampValue(v, min, max)
+  resultado
+
+Vector3Equals = (p: rl::Vector3, q: rl::Vector3) -> int
+  resultado = unsafe
+    rm::Vector3Equals(p, q)
+  resultado
+
+Vector3Refract = (v: rl::Vector3, n: rl::Vector3, r: float) -> rl::Vector3
+  resultado = unsafe
+    rm::Vector3Refract(v, n, r)
+  resultado
+
+Vector4Zero = () -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Zero()
+  resultado
+
+Vector4One = () -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4One()
+  resultado
+
+Vector4Add = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Add(v1, v2)
+  resultado
+
+Vector4AddValue = (v: rl::Vector4, add: float) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4AddValue(v, add)
+  resultado
+
+Vector4Subtract = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Subtract(v1, v2)
+  resultado
+
+Vector4SubtractValue = (v: rl::Vector4, add: float) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4SubtractValue(v, add)
+  resultado
+
+Vector4Length = (v: rl::Vector4) -> float
+  resultado = unsafe
+    rm::Vector4Length(v)
+  resultado
+
+Vector4LengthSqr = (v: rl::Vector4) -> float
+  resultado = unsafe
+    rm::Vector4LengthSqr(v)
+  resultado
+
+Vector4DotProduct = (v1: rl::Vector4, v2: rl::Vector4) -> float
+  resultado = unsafe
+    rm::Vector4DotProduct(v1, v2)
+  resultado
+
+Vector4Distance = (v1: rl::Vector4, v2: rl::Vector4) -> float
+  resultado = unsafe
+    rm::Vector4Distance(v1, v2)
+  resultado
+
+Vector4DistanceSqr = (v1: rl::Vector4, v2: rl::Vector4) -> float
+  resultado = unsafe
+    rm::Vector4DistanceSqr(v1, v2)
+  resultado
+
+Vector4Scale = (v: rl::Vector4, scale: float) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Scale(v, scale)
+  resultado
+
+Vector4Multiply = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Multiply(v1, v2)
+  resultado
+
+Vector4Negate = (v: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Negate(v)
+  resultado
+
+Vector4Divide = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Divide(v1, v2)
+  resultado
+
+Vector4Normalize = (v: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Normalize(v)
+  resultado
+
+Vector4Min = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Min(v1, v2)
+  resultado
+
+Vector4Max = (v1: rl::Vector4, v2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Max(v1, v2)
+  resultado
+
+Vector4Lerp = (v1: rl::Vector4, v2: rl::Vector4, amount: float) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Lerp(v1, v2, amount)
+  resultado
+
+Vector4MoveTowards = (v: rl::Vector4, target: rl::Vector4, maxDistance: float) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4MoveTowards(v, target, maxDistance)
+  resultado
+
+Vector4Invert = (v: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::Vector4Invert(v)
+  resultado
+
+Vector4Equals = (p: rl::Vector4, q: rl::Vector4) -> int
+  resultado = unsafe
+    rm::Vector4Equals(p, q)
+  resultado
+
+MatrixDeterminant = (mat: rl::Matrix) -> float
+  resultado = unsafe
+    rm::MatrixDeterminant(mat)
+  resultado
+
+MatrixTrace = (mat: rl::Matrix) -> float
+  resultado = unsafe
+    rm::MatrixTrace(mat)
+  resultado
+
+MatrixTranspose = (mat: rl::Matrix) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixTranspose(mat)
+  resultado
+
+MatrixInvert = (mat: rl::Matrix) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixInvert(mat)
+  resultado
+
+MatrixIdentity = () -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixIdentity()
+  resultado
+
+MatrixAdd = (left: rl::Matrix, right: rl::Matrix) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixAdd(left, right)
+  resultado
+
+MatrixSubtract = (left: rl::Matrix, right: rl::Matrix) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixSubtract(left, right)
+  resultado
+
+MatrixMultiply = (left: rl::Matrix, right: rl::Matrix) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixMultiply(left, right)
+  resultado
+
+MatrixMultiplyValue = (left: rl::Matrix, value: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixMultiplyValue(left, value)
+  resultado
+
+MatrixTranslate = (x: float, y: float, z: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixTranslate(x, y, z)
+  resultado
+
+MatrixRotate = (axis: rl::Vector3, angle: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotate(axis, angle)
+  resultado
+
+MatrixRotateX = (angle: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotateX(angle)
+  resultado
+
+MatrixRotateY = (angle: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotateY(angle)
+  resultado
+
+MatrixRotateZ = (angle: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotateZ(angle)
+  resultado
+
+MatrixRotateXYZ = (angle: rl::Vector3) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotateXYZ(angle)
+  resultado
+
+MatrixRotateZYX = (angle: rl::Vector3) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixRotateZYX(angle)
+  resultado
+
+MatrixScale = (x: float, y: float, z: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixScale(x, y, z)
+  resultado
+
+MatrixFrustum = (left: float, right: float, bottom: float, top: float, nearPlane: float, farPlane: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixFrustum(left, right, bottom, top, nearPlane, farPlane)
+  resultado
+
+MatrixPerspective = (fovY: float, aspect: float, nearPlane: float, farPlane: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixPerspective(fovY, aspect, nearPlane, farPlane)
+  resultado
+
+MatrixOrtho = (left: float, right: float, bottom: float, top: float, nearPlane: float, farPlane: float) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixOrtho(left, right, bottom, top, nearPlane, farPlane)
+  resultado
+
+MatrixLookAt = (eye: rl::Vector3, target: rl::Vector3, up: rl::Vector3) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixLookAt(eye, target, up)
+  resultado
+
+MatrixToFloatV = (mat: rl::Matrix) -> rm::float16
+  resultado = unsafe
+    rm::MatrixToFloatV(mat)
+  resultado
+
+QuaternionAdd = (q1: rl::Vector4, q2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionAdd(q1, q2)
+  resultado
+
+QuaternionAddValue = (q: rl::Vector4, add: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionAddValue(q, add)
+  resultado
+
+QuaternionSubtract = (q1: rl::Vector4, q2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionSubtract(q1, q2)
+  resultado
+
+QuaternionSubtractValue = (q: rl::Vector4, sub: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionSubtractValue(q, sub)
+  resultado
+
+QuaternionIdentity = () -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionIdentity()
+  resultado
+
+QuaternionLength = (q: rl::Vector4) -> float
+  resultado = unsafe
+    rm::QuaternionLength(q)
+  resultado
+
+QuaternionNormalize = (q: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionNormalize(q)
+  resultado
+
+QuaternionInvert = (q: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionInvert(q)
+  resultado
+
+QuaternionMultiply = (q1: rl::Vector4, q2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionMultiply(q1, q2)
+  resultado
+
+QuaternionScale = (q: rl::Vector4, mul: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionScale(q, mul)
+  resultado
+
+QuaternionDivide = (q1: rl::Vector4, q2: rl::Vector4) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionDivide(q1, q2)
+  resultado
+
+QuaternionLerp = (q1: rl::Vector4, q2: rl::Vector4, amount: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionLerp(q1, q2, amount)
+  resultado
+
+QuaternionNlerp = (q1: rl::Vector4, q2: rl::Vector4, amount: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionNlerp(q1, q2, amount)
+  resultado
+
+QuaternionSlerp = (q1: rl::Vector4, q2: rl::Vector4, amount: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionSlerp(q1, q2, amount)
+  resultado
+
+QuaternionCubicHermiteSpline = (q1: rl::Vector4, outTangent1: rl::Vector4, q2: rl::Vector4, inTangent2: rl::Vector4, t: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionCubicHermiteSpline(q1, outTangent1, q2, inTangent2, t)
+  resultado
+
+QuaternionFromVector3ToVector3 = (from_: rl::Vector3, to: rl::Vector3) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionFromVector3ToVector3(from_, to)
+  resultado
+
+QuaternionFromMatrix = (mat: rl::Matrix) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionFromMatrix(mat)
+  resultado
+
+QuaternionToMatrix = (q: rl::Vector4) -> rl::Matrix
+  resultado = unsafe
+    rm::QuaternionToMatrix(q)
+  resultado
+
+QuaternionFromAxisAngle = (axis: rl::Vector3, angle: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionFromAxisAngle(axis, angle)
+  resultado
+
+QuaternionFromEuler = (pitch: float, yaw: float, roll: float) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionFromEuler(pitch, yaw, roll)
+  resultado
+
+QuaternionToEuler = (q: rl::Vector4) -> rl::Vector3
+  resultado = unsafe
+    rm::QuaternionToEuler(q)
+  resultado
+
+QuaternionTransform = (q: rl::Vector4, mat: rl::Matrix) -> rl::Vector4
+  resultado = unsafe
+    rm::QuaternionTransform(q, mat)
+  resultado
+
+QuaternionEquals = (p: rl::Vector4, q: rl::Vector4) -> int
+  resultado = unsafe
+    rm::QuaternionEquals(p, q)
+  resultado
+
+MatrixCompose = (translation: rl::Vector3, rotation: rl::Vector4, scale: rl::Vector3) -> rl::Matrix
+  resultado = unsafe
+    rm::MatrixCompose(translation, rotation, scale)
+  resultado
+
+Vector3OrthoNormalize = (v1: rl::Vector3, v2: rl::Vector3) -> OrthoNormalized
+  primero = unsafe
+    rlx::rp_raymath_vector3_orthonormalize_v1(v1, v2)
+  segundo = unsafe
+    rlx::rp_raymath_vector3_orthonormalize_v2(v1, v2)
+  OrthoNormalized(primero, segundo)
+
+QuaternionToAxisAngle = (q: rl::Vector4) -> AxisAngle
+  eje = unsafe
+    rlx::rp_raymath_quaternion_axis(q)
+  angulo = unsafe
+    rlx::rp_raymath_quaternion_angle(q)
+  AxisAngle(eje, angulo)
+
+MatrixDecompose = (mat: rl::Matrix) -> MatrixDecomposition
+  traslacion = unsafe
+    rlx::rp_raymath_matrix_decompose_translation(mat)
+  rotacion = unsafe
+    rlx::rp_raymath_matrix_decompose_rotation(mat)
+  escala = unsafe
+    rlx::rp_raymath_matrix_decompose_scale(mat)
+  MatrixDecomposition(traslacion, rotacion, escala)

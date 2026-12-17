@@ -21,8 +21,9 @@ mut camara = rcamera_ext::camera(
 )
 ~~~
 
-`fovy` debe ser positivo; `proyeccion` solo admite `0` (perspectiva) o `1`
-(ortográfica). `camera_look_at(posicion, objetivo)` usa `up = (0, 1, 0)`,
+`fovy` debe ser finito y positivo; `proyeccion` solo admite `0` (perspectiva)
+o `1` (ortográfica). `set_fovy` y `projection_matrix` también rechazan valores
+no finitos. `camera_look_at(posicion, objetivo)` usa `up = (0, 1, 0)`,
 `fovy = 45` y proyección perspectiva.
 
 ## Copias

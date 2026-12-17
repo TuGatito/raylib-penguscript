@@ -4,6 +4,53 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.5.0
+
+### Seguridad y correcciones
+
+- Validación segura de estilos `.rgs` en el shim C: se comprueban firma,
+  versión, `propertyCount`, longitudes, `controlId` (`0..15`),
+  `propertyId` (`0..23`) y secciones de fuente; las propiedades se aplican
+  directamente con `GuiSetStyle` validadas sin usar el parser nativo de raygui
+  (que no comprobaba límites y permitía lecturas/escrituras fuera de rango).
+  `load_style` devuelve `bool` y `load_style_from_memory` devuelve `false` ante
+  cualquier estructura inválida. Los estilos con fuente personalizada se
+  rechazan y se recomienda `with_font`.
+- Política uniforme para handles inválidos: los métodos de acción comprueban
+  `is_valid()` antes de cruzar a raylib (`ImageHandle.duplicate`,
+  `ImageHandle.save_as_code`, `image_from_texture`, `font_from_image`,
+  `MusicHandle.stop/seek`, `WaveHandle.save`, uniforms de shader, etc.);
+  `save`/`save_as_code` devuelven `false` si el recurso no es válido.
+- Validación de `NaN`/infinito en parámetros flotantes validados y límite de
+  tamaño de fuente (`1..4096`).
+- `with_font` guarda y restaura la fuente GUI anterior en lugar de forzar
+  siempre la fuente por defecto.
+
+### Añadido
+
+- `src/raymath_ext.pengu`: wrappers seguros de las 146 funciones de `raymath`,
+  sin `raw<T>` ni `unsafe`; las tres funciones con parámetros de salida
+  devuelven runes (`OrthoNormalized`, `AxisAngle`, `MatrixDecomposition`).
+- `Window`: helpers seguros de tamaño/título/opacidad/foco y entrada de
+  teclado, ratón y caracteres.
+- `FrameGuard`: primitivas de dibujo 2D validadas (líneas, rectángulos,
+  círculos, triángulos y polígonos).
+- `ShaderHandle`: setters de uniforms tipados (`set_float`, `set_int`,
+  `set_vec2/3/4`, `set_matrix`, `set_texture`).
+- `try_load_*` con `Result<T, string>` para cargas de imágenes, texturas,
+  fuentes, shaders, modelos, ondas, sonidos, música y audio streams.
+- `tests/invalid_handles.pengu`, fixtures adversariales de estilos `.rgs` en
+  `tests/fixtures/` y nuevos escenarios de runtime para handles inválidos.
+- Documentación actualizada (`docs/raymath_ext.md`, guías de capas y README).
+
+### Verificado
+
+- `scripts/verify.sh` completo con formato, diagnósticos, auditoría, bindgen,
+  cobertura, contratos, headless, handles inválidos, graphics, fixtures de
+  estilos y contratos de runtime.
+- `pengu audit --unsafe --json` ejecutado para revisar el inventario interno.
+- `pengu add` probado en proyecto nuevo con `--version "^0.5.0"`.
+
 ## 0.4.1
 
 ### Correcciones

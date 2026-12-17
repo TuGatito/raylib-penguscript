@@ -8,6 +8,7 @@
 realm rcamera_ext
 
 invoke "std/assert"
+invoke "std/float"
 invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm
 invoke "../native/raylib_pengu_extra.d" as rlx
@@ -32,6 +33,8 @@ rune CameraRig
   private _camera: rl::Camera3D
 
   constructor(posicion: rl::Vector3, objetivo: rl::Vector3, arriba: rl::Vector3, fovy: float, proyeccion: int)
+    if not float::is_finite(fovy)
+      assert::fail("CameraRig necesita un fovy finito")
     if fovy <= float::from(0.0)
       assert::fail("CameraRig necesita fovy positivo")
     if proyeccion != 0 and proyeccion != 1
@@ -67,6 +70,8 @@ enchanting CameraRig
     @_camera.up = arriba
 
   mut set_fovy = (angulo: float) -> void
+    if not float::is_finite(angulo)
+      assert::fail("CameraRig.set_fovy necesita un ángulo finito")
     if angulo <= float::from(0.0)
       assert::fail("CameraRig.set_fovy necesita un ángulo positivo")
     @_camera.fovy = angulo
@@ -139,6 +144,8 @@ enchanting CameraRig
     resultado
 
   projection_matrix = (aspecto: float) -> rl::Matrix
+    if not float::is_finite(aspecto)
+      assert::fail("CameraRig.projection_matrix necesita un aspecto finito")
     if aspecto <= float::from(0.0)
       assert::fail("CameraRig.projection_matrix necesita un aspecto positivo")
     resultado = unsafe

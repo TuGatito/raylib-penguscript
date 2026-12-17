@@ -96,7 +96,7 @@ Con `ref<FrameGuard>` como primer argumento:
 | Tooltip | `set_tooltip(texto)`, `enable_tooltip()`, `disable_tooltip()` |
 | Iconos | `set_icon_scale(escala > 0)`, `icon_text(icono, texto)`, `draw_icon(icono, x, y, tamano_pixel > 0, color)` |
 | Texto | `get_text_width(texto) -> int` |
-| Estilos | `load_style(ruta)`, `load_style_default()`, `load_style_from_memory(datos: string) -> bool` |
+| Estilos | `load_style(ruta) -> bool`, `load_style_default()`, `load_style_from_memory(datos: string) -> bool` |
 
 `set_tooltip` no guarda el puntero temporal del string: el shim C
 `rp_gui_set_tooltip` copia el texto a memoria propia y libera la copia anterior,
@@ -112,14 +112,16 @@ llamar a raygui: cargar un estilo descargaría la textura de la fuente prestada
 y la guarda asumiría que sigue viva. El shim C también impide anidar guards de
 fuente.
 
-`load_style_from_memory` devuelve `false` sin llamar a raygui si `datos` mide
-menos de 12 bytes, supera `INT_MAX` o no empieza por la firma `rGS `; solo
-lanza un pánico si la carga se prohíbe porque `with_font` está activo. El
-shim C distingue `1` (cargado), `0` (búfer/ruta inválida) y `-1` (prohibido con
-`with_font` activo). El contenido interno de un `.rgs` aceptado o de un
-archivo cargado con `load_style` lo parsea raygui: los bytes malformados son
-la frontera nativa no confiable y pueden provocar errores del parser de
-terceros.
+`load_style` y `load_style_from_memory` validan el estilo en el shim C antes
+de aplicar propiedades: firma, versión, número de propiedades, longitud,
+`controlId` en `0..15`, `propertyId` en `0..23` y ausencia de secciones de
+fuente personalizada. Las propiedades se aplican directamente con
+`GuiSetStyle` validadas, sin pasar por el parser nativo de raygui (que en 5.1
+no comprueba límites). Los estilos con fuente personalizada se rechazan
+(`false`); para fuentes se usa `raylib_ext::with_font`. Un búfer o archivo
+inválido devuelve `false`; solo se lanza un pánico si la carga se prohíbe
+porque `with_font` está activo. El shim C distingue `1` (cargado), `0`
+(inválido/no soportado) y `-1` (prohibido con `with_font` activo).
 
 ## Hilos y estado global
 

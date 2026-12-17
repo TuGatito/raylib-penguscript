@@ -42,5 +42,17 @@ main = -> void
   else if escenario == "style_with_font"
     fuente = raylib_ext::default_font(ventana)
     ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(m, fuente, (a: ref<raylib_ext::FrameGuard>) -> void raygui_ext::load_style_default(a)))
+  else if escenario == "invalid_image_duplicate"
+    imagen = raylib_ext::load_image("__archivo_inexistente__.png")
+    copia = imagen.duplicate()
+    io::println("inesperado: #{copia.is_valid()}")
+  else if escenario == "invalid_font_from_image"
+    imagen = raylib_ext::load_image("__archivo_inexistente__.png")
+    fuente = raylib_ext::font_from_image(ventana, imagen, rl::WHITE, 32)
+    io::println("inesperado: #{fuente.is_valid()}")
+  else if escenario == "invalid_image_from_texture"
+    textura = raylib_ext::load_texture(ventana, "__archivo_inexistente__.png")
+    imagen = raylib_ext::image_from_texture(ventana, textura)
+    io::println("inesperado: #{imagen.is_valid()}")
   else
     io::println("escenario desconocido: #{escenario}")

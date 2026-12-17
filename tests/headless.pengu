@@ -7,6 +7,7 @@ invoke "std/test"
 invoke "../native/raylib.d" as rl
 invoke "../src/raygui_ext"
 invoke "../src/rcamera_ext"
+invoke "../src/raymath_ext"
 
 main = -> void
   -- TextInput: buffer acotado, longitud, capacidad y ciclo set/clear.
@@ -61,5 +62,9 @@ main = -> void
   otra = rcamera_ext::camera_look_at(rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
   test::is_true(otra.fovy() == float::from(45.0), "camera_look_at no usa fovy 45")
   test::is_true(otra.forward().z < float::from(0.0), "camera_look_at no mira hacia el origen")
+
+  -- raymath_ext: operaciones de valor sin unsafe.
+  test::is_true(raymath_ext::Clamp(float::from(5.0), float::from(0.0), float::from(1.0)) == float::from(1.0), "Clamp incorrecto")
+  test::is_true(raymath_ext::Lerp(float::from(0.0), float::from(10.0), float::from(0.5)) == float::from(5.0), "Lerp incorrecto")
 
   io::println("headless: ok")

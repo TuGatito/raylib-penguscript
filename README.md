@@ -57,6 +57,9 @@ The package has two layers:
      a `ref<FrameGuard>`.
    - `src/rcamera_ext.pengu`: `CameraRig`, a value-type camera with a RAII 3D
      mode guard (`with`).
+   - `src/raymath_ext.pengu`: safe value-based wrappers for all 146 `raymath`
+     functions, including value-returning forms for the three pointer-output
+     helpers.
 
 The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
 `.raw()` escape hatch, and only creates resources through validated factories.
@@ -77,7 +80,7 @@ Create a project and add the package from GitHub:
 ```sh
 pengu new app
 cd app
-pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.4.1"
+pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.5.0"
 pengu install --frozen
 pengu audit
 ```
@@ -90,12 +93,13 @@ invoke "std/raylib_penguscript/native/raylib.d" as rl
 invoke "std/raylib_penguscript/src/raylib_ext"
 invoke "std/raylib_penguscript/src/raygui_ext"
 invoke "std/raylib_penguscript/src/rcamera_ext"
+invoke "std/raylib_penguscript/src/raymath_ext"
 ```
 
 You can choose a shorter alias with `--name`:
 
 ```sh
-pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.4.1"
+pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.5.0"
 ```
 
 Then import from `std/raylib/...`:
@@ -175,6 +179,40 @@ main = -> void
     )
 ```
 
+## Safe game helpers
+
+The safe layers also cover common game-building operations:
+
+```pengu
+invoke "std/raylib_penguscript/native/raylib.d" as rl
+invoke "std/raylib_penguscript/src/raylib_ext"
+invoke "std/raylib_penguscript/src/raymath_ext"
+
+main = -> void
+  window = raylib_ext::Window(800, 450, "safe game")
+  window.set_target_fps(60)
+
+  while not window.should_close()
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+    if window.key_down(rl::KeyboardKey::KEY_SPACE)
+      frame.draw_circle(rl::Vector2(float::from(400.0), float::from(225.0)), float::from(20.0), rl::BLUE)
+    frame.draw_text("safe input and drawing", 20, 20, 20, rl::DARKGRAY)
+```
+
+- `Window` exposes size/title/fullscreen/opacity/focus and keyboard, mouse, and
+  character input helpers tied to the live window.
+- `FrameGuard` exposes common 2D drawing primitives (lines, rectangles,
+  circles, triangles, and polygons) with validated finite geometry.
+- `ShaderHandle` exposes typed uniform setters (`set_float`, `set_int`,
+  `set_vec2/3/4`, `set_matrix`, `set_texture`).
+- `raymath_ext` wraps all `raymath` functions as pure values; the three
+  pointer-output helpers return result runes (`OrthoNormalized`, `AxisAngle`,
+  `MatrixDecomposition`).
+- `try_load_*` factories return `Result<T, string>` for explicit error handling
+  with PenguScript `Result` and `?`, while the original loaders keep returning
+  invalid handles for compatibility.
+
 ## Using the raw bindings
 
 Raw bindings call the C API directly and require `unsafe`. In this mode you are
@@ -224,11 +262,14 @@ than spreading `unsafe` through application code.
 | Argument validation | Dimensions, ranges, paths, buffers, UTF-8 | Raw C contract |
 | raygui buffers | Bounded `TextInput`, NUL guaranteed | `raw<char>` and capacities |
 | Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
-| Function coverage | Common resources and GUI operations | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+| Math | `raymath_ext` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
+| Game helpers | Window/input, common 2D drawing, shader uniforms, `try_load_*` with `Result` | Manual C calls |
+| Function coverage | Resources, GUI, camera, math, common window/input/drawing/uniforms | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
 
 **Recommendation:** start with the safe wrappers. Drop to raw bindings only for
-functions not covered by the wrappers, and wrap those calls in your own safe
-helpers where possible.
+advanced functions not covered yet (custom materials, callbacks, image
+mutation, low-level rlgl, etc.), and wrap those calls in your own safe helpers
+where possible.
 
 ## Safety model
 
@@ -241,10 +282,20 @@ helpers where possible.
   `RenderTextureHandle.with`, `CameraRig.with`, `with_shader`, and `with_font`
   restore their state on exit. The C shim uses atomic flags to reject nested
   frames/modes and guards without an active frame before entering raylib.
-- **Style safety:** changing or resetting raygui styles while `with_font` is
-  active fails with a controlled panic, because raygui would otherwise unload
-  the borrowed font texture. Invalid `.rgs` buffers return `false` from
-  `load_style_from_memory`.
+- **Style safety:** raygui 5.1's `.rgs` parser does not validate lengths or
+  property IDs. The C shim validates binary and text property styles and applies
+  only in-range properties through `GuiSetStyle`; custom-font style payloads are
+  rejected (use `with_font` instead). Invalid style files/buffers return `false`
+  from `load_style`/`load_style_from_memory`. Changing or resetting styles while
+  `with_font` is active fails with a controlled panic; on exit the previous GUI
+  font is restored.
+- **Invalid handles:** loaders may return invalid handles when a file cannot be
+  loaded. `save`/`save_as_code` return `false` for invalid resources, while
+  action methods (duplicate, draw, play, stop, seek, uniform setters, etc.) fail
+  with a clear panic before crossing into raylib. Use `is_valid()` or the
+  `try_load_*`/`Result` APIs when failure is expected.
+- **Numeric validation:** validated float arguments reject `NaN`/infinities,
+  and font sizes are bounded to `1..4096`.
 - **Threads and `Send`/`Sync`:** `Window`, `AudioDevice`, handles, and guards are
   rejected as non-`Send`; capturing `ref<FrameGuard>` in a thread is rejected.
   `CameraRig` is a copyable value, but the current checker conservatively treats
@@ -261,9 +312,10 @@ helpers where possible.
   operations to C value-based helpers. The raw bindings are still the native
   trust boundary: malformed image/audio/font/style data is parsed by upstream
   raylib/raygui code.
-- **Limits:** not every raylib function is wrapped (advanced materials, uniform
-  helpers, etc.); use the raw bindings with explicit `unsafe` for those. The
-  package is verified on Linux x64 LP64 and does not claim Android/wasm support.
+- **Limits:** not every raylib function is wrapped (advanced materials,
+  callbacks, image mutation, low-level rlgl, etc.); use the raw bindings with
+  explicit `unsafe` for those. The package is verified on Linux x64 LP64 and
+  does not claim Android/wasm support.
 
 ## Documentation
 
@@ -274,6 +326,7 @@ The detailed guides are currently written in Spanish:
 | [docs/raylib_ext.md](docs/raylib_ext.md) | Context, ownership, guards, resources, and limits of `raylib_ext` |
 | [docs/raygui_ext.md](docs/raygui_ext.md) | `TextInput`, controls, styles, tooltips, and threading |
 | [docs/rcamera_ext.md](docs/rcamera_ext.md) | `CameraRig`, RAII 3D mode, and limits |
+| [docs/raymath_ext.md](docs/raymath_ext.md) | Safe `raymath` value wrappers and result runes |
 | [docs/verificacion.md](docs/verificacion.md) | Tests, contracts, audit, bindgen checks, and troubleshooting |
 
 ## Development and verification
@@ -289,7 +342,7 @@ PENGU_SKIP_GRAPHICS=1 scripts/verify.sh   # skip window tests
 - `pengu audit` and `pengu bindgen --check` for all generated bindings;
 - `scripts/check-bindings.sh` (header/function coverage and C shim parity);
 - `scripts/check-contracts.sh` (compile-time security contracts);
-- `tests/headless.pengu`;
+- `tests/headless.pengu` and `tests/invalid_handles.pengu`;
 - with `DISPLAY`: `tests/graphics.pengu` and
   `scripts/check-runtime-contracts.sh`.
 
@@ -341,8 +394,9 @@ src/lib.pengu                 module that invokes the five raw realms
 src/raylib_ext.pengu          safe resources, window/audio, guards
 src/raygui_ext.pengu          safe raygui controls, TextInput, styles
 src/rcamera_ext.pengu         CameraRig and RAII 3D mode
+src/raymath_ext.pengu         safe value wrappers for all raymath functions
 examples/                     smoke, window, phase0-3, and showcase
-tests/                        headless, graphics, and guard failure tests
+tests/                        headless, invalid-handle, graphics, guard, and style fixtures
 docs/                         layer guides and verification notes
 scripts/                      verification, contracts, binding coverage, runtime checks
 ```

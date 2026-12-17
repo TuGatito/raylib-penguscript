@@ -108,7 +108,7 @@ main = -> void
   camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
   enviar(camara)'
 
-if grep -nE '^[[:space:]]*(mut[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*\(.*(raw<|[^A-Za-z_]unsafe[^A-Za-z_])' src/raylib_ext.pengu src/raygui_ext.pengu src/rcamera_ext.pengu; then
+if grep -nE '^[[:space:]]*(mut[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*\(.*(raw<|[^A-Za-z_]unsafe[^A-Za-z_])' src/raylib_ext.pengu src/raygui_ext.pengu src/rcamera_ext.pengu src/raymath_ext.pengu; then
   echo "error: una firma pública de los wrappers expone raw<T> o exige unsafe" >&2
   exit 1
 fi
