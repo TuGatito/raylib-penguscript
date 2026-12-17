@@ -114,7 +114,7 @@ El resto son funciones de dibujo sin estado:
 | Tooltip | `set_tooltip(texto)`, `enable_tooltip`, `disable_tooltip` |
 | Iconos | `set_icon_scale(escala)`, `icon_text(icono, texto)`, `draw_icon(icono, x, y, tamano_pixel, color)` |
 | Texto | `get_text_width(texto) -> int` |
-| Estilos completos | `load_style(ruta)`, `load_style_default()`, `load_style_from_memory(datos, tamano)` |
+| Estilos completos | `load_style(ruta)`, `load_style_default()`, `load_style_from_memory(datos)` |
 
 `set_control_style` y `set_default_style` hacen el cast del enum a `int` dentro
 de `unsafe`; el llamador no lo necesita.

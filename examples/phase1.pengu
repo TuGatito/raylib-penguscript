@@ -8,6 +8,7 @@
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../src/raylib_ext"
+invoke "../src/rcamera_ext"
 
 shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
 
@@ -32,18 +33,18 @@ main = -> void
   -- Render texture: dibuja dentro y luego muéstrala en pantalla.
   render = raylib_ext::render_texture(360, 220)
   dibujar_render = () -> void
-    rl::ClearBackground(rl::DARKBLUE)
+    raylib_ext::clear_background(rl::DARKBLUE)
     textura.draw(20, 20, rl::WHITE)
     fuente.draw("render texture", rl::Vector2(float::from(20.0), float::from(130.0)), float::from(20.0), float::from(1.0), rl::RAYWHITE)
   render.with(dibujar_render)
   io::println("render texture: #{render.width()}x#{render.height()} válida=#{render.is_valid()}")
 
   -- Modelo 3D a partir de una malla generada. El modelo toma la propiedad.
-  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.2), float::from(1.2), float::from(1.2)))
+  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(float::from(1.2), float::from(1.2), float::from(1.2)))
   io::println("modelo: mallas=#{modelo.mesh_count()} válido=#{modelo.is_valid()}")
 
   -- El último campo es CameraProjection; 0 es CAMERA_PERSPECTIVE.
-  camara = rl::Camera3D(rl::Vector3(float::from(3.0), float::from(2.2), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  camara = rcamera_ext::camera(rl::Vector3(float::from(3.0), float::from(2.2), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
 
   shader = raylib_ext::shader_from_memory(shader_vs, shader_fs)
   io::println("shader: id=#{shader.id()} válido=#{shader.is_valid()}")
@@ -52,6 +53,10 @@ main = -> void
   io::println("audio stream válido: #{stream.is_valid()}")
   stream.play()
   stream.stop()
+
+  dibujar_escena = () -> void
+    modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+    raylib_ext::draw_grid(10, float::from(1.0))
 
   mut frames = 0
   while not ventana.should_close()
@@ -63,10 +68,7 @@ main = -> void
     ventana.clear_background(rl::RAYWHITE)
 
     -- La escena 3D va primero; la interfaz 2D se dibuja encima.
-    rl::BeginMode3D(camara)
-    modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
-    rl::DrawGrid(10, float::from(1.0))
-    rl::EndMode3D()
+    camara.with(dibujar_escena)
 
     textura.draw(40, 60, rl::WHITE)
     render.draw(180, 60, rl::WHITE)
@@ -74,9 +76,9 @@ main = -> void
     fuente.draw("Fase 1: imagen, render texture, modelo, shader y audio", rl::Vector2(float::from(40.0), float::from(470.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
 
     if shader.is_valid()
-      rl::BeginShaderMode(shader.raw())
+      raylib_ext::begin_shader_mode(shader.raw())
       textura.draw(700, 60, rl::WHITE)
-      rl::EndShaderMode()
+      raylib_ext::end_shader_mode()
 
     ventana.end_drawing()
 

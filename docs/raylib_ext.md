@@ -4,8 +4,11 @@
 `native/raylib.d.pengu`. Envuelve los recursos que raylib obliga a liberar con
 `Unload*`, para que el último wrapper vivo se encargue de hacerlo.
 
-No sustituye a los bindings crudos. Cada wrapper expone `raw()` y las funciones
-`raylib::*` siguen disponibles para todo lo que no tenga método propio.
+No sustituye a los bindings crudos. Cada wrapper expone `.raw()` como préstamo
+del handle nativo; la API pública de esta capa no exige `unsafe` ni acepta
+`raw<T>` en sus parámetros. Los datos binarios se pasan como `string` y su
+longitud se deriva automáticamente. Las funciones `raylib::*` que no tengan
+método propio se pueden llamar dentro de `unsafe` desde el consumidor.
 
 ## Importar
 
@@ -105,9 +108,9 @@ Métodos: `raw`, `texture_raw`, `is_valid`, `width`, `height`, `begin`, `end`,
 render = raylib_ext::render_texture(320, 180)
 
 dibujar = () -> void
-  rl::ClearBackground(rl::DARKBLUE)
+  raylib_ext::clear_background(rl::DARKBLUE)
   textura.draw(20, 20)
-  rl::DrawText("render texture", 20, 140, 20, rl::RAYWHITE)
+  raylib_ext::draw_text("render texture", 20, 140, 20, rl::RAYWHITE)
 
 render.with(dibujar)
 render.draw(40, 410)
@@ -128,7 +131,8 @@ Métodos: `raw`, `is_valid`, `base_size`, `glyph_count`,
 `draw(texto, posicion, tamano, espaciado, tint)`.
 
 Factories: `default_font()`, `load_font(ruta, tamano)`,
-`load_font_ex(ruta, tamano, codepoints, cantidad)` y
+`load_font_ex(ruta, tamano, caracteres)` (donde `caracteres` es un string UTF-8
+con los caracteres a incluir; vacío usa el juego por defecto) y
 `font_from_image(imagen, clave, primer_caracter)`.
 
 `default_font()` no descarga la fuente: su estado interno tiene `owned = false`.
@@ -157,7 +161,7 @@ Métodos: `raw`, `is_valid`, `mesh_count`, `material_count`, `draw`,
 Factories: `load_model(ruta)` y `model_from_mesh(malla)`.
 
 ~~~pengu
-modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(
+modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(
   float::from(1.0), float::from(1.0), float::from(1.0)
 ))
 modelo.draw(
@@ -183,17 +187,25 @@ hasta que mueran.
 
 `WaveHandle`: `raw`, `is_valid`, `frame_count`, `sample_rate`, `channels`,
 `to_sound`, `save(ruta)`. Factories: `load_wave(ruta)` y
-`wave_from_memory(tipo, datos, tamano)`.
+`wave_from_memory(tipo, datos)`.
 
 `MusicHandle`: `raw`, `is_valid`, `play`, `update`, `stop`, `pause`, `resume`,
 `is_playing`, `seek`, `set_volume`, `set_pitch`, `set_pan`, `time_length`,
 `time_played`. `update` debe llamarse una vez por frame mientras suena.
-Factories: `load_music(ruta)` y `music_from_memory(tipo, datos, tamano)`.
+Factories: `load_music(ruta)` y `music_from_memory(tipo, datos)`.
 
 `AudioStreamHandle`: `raw`, `is_valid`, `play`, `pause`, `resume`, `stop`,
 `is_playing`, `is_processed`, `set_volume`, `set_pitch`, `set_pan`,
 `update(datos, frames)`. Factory:
 `load_audio_stream(sample_rate, sample_size, canales)`.
+
+## Atajos de dibujo
+
+Para no obligar al consumidor a abrir bloques `unsafe`, la capa ofrece
+`clear_background(color)`, `draw_text(texto, x, y, tamano, color)`,
+`draw_text_ex(fuente, texto, posicion, tamano, espaciado, color)`,
+`draw_grid(divisiones, espaciado)`, `gen_mesh_cube(ancho, alto, fondo)`,
+`begin_shader_mode(shader)` y `end_shader_mode()`.
 
 ## Ejemplo mínimo
 

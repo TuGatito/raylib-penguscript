@@ -14,7 +14,7 @@ main = -> void
   ventana = raylib_ext::Window(900, 560, "Fase 3: rcamera")
   ventana.set_target_fps(60)
 
-  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.5), float::from(1.5), float::from(1.5)))
+  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(float::from(1.5), float::from(1.5), float::from(1.5)))
   io::println("modelo válido: #{modelo.is_valid()}")
 
   -- Constructor con todos los campos y fábrica con valores habituales.
@@ -48,7 +48,7 @@ main = -> void
   io::println("proyección m0=#{proyeccion.m0} m15=#{proyeccion.m15}")
 
   dibujar = () -> void
-    rl::DrawGrid(20, float::from(1.0))
+    raylib_ext::draw_grid(20, float::from(1.0))
     modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
 
   mut frames = 0
@@ -64,9 +64,9 @@ main = -> void
 
     camara.with(dibujar)
 
-    rl::DrawText("Fase 3: rcamera con CameraRig segura", 20, 20, 22, rl::DARKGRAY)
-    rl::DrawText("forward: #{camara.forward().x}, #{camara.forward().z}", 20, 50, 18, rl::GRAY)
-    rl::DrawText("posición: #{camara.position().x}, #{camara.position().z}", 20, 74, 18, rl::GRAY)
+    raylib_ext::draw_text("Fase 3: rcamera con CameraRig segura", 20, 20, 22, rl::DARKGRAY)
+    raylib_ext::draw_text("forward: #{camara.forward().x}, #{camara.forward().z}", 20, 50, 18, rl::GRAY)
+    raylib_ext::draw_text("posición: #{camara.position().x}, #{camara.position().z}", 20, 74, 18, rl::GRAY)
 
     ventana.end_drawing()
 

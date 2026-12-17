@@ -12,15 +12,13 @@ invoke "../src/raylib_ext"
 
 main = -> void
   ventana = raylib_ext::Window(640, 400, "Fase 0: wrappers raylib")
-  rl::SetTargetFPS(60)
+  ventana.set_target_fps(60)
 
-  -- Copiar la ventana comparte su estado; al morir la copia la ventana sigue.
   do
     copia_ventana = ventana
 
-  imagen = rl::GenImageChecked(64, 64, 8, 8, rl::RED, rl::BLUE)
-  textura = raylib_ext::TextureHandle(rl::LoadTextureFromImage(imagen))
-  rl::UnloadImage(imagen)
+  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  textura = imagen.to_texture()
   io::println("textura: #{textura.id()}")
 
   fuente = raylib_ext::default_font()
@@ -29,16 +27,16 @@ main = -> void
   -- seguir viva la fuente global de raylib.
   do
     fuente_temporal = raylib_ext::default_font()
-  io::println("fuente por defecto: #{rl::GetFontDefault().texture.id}")
+  io::println("fuente por defecto: #{fuente.glyph_count()} glifos")
 
   mut frames = 0
-  while not rl::WindowShouldClose()
+  while not ventana.should_close()
     frames += 1
     if frames > 120
       break
 
-    rl::BeginDrawing()
-    rl::ClearBackground(rl::RAYWHITE)
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
 
     textura.draw(40, 60, rl::WHITE)
 
@@ -47,20 +45,17 @@ main = -> void
       copia.draw(140, 60, rl::WHITE)
       if frames == 1
         io::println("copia: #{copia.id()}")
-
-        -- La copia ya murió. Si el estado compartido se hubiera liberado antes de
-        -- tiempo, este dibujo fallaría o la textura dejaría de verse.
     textura.draw(240, 60, rl::WHITE)
 
     fuente.draw("Fase 0: recurso compartido", rl::Vector2(float::from(40.0), float::from(160.0)), float::from(24.0), float::from(2.0), rl::DARKGRAY)
 
     -- Dibujo directo con la fuente por defecto después de que muriera el
     -- wrapper temporal: comprueba que nadie la descargó.
-    rl::DrawTextEx(rl::GetFontDefault(), "fuente por defecto intacta", rl::Vector2(float::from(40.0), float::from(210.0)), float::from(20.0), float::from(2.0), rl::DARKGRAY)
+    raylib_ext::draw_text_ex(fuente.raw(), "fuente por defecto intacta", rl::Vector2(float::from(40.0), float::from(210.0)), float::from(20.0), float::from(2.0), rl::DARKGRAY)
 
-    rl::EndDrawing()
+    ventana.end_drawing()
 
     if frames == 30
-      rl::TakeScreenshot("/tmp/pengu-raylib-phase0.png")
+      ventana.take_screenshot("/tmp/pengu-raylib-phase0.png")
 
   io::println("frames: #{frames}")

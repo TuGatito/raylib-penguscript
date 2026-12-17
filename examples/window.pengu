@@ -1,32 +1,30 @@
+-- Ejemplo elemental: ventana y controles usando la capa extendida segura.
 invoke "std/io"
-invoke "std/ffi"
-invoke "../native/raylib.d"
-invoke "../native/raygui.d"
+invoke "../native/raylib.d" as rl
+invoke "../src/raylib_ext"
+invoke "../src/raygui_ext"
 
 const ANCHO = 900
 const ALTO = 600
 
 main = -> void
-  raylib::InitWindow(ANCHO, ALTO, "raylib + PenguScript")
-  raylib::SetTargetFPS(60)
-  mut texto = ffi::cstring("Hola desde PenguScript", size_t::from(128))
+  ventana = raylib_ext::Window(ANCHO, ALTO, "raylib + PenguScript")
+  ventana.set_target_fps(60)
+  mut nombre = raygui_ext::text_input("Hola desde PenguScript", 128)
   mut activo = false
   mut frames = 0
 
-  while not raylib::WindowShouldClose()
+  while not ventana.should_close()
     frames += 1
     if frames > 180
       break
-    raylib::BeginDrawing()
-    raylib::ClearBackground(raylib::RAYWHITE)
-    raylib::DrawText("raylib #{raylib::RAYLIB_VERSION} + raygui", 40, 40, 30, raylib::DARKGRAY)
-    if raygui::GuiButton(raylib::Rectangle(float::from(40.0), float::from(100.0), float::from(220.0), float::from(40.0)), "Boton") == 1
+    ventana.begin_drawing()
+    ventana.clear_background(rl::RAYWHITE)
+    raylib_ext::draw_text("raylib #{rl::RAYLIB_VERSION} + raygui", 40, 40, 30, rl::DARKGRAY)
+    if raygui_ext::button(rl::Rectangle(float::from(40.0), float::from(100.0), float::from(220.0), float::from(40.0)), "Boton") == raygui_ext::RESULT_PRESSED
       io::println("boton")
-    unsafe
-      if raygui::GuiCheckBox(raylib::Rectangle(float::from(40.0), float::from(160.0), float::from(30.0), float::from(30.0)), "activo", raw<bool>(ref(activo))) == 1
-        io::println("checkbox: #{activo}")
-    if raygui::GuiTextBox(raylib::Rectangle(float::from(40.0), float::from(210.0), float::from(320.0), float::from(40.0)), mut ref(texto), 128, true) == 1
-      io::println("texto: #{texto.text()}")
-    raylib::EndDrawing()
-
-  raylib::CloseWindow()
+    if raygui_ext::is_changed(raygui_ext::checkbox(rl::Rectangle(float::from(40.0), float::from(160.0), float::from(30.0), float::from(30.0)), "activo", mut activo))
+      io::println("checkbox: #{activo}")
+    if nombre.textbox(rl::Rectangle(float::from(40.0), float::from(210.0), float::from(320.0), float::from(40.0))) == raygui_ext::RESULT_CHANGED
+      io::println("texto: #{nombre.text()}")
+    ventana.end_drawing()

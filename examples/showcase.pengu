@@ -23,12 +23,12 @@ main = -> void
 
   render = raylib_ext::render_texture(300, 180)
   pintar_render = () -> void
-    rl::ClearBackground(rl::DARKBLUE)
+    raylib_ext::clear_background(rl::DARKBLUE)
     textura.draw(20, 20, rl::WHITE)
-    rl::DrawText("render texture", 20, 135, 20, rl::RAYWHITE)
+    raylib_ext::draw_text("render texture", 20, 135, 20, rl::RAYWHITE)
   render.with(pintar_render)
 
-  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.6), float::from(1.6), float::from(1.6)))
+  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(float::from(1.6), float::from(1.6), float::from(1.6)))
   mut camara = rcamera_ext::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
 
   mut nombre = raygui_ext::text_input("PenguScript", 128)
@@ -37,7 +37,7 @@ main = -> void
   mut frames = 0
 
   dibujar_escena = () -> void
-    rl::DrawGrid(20, float::from(1.0))
+    raylib_ext::draw_grid(20, float::from(1.0))
     modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::SKYBLUE)
 
   while not ventana.should_close()
@@ -56,14 +56,14 @@ main = -> void
 
     -- Textura generada y render texture como paneles de la demo.
     textura.draw(40, 40, rl::WHITE)
-    rl::DrawText("imagen -> textura", 40, 144, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("imagen -> textura", 40, 144, 18, rl::DARKGRAY)
     render.draw(40, 410, rl::WHITE)
-    rl::DrawText("render texture con bloque with", 40, 594, 16, rl::DARKGRAY)
+    raylib_ext::draw_text("render texture con bloque with", 40, 594, 16, rl::DARKGRAY)
 
     -- Interfaz raygui
     raygui_ext::panel(rl::Rectangle(float::from(620.0), float::from(40.0), float::from(340.0), float::from(540.0)), "Controles")
 
-    rl::DrawText("Texto", 645, 85, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("Texto", 645, 85, 18, rl::DARKGRAY)
     if nombre.textbox(rl::Rectangle(float::from(645.0), float::from(110.0), float::from(280.0), float::from(36.0))) == raygui_ext::RESULT_CHANGED
       io::println("texto: #{nombre.text()}")
 
@@ -72,7 +72,7 @@ main = -> void
 
     raygui_ext::slider(rl::Rectangle(float::from(645.0), float::from(215.0), float::from(280.0), float::from(30.0)), "0", "1", mut velocidad, float::from(0.0), float::from(1.0))
     raygui_ext::progress_bar(rl::Rectangle(float::from(645.0), float::from(255.0), float::from(280.0), float::from(24.0)), "", "#{velocidad}", velocidad, float::from(0.0), float::from(1.0))
-    rl::DrawText("Velocidad", 645, 283, 16, rl::GRAY)
+    raylib_ext::draw_text("Velocidad", 645, 283, 16, rl::GRAY)
 
     if raygui_ext::button(rl::Rectangle(float::from(645.0), float::from(305.0), float::from(160.0), float::from(36.0)), "Reiniciar") == raygui_ext::RESULT_PRESSED
       camara = rcamera_ext::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
@@ -81,13 +81,13 @@ main = -> void
       nombre.set("PenguScript")
       io::println("demo reiniciada")
 
-    rl::DrawText("Nombre: #{nombre.text()}", 645, 365, 18, rl::DARKGRAY)
-    rl::DrawText("Forward: #{camara.forward().x}, #{camara.forward().z}", 645, 400, 18, rl::GRAY)
-    rl::DrawText("Posición: #{camara.position().x}, #{camara.position().z}", 645, 430, 18, rl::GRAY)
-    rl::DrawText("frames: #{frames}", 645, 460, 18, rl::GRAY)
+    raylib_ext::draw_text("Nombre: #{nombre.text()}", 645, 365, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("Forward: #{camara.forward().x}, #{camara.forward().z}", 645, 400, 18, rl::GRAY)
+    raylib_ext::draw_text("Posición: #{camara.position().x}, #{camara.position().z}", 645, 430, 18, rl::GRAY)
+    raylib_ext::draw_text("frames: #{frames}", 645, 460, 18, rl::GRAY)
 
     raygui_ext::draw_icon(gui::GuiIconName::ICON_INFO, 645, 500, 2, rl::BLUE)
-    rl::DrawText("raylib + raygui + rcamera", 670, 502, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("raylib + raygui + rcamera", 670, 502, 18, rl::DARKGRAY)
 
     ventana.end_drawing()
 

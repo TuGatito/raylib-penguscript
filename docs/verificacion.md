@@ -5,24 +5,10 @@ extendidas siguen funcionando.
 
 ## Preparación
 
-En Linux, prepara las bibliotecas estáticas y los enlaces del sistema:
-
-~~~bash
-scripts/setup-linux.sh
-~~~
-
-El script:
-
-1. Comprueba `native/lib/libraylib.a` y lo construye desde un clon de raylib si
-   falta.
-2. Compila `native/lib/libraygui.a` desde `native/src/raygui_impl.c`.
-3. Crea en `native/lib/linker` los enlaces `libGL.so`, `libX11.so`, etc. a
-   partir de los `.so.N` de runtime.
-
-`native/lib/` está en `.gitignore`: después de clonar hay que ejecutar el
-script antes de compilar o ejecutar ejemplos.
-
-También necesitas `pengu` instalado. Si trabajas en el compilador:
+No hay preparación de bibliotecas: las fuentes de raylib y raygui están en
+`vendor/` y se compilan desde `pengu.toml`. Solo necesitas un compilador de
+C++20, las cabeceras de desarrollo de OpenGL/X11 y `pengu` (0.4.0 o posterior).
+Si trabajas en el compilador:
 
 ~~~bash
 cd /ruta/a/PenguScript
@@ -144,14 +130,10 @@ pengu check $(find src examples tests -name '*.pengu' | sort)
 
 ### `cannot find -lGL` o `cannot find -lX11`
 
-Faltan los enlaces de desarrollo. Ejecuta:
-
-~~~bash
-scripts/setup-linux.sh
-~~~
-
-El manifiesto usa `native/lib/linker` como `lib_dirs`; sin esos enlaces el
-enlazador no encuentra `libGL.so` aunque exista `libGL.so.1`.
+Faltan las cabeceras/bibliotecas de desarrollo de OpenGL/X11 en el sistema.
+Instala los paquetes de desarrollo de tu distribución (`libgl1-mesa-dev`,
+`libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`,
+`libxi-dev` en Debian/Ubuntu).
 
 ### `graphics.pengu` no abre ventana
 

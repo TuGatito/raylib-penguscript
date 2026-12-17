@@ -1,3 +1,3 @@
-/* Raygui implementation unit: exposes the Gui* symbols for the bindings. */
+// Unidad de implementación de raygui (vendor/raygui/raygui.h).
 #define RAYGUI_IMPLEMENTATION
 #include "raygui.h"

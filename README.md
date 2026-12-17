@@ -39,19 +39,16 @@ wrapper.
 
 ## Requisitos
 
-- [PenguScript](../PenguScript) con `bindgen` y soporte de `--include`.
-- `clang` (para regenerar los enlaces).
-- Un compilador de C++20 y las bibliotecas de desarrollo de OpenGL/X11, o los
-  enlaces de runtime que crea `scripts/setup-linux.sh`.
-- raylib `6.5-dev` (commit `881c79bf`) y `raygui` para las versiones
-  comprometidas.
+- PenguScript 0.4.0 o posterior.
+- Un compilador de C++20 y las cabeceras de desarrollo de OpenGL/X11 en Linux.
+  Las fuentes de raylib `6.5-dev` (commit `881c79bf`) y raygui `5.0`
+  (commit `020a61be`) están vendorizadas en `vendor/` y se compilan con el
+  proyecto; no hacen falta archivos `.a` ni scripts de preparación.
+- `clang` solo es necesario para regenerar los enlaces con `pengu bindgen`.
 
 ## Puesta en marcha (Linux)
 
 ~~~sh
-# Crea native/lib/linker y, si faltan, construye libraylib.a y libraygui.a.
-./scripts/setup-linux.sh
-
 pengu check examples/smoke.pengu
 pengu run examples/smoke.pengu
 pengu run examples/window.pengu
@@ -98,7 +95,6 @@ invoke "../raylib-penguscript/src/raylib_ext"
 
 main = -> void
   ventana = raylib_ext::Window(800, 450, "hola")
-  audio = raylib_ext::AudioDevice()
   fuente = raylib_ext::default_font()
   imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, raylib::RED, raylib::BLUE)
   textura = imagen.to_texture()
@@ -113,17 +109,22 @@ main = -> void
 
 Los wrappers son copiables: todas las copias comparten el recurso y la última
 lo libera. `Window` y `AudioDevice` se declaran primero para que los recursos
-mueran antes que la ventana y el dispositivo de audio. Las fábricas
+mueran antes que la ventana y el dispositivo de audio. La API pública no exige
+`unsafe` ni expone `raw<T>`: los datos en memoria se pasan como `string` y las
+operaciones de dibujo frecuentes tienen atajos seguros (`draw_text`,
+`clear_background`, `draw_grid`, `gen_mesh_cube`, `begin_shader_mode` y
+`end_shader_mode`). Las fábricas
 `load_texture`, `load_image`, `load_font`, `load_shader`, `load_model`,
 `load_wave`, `load_sound`, `load_music` y `load_audio_stream` envuelven las
 funciones `Load*` correspondientes; `render_texture`, `gen_image_*` y
 `default_font` cubren los casos habituales sin archivo.
 
-Cada wrapper expone `.raw()` para llamar a la API cruda. La fuente por defecto
-se marca como no propia y nunca se descarga. `model_from_mesh` toma posesión de
-la malla, mientras que `sound_from_wave` no toma posesión de la onda. Para
-casos que no tienen método propio (por ejemplo, `SetShaderValue` o
-`UpdateTexture`), usa `.raw()` y las funciones de `raylib`.
+Cada wrapper expone `.raw()` como préstamo para consultar el handle nativo; sus
+copias no transfieren propiedad. La fuente por defecto se marca como no propia
+y nunca se descarga. `model_from_mesh` toma posesión de la malla, mientras que
+`sound_from_wave` no toma posesión de la onda. Para llamar a funciones crudas
+que no tengan método propio hay que envolver la llamada en `unsafe` en el
+código consumidor; la capa extendida recomienda usar sus atajos seguros.
 
 | Recurso | Wrapper | Fábrica |
 |---------|---------|---------|
@@ -132,7 +133,7 @@ casos que no tienen método propio (por ejemplo, `SetShaderValue` o
 | Imagen | `ImageHandle` | `load_image`, `gen_image_*` |
 | Textura | `TextureHandle` | `load_texture`, `texture_from_image` |
 | Render texture | `RenderTextureHandle` | `render_texture`, `render_texture_ex` |
-| Fuente | `FontHandle` | `default_font`, `load_font`, `font_from_image` |
+| Fuente | `FontHandle` | `default_font`, `load_font`, `load_font_ex`, `font_from_image` |
 | Shader | `ShaderHandle` | `load_shader`, `shader_from_memory` |
 | Modelo | `ModelHandle` | `load_model`, `model_from_mesh` |
 | Onda | `WaveHandle` | `load_wave`, `wave_from_memory` |
@@ -209,7 +210,7 @@ main = -> void
   camara.yaw(float::from(10.0), true)
 
   dibujar = () -> void
-    rl::DrawGrid(20, float::from(1.0))
+    raylib_ext::draw_grid(20, float::from(1.0))
 
   ventana.begin_drawing()
   ventana.clear_background(rl::RAYWHITE)
@@ -229,41 +230,22 @@ main = -> void
 Copiar una `CameraRig` copia sus campos: modificar la copia no altera la
 original.
 
-### Bibliotecas nativas
+### Biblioteca nativa vendorizada
 
-`native/lib/libraylib.a` y `native/lib/libraygui.a` no se versionan
-(`native/lib/` está en `.gitignore`). El script los construye si no existen:
-
-~~~sh
-make -C ../raylib/src PLATFORM=PLATFORM_DESKTOP
-cp ../raylib/src/libraylib.a native/lib/
-
-cc -O2 -c -DRAYGUI_IMPLEMENTATION -I ../raylib/src \
-  native/src/raygui_impl.c -o /tmp/raygui.o
-ar rcs native/lib/libraygui.a /tmp/raygui.o
-~~~
-
-Si el clon de raylib está en otra ruta:
-
-~~~sh
-RAYLIB_SRC=/ruta/raylib/src ./scripts/setup-linux.sh
-RAYGUI_INCLUDE=/ruta/raylib/src ./scripts/setup-linux.sh
-~~~
-
-### Enlaces `libGL.so` / `libX11.so`
-
-En sistemas sin los paquetes `-devel` solo existen `libGL.so.1`,
-`libX11.so.6`, etc., y el enlazador no encuentra `-lGL` ni `-lX11`. El script
-crea en `native/lib/linker` enlaces con el nombre que espera `-l`, y
-`pengu.toml` añade ese directorio con `[native.linux] lib_dirs`. Si tu sistema
-ya tiene los paquetes de desarrollo, puedes borrar ese apartado del manifiesto.
+Las fuentes de raylib y raygui viven en `vendor/raylib` y `vendor/raygui`, con
+sus licencias. `pengu.toml` las compila mediante `[native].c_sources` y
+`include_dirs`; no se versionan `.a` ni hace falta ejecutar scripts de
+instalación. En Linux el sistema debe aportar las cabeceras de desarrollo de
+OpenGL/X11 y los enlaces que declara `links`. El manifiesto fija los commits y
+checksums de cada upstream en `[binding.upstreams.*]` y los SHA-256 de los
+`.d.pengu` en `[binding.generated]`.
 
 ## Regenerar los enlaces
 
 Desde la raíz del repositorio:
 
 ~~~sh
-R=../raylib/src
+R=vendor/raylib/src
 
 pengu bindgen "$R/raylib.h" --realm raylib \
   --out native/raylib.d.pengu
@@ -280,7 +262,7 @@ pengu bindgen "$R/rlgl.h" -I "$R" \
   --base "$R/raylib.h" --base-realm raylib --base-module native/raylib.d \
   --realm rlgl --out native/rlgl.d.pengu
 
-pengu bindgen "$R/raygui.h" -I "$R" --include "$R/raylib.h" \
+pengu bindgen "vendor/raygui/raygui.h" -I "$R" --include "$R/raylib.h" \
   --base "$R/raylib.h" --base-realm raylib --base-module native/raylib.d \
   --realm raygui --out native/raygui.d.pengu
 ~~~
@@ -306,11 +288,12 @@ native/raymath.d.pengu API de raymath
 native/rcamera.d.pengu API de rcamera
 native/rlgl.d.pengu    API de rlgl
 native/raygui.d.pengu  API de raygui
-native/src/            unidad de implementación de raygui
+native/src/            unidades de implementación C y shims de la capa extendida
+vendor/raylib/         fuentes vendorizadas de raylib 6.5-dev
+vendor/raygui/         cabecera vendorizada de raygui 5.0
 examples/              smoke, window, phase0-3 y showcase
 tests/                 headless.pengu y graphics.pengu
 docs/                  guías de las capas y de verificación
-scripts/setup-linux.sh prepara bibliotecas y enlaces del sistema
 scripts/verify.sh      formato, diagnósticos y tests
 ~~~
 
@@ -332,9 +315,11 @@ main = -> void
   raylib::CloseWindow()
 ~~~
 
-El proyecto que consume los enlaces debe enlazar también las bibliotecas
-nativas: `native/lib/libraylib.a`, `native/lib/libraygui.a` y las banderas de
-`links` de `pengu.toml`.
+Con `pengu add`, el proyecto consumidor hereda `[native]` del paquete y compila
+las fuentes vendorizadas automáticamente. Para importar desde un paquete
+instalado usa `invoke "std/raylib_penguscript/native/raylib.d"` o
+`invoke "std/raylib_penguscript/src/raylib_ext"` (según cómo lo registre el
+proyecto) en lugar de rutas relativas.
 
 ## Licencia
 

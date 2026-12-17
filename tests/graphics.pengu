@@ -28,7 +28,7 @@ main = -> void
   test::equal<int>(render.height(), 100, "alto de render texture incorrecto")
 
   pintar_render = () -> void
-    rl::ClearBackground(rl::DARKBLUE)
+    raylib_ext::clear_background(rl::DARKBLUE)
     textura.draw(48, 18, rl::WHITE)
   render.with(pintar_render)
 
@@ -36,7 +36,7 @@ main = -> void
   test::is_true(fuente.is_valid(), "la fuente por defecto no es válida")
   test::is_true(fuente.glyph_count() > 0, "la fuente por defecto no tiene glifos")
 
-  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(float::from(1.0), float::from(1.0), float::from(1.0)))
+  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(float::from(1.0), float::from(1.0), float::from(1.0)))
   test::is_true(modelo.is_valid(), "el modelo generado no es válido")
   test::is_true(modelo.mesh_count() > 0, "el modelo no tiene mallas")
 

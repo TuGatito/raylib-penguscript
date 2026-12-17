@@ -36,9 +36,6 @@ con_timeout() {
 
 command -v "$pengu" >/dev/null 2>&1 || fail "no se encontró '$pengu' en PATH"
 
-[[ -f native/lib/libraylib.a ]] || fail "falta native/lib/libraylib.a; ejecuta scripts/setup-linux.sh"
-[[ -f native/lib/libraygui.a ]] || fail "falta native/lib/libraygui.a; ejecuta scripts/setup-linux.sh"
-
 mapfile -t fuentes < <(find src examples tests -name '*.pengu' -type f | sort)
 
 info "Formato"

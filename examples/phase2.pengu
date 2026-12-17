@@ -33,7 +33,7 @@ main = -> void
 
     ventana.begin_drawing()
     ventana.clear_background(rl::RAYWHITE)
-    rl::DrawText("Fase 2: raygui con estado", 40, 30, 28, rl::DARKGRAY)
+    raylib_ext::draw_text("Fase 2: raygui con estado", 40, 30, 28, rl::DARKGRAY)
 
     raygui_ext::panel(rl::Rectangle(float::from(30.0), float::from(75.0), float::from(400.0), float::from(445.0)), "Controles")
 
@@ -55,17 +55,17 @@ main = -> void
     if nombre.textbox(rl::Rectangle(float::from(50.0), float::from(385.0), float::from(300.0), float::from(36.0))) == raygui_ext::RESULT_CHANGED
       io::println("texto: #{nombre.text()} (#{nombre.len()} bytes)")
 
-    rl::DrawText("Texto: #{nombre.text()}", 50, 435, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("Texto: #{nombre.text()}", 50, 435, 18, rl::DARKGRAY)
     raygui_ext::draw_icon(gui::GuiIconName::ICON_INFO, 50, 468, 2, rl::BLUE)
-    rl::DrawText("raygui_ext: estilos y buffers", 75, 470, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("raygui_ext: estilos y buffers", 75, 470, 18, rl::DARKGRAY)
 
     raygui_ext::color_picker(rl::Rectangle(float::from(460.0), float::from(75.0), float::from(340.0), float::from(300.0)), "Color", mut color)
 
     raygui_ext::label(rl::Rectangle(float::from(460.0), float::from(395.0), float::from(120.0), float::from(24.0)), "Valor float")
     numero_texto.value_box_float(rl::Rectangle(float::from(460.0), float::from(420.0), float::from(200.0), float::from(36.0)), "", mut valor)
 
-    rl::DrawText("valor: #{valor}", 680, 428, 18, rl::DARKGRAY)
-    rl::DrawText("ancho texto: #{raygui_ext::get_text_width(nombre.text())} px", 460, 475, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("valor: #{valor}", 680, 428, 18, rl::DARKGRAY)
+    raylib_ext::draw_text("ancho texto: #{raygui_ext::get_text_width(nombre.text())} px", 460, 475, 18, rl::DARKGRAY)
 
     ventana.end_drawing()
 

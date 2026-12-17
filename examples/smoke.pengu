@@ -7,12 +7,17 @@ invoke "../native/rlgl.d"
 
 main = -> void
   io::println("raylib: #{raylib::RAYLIB_VERSION}")
-  io::println("color: #{raylib::ColorToInt(raylib::RED)}")
-  suma = raymath::Vector2Add(raylib::Vector2(float::from(1.0), float::from(2.0)), raylib::Vector2(float::from(3.0), float::from(4.0)))
-  io::println("vector: #{suma.x} #{suma.y}")
+  mut color_int = 0
+  mut suma = raylib::Vector2(float::from(0.0), float::from(0.0))
+  mut rlgl_version = 0
   unsafe
+    color_int = raylib::ColorToInt(raylib::RED)
+    suma = raymath::Vector2Add(raylib::Vector2(float::from(1.0), float::from(2.0)), raylib::Vector2(float::from(3.0), float::from(4.0)))
     raygui::GuiSetStyle(raygui::GuiControl::DEFAULT as int, raygui::GuiDefaultProperty::TEXT_SIZE as int, 20)
-  io::println("rlgl: #{rlgl::rlGetVersion()}")
+    rlgl_version = rlgl::rlGetVersion()
+  io::println("color: #{color_int}")
+  io::println("vector: #{suma.x} #{suma.y}")
+  io::println("rlgl: #{rlgl_version}")
   mut camera = raylib::Camera(raylib::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), raylib::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), raylib::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(60.0), 0)
   unsafe
     rcamera::CameraMoveForward(raw<raylib::Camera3D>(ref(camera)), float::from(2.0), false)

@@ -1,0 +1,13 @@
+-- Shim propio de la capa extendida (no generado por bindgen).
+-- Mantiene los búferes temporales en C y evita exponer raw<T> al usuario.
+
+realm raylib_pengu_extra
+
+invoke "native/raylib.d"
+
+extern "C"
+  rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string) -> raylib::Font
+  rp_update_audio_stream = (stream: raylib::AudioStream, data: string, frames: int) -> void
+  rp_gui_text_box = (bounds: raylib::Rectangle, text: raw<char>, textSize: int, editMode: bool) -> int
+  rp_gui_value_box_float = (bounds: raylib::Rectangle, text: string, textValue: raw<char>, value: raw<float>, editMode: bool) -> int
+  rp_gui_text_input_box = (bounds: raylib::Rectangle, title: string, message: string, text: raw<char>, textSize: int, btnText: string, btnActive: raw<int>, secretViewActive: raw<bool>) -> int

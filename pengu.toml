@@ -1,18 +1,55 @@
 [package]
 name = "raylib-penguscript"
-version = "0.1.0"
+version = "0.2.0"
 type = "lib"
 kind = "cpp"
 entry = "src/lib.pengu"
 description = "PenguScript bindings for raylib, raymath, rcamera, rlgl and raygui"
 license = "Zlib"
 
+# raylib y raygui se vendorizan y compilan desde fuente con las fuentes
+# nativas del proyecto; no se necesitan archivos .a ni enlaces symbolicos
+# locales. En Linux hacen falta las cabeceras de desarrollo de OpenGL/X11.
 [native]
-static_libs = ["native/lib/libraygui.a", "native/lib/libraylib.a"]
+c_sources = [
+  "native/src/rcore_impl.c",
+  "native/src/rshapes_impl.c",
+  "native/src/rtextures_impl.c",
+  "native/src/rtext_impl.c",
+  "native/src/rmodels_impl.c",
+  "native/src/raudio_impl.c",
+  "native/src/rglfw_impl.c",
+  "native/src/raygui_impl.c",
+  "native/src/raylib_pengu_extra.c",
+]
+include_dirs = [
+  "vendor/raylib/src",
+  "vendor/raylib/src/external/glfw/include",
+  "vendor/raygui",
+]
 links = ["GL", "m", "pthread", "dl", "rt", "X11", "Xrandr", "Xinerama", "Xcursor", "Xi"]
 
-# En un sistema sin los paquetes de desarrollo (mesa-libGL-devel, libX11-devel,
-# ...) no existen los enlaces `libGL.so`; `scripts/setup-linux.sh` los crea en
-# este directorio a partir de los .so.N del sistema.
-[native.linux]
-lib_dirs = ["native/lib/linker"]
+[binding]
+
+[binding.upstreams.raylib]
+upstream = "raylib"
+version = "6.5-dev"
+source = "https://github.com/raysan5/raylib/commit/881c79bf2a08d749c9b8514c23917832081da56c"
+checksum = "sha256:3b401cb9d78a7d98e39e23d54c22ddb847ab572f7c8e6212e3aa904da3f47ff8"
+license = "Zlib"
+vendored = "vendor/raylib"
+
+[binding.upstreams.raygui]
+upstream = "raygui"
+version = "5.0"
+source = "https://github.com/raysan5/raygui/tree/020a61bebcbe288b4414de3416e219ef40af847a"
+checksum = "sha256:0f5172ade84202733580dc88912592839b24aefdb1de82d29b7a941a739a7484"
+license = "Zlib"
+vendored = "vendor/raygui"
+
+[binding.generated]
+"native/raylib.d.pengu" = "sha256:0f7b3d660580b3e6e6a2746eaf799f57273cba4bb67e3cb6a425dfe4fcc43ffc"
+"native/raymath.d.pengu" = "sha256:46e1837f0ba9c1da4980b87d18433db3361cd0473e7de87598c500bf460a3fad"
+"native/rcamera.d.pengu" = "sha256:e414301537a50011cad6770757562b98f0773c938cfb15d7ab9311583cfb53db"
+"native/rlgl.d.pengu" = "sha256:36d1cd0a5f911c9c954182cdc9a22f2670be9df8f1b02219f8f8768d841be786"
+"native/raygui.d.pengu" = "sha256:bb195b8f26aa1d34cb1a87cb7ab0aceba82e9f2d95cf4f19a88bc2bf6b511466"

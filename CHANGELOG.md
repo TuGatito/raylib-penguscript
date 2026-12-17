@@ -4,7 +4,48 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
-## No publicado
+## 0.2.0
+
+### Cambios incompatibles
+
+- Actualizado a PenguScript 0.4.0: las llamadas `extern` de los wrappers viven
+  dentro de `unsafe`; la API pública de `raylib_ext`, `raygui_ext` y
+  `rcamera_ext` no exige `unsafe` ni expone parámetros `raw<T>`.
+- `raylib_ext::load_font_ex(ruta, tamano, caracteres: string)` recibe los
+  caracteres como texto UTF-8; `wave_from_memory(tipo, datos: string)` y
+  `music_from_memory(tipo, datos: string)` derivan el tamaño del string;
+  `AudioStreamHandle.update(datos: string, frames)` valida sus argumentos y
+  `raygui_ext::load_style_from_memory(datos: string)` hace lo mismo.
+- `raygui_ext::TextInput` valida `max_len > 0` y que el texto inicial y `set`
+  quepan en el límite (incluido el NUL).
+
+### Añadido
+
+- Fuentes de raylib `6.5-dev` (commit `881c79bf`) y raygui `5.0` (commit
+  `020a61be`) vendorizadas en `vendor/`, compiladas mediante
+  `[native].c_sources`; se eliminan `native/lib/`, los enlaces locales y
+  `scripts/setup-linux.sh`.
+- Metadatos `[binding.upstreams.raylib]`, `[binding.upstreams.raygui]`,
+  `[binding.generated]` y `pengu.lock`; `pengu audit` verifica árboles
+  vendorizados y hashes.
+- Shim C `native/src/raylib_pengu_extra.c` y `native/raylib_pengu_extra.d.pengu`
+  para operaciones con buffers internos y controles de texto de raygui.
+- Atajos seguros de dibujo en `raylib_ext`: `clear_background`, `draw_text`,
+  `draw_text_ex`, `draw_grid`, `gen_mesh_cube`, `begin_shader_mode` y
+  `end_shader_mode`.
+- Ejemplos y tests adaptados a la API segura de PenguScript 0.4.0; README y
+  guías actualizados para usar el paquete vendorizado y `pengu add`.
+
+### Verificado
+
+- `pengu check` sin diagnósticos en `src/`, `examples/` y `tests/`.
+- `pengu run tests/headless.pengu` → `headless: ok`.
+- `pengu run tests/graphics.pengu` → `graphics: ok (21 frames)`.
+- `pengu audit` comprueba lock, ambos upstreams vendorizados y los cinco
+  `.d.pengu` generados.
+- `pengu add` e importación desde un proyecto nuevo (ver README).
+
+## No publicado (0.1.x)
 
 ### Añadido
 

@@ -94,7 +94,7 @@ garantizar el cierre, usa `with`:
 
 ~~~pengu
 dibujar = () -> void
-  rl::DrawGrid(20, float::from(1.0))
+  raylib_ext::draw_grid(20, float::from(1.0))
   modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
 
 camara.with(dibujar)
@@ -112,7 +112,7 @@ invoke "../src/rcamera_ext"
 
 main = -> void
   ventana = raylib_ext::Window(640, 360, "rcamera_ext")
-  modelo = raylib_ext::model_from_mesh(rl::GenMeshCube(
+  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(
     float::from(1.0), float::from(1.0), float::from(1.0)
   ))
   mut camara = rcamera_ext::camera_look_at(
@@ -121,7 +121,7 @@ main = -> void
   )
 
   dibujar = () -> void
-    rl::DrawGrid(20, float::from(1.0))
+    raylib_ext::draw_grid(20, float::from(1.0))
     modelo.draw(
       rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)),
       float::from(1.0),
