@@ -4,6 +4,57 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.4.0
+
+### Cambios incompatibles
+
+- Actualizados los upstreams vendorizados y regenerados los bindings con
+  `pengu bindgen`:
+  - raylib `6.5-dev`, commit `13c0b0b0` (checksum de árbol actualizado en
+    `[binding.upstreams.raylib]`). Añade
+    `CUBEMAP_LAYOUT_PANORAMA` y `rlGetPixelDataSize`; `rlgl.d.pengu` pasa a
+    164 funciones.
+  - raygui `5.1-dev`, commit `592ca127` (checksum actualizado en
+    `[binding.upstreams.raygui]`). Incluye `DROPDOWN_MAX_HEIGHT`,
+    `GuiMeasureText` y correcciones en `GuiTextBox` y `GuiScrollPanel`.
+- Los guards de contexto ya no se pueden anidar: un segundo `FrameGuard`,
+  `RenderTextureHandle.with`, `CameraRig.with`, `with_shader` o `with_font`
+  simultáneo falla con un pánico antes de llamar a raylib. Los guards de modo
+  exigen además que haya un frame activo.
+- Cargar o restablecer un estilo de raygui (`load_style`, `load_style_default`,
+  `load_style_from_memory`) mientras `with_font` está activo falla con un
+  pánico, porque raygui descargaría la textura de la fuente prestada.
+- `gen_image_perlin_noise` valida que `escala > 0`.
+
+### Seguridad y correcciones
+
+- Corregida la semántica de apertura/cierre de ventana y audio en el shim C:
+  usan `atomic_bool` y `atomic_exchange`/`compare_exchange`, cierran solo si el
+  recurso estaba abierto y no dejan flags obsoletos (`rp_window_close` tenía la
+  condición invertida y `rp_audio_initialized` no era atómico).
+- Añadidos guards atómicos en C para frame, modo de textura, modo 3D, shader y
+  fuente GUI; los destructores solo restauran el estado que abrieron y
+  `rp_window_close` limpia flags defensivamente.
+- La lista de copias propias de música en memoria y el tooltip copiado se
+  protegen con `pthread_mutex_t`; el shim enlaza `pthread`.
+- `raylib_ext` ya no importa `native/raygui.d`; la fuente GUI se instala y
+  restaura exclusivamente a través del shim con control de contexto.
+- Documentación actualizada: versiones/commits, límites de anidamiento,
+  rechazo de estilos con `with_font` activo y validación de Perlin.
+
+### Verificado
+
+- `scripts/verify.sh` completo: formato, `pengu check`, contratos,
+  `headless: ok` y `graphics: ok (21 frames)` con raylib `6.5-dev` y raygui
+  `5.1-dev` compilados desde `vendor/`.
+- `pengu bindgen --check` en los cinco `.d.pengu` generados y `pengu audit`
+  (upstreams y hashes) sin errores.
+- Pánico controlado al intentar abrir un segundo frame con el primero vivo,
+  con cierre limpio de la ventana.
+- `pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.4.0"`
+  en un proyecto nuevo, importación de `std/raylib_penguscript`, `pengu install
+  --frozen`, `pengu audit`, compilación y ejecución.
+
 ## 0.3.0
 
 ### Cambios incompatibles

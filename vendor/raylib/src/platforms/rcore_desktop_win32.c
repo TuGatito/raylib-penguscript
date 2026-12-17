@@ -53,6 +53,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <dbt.h>
 
 #undef CloseWindow      // raylib symbol collision
 #undef Rectangle        // raylib symbol collision
@@ -97,6 +98,72 @@ typedef enum MONITOR_DPI_TYPE {
 #define WINGDI_ALREADY_INCLUDED
 #include "../external/win32_clipboard.h"
 
+// Simple macro test to see if newer monitor API functions are available
+#if defined(QDC_ONLY_ACTIVE_PATHS)
+    #define WIN32_HAS_DISPLAY_CONFIG
+#endif
+
+// Avoid including xinput.h by defining the stable XInput ABI constants and structs directly
+#ifndef XUSER_MAX_COUNT
+    #define XUSER_MAX_COUNT                 4
+    #define XINPUT_FLAG_GAMEPAD             0x00000001
+
+    #define XINPUT_GAMEPAD_DPAD_UP          0x0001
+    #define XINPUT_GAMEPAD_DPAD_DOWN        0x0002
+    #define XINPUT_GAMEPAD_DPAD_LEFT        0x0004
+    #define XINPUT_GAMEPAD_DPAD_RIGHT       0x0008
+    #define XINPUT_GAMEPAD_START            0x0010
+    #define XINPUT_GAMEPAD_BACK             0x0020
+    #define XINPUT_GAMEPAD_LEFT_THUMB       0x0040
+    #define XINPUT_GAMEPAD_RIGHT_THUMB      0x0080
+    #define XINPUT_GAMEPAD_LEFT_SHOULDER    0x0100
+    #define XINPUT_GAMEPAD_RIGHT_SHOULDER   0x0200
+    #define XINPUT_GAMEPAD_A                0x1000
+    #define XINPUT_GAMEPAD_B                0x2000
+    #define XINPUT_GAMEPAD_X                0x4000
+    #define XINPUT_GAMEPAD_Y                0x8000
+
+    #define XINPUT_GAMEPAD_TRIGGER_THRESHOLD    30
+
+    typedef struct {
+        WORD wButtons;
+        BYTE bLeftTrigger;
+        BYTE bRightTrigger;
+        SHORT sThumbLX;
+        SHORT sThumbLY;
+        SHORT sThumbRX;
+        SHORT sThumbRY;
+    } XINPUT_GAMEPAD;
+
+    typedef struct {
+        DWORD dwPacketNumber;
+        XINPUT_GAMEPAD Gamepad;
+    } XINPUT_STATE;
+
+    typedef struct {
+        WORD wLeftMotorSpeed;
+        WORD wRightMotorSpeed;
+    } XINPUT_VIBRATION;
+
+    typedef struct {
+        BYTE Type;
+        BYTE SubType;
+        WORD Flags;
+        XINPUT_GAMEPAD Gamepad;
+        XINPUT_VIBRATION Vibration;
+    } XINPUT_CAPABILITIES;
+#endif
+
+// Undocumented XInput 1.3/1.4 Guide button mask exposed via XInputGetStateEx (ordinal 100)
+#ifndef XINPUT_GAMEPAD_GUIDE
+    #define XINPUT_GAMEPAD_GUIDE            0x0400
+#endif
+
+// XInput 1.4 (Win8+) constants missing from older xinput.h headers
+#ifndef XINPUT_CAPS_WIRELESS
+    #define XINPUT_CAPS_WIRELESS            0x0002
+#endif
+
 //----------------------------------------------------------------------------------
 // Types and Structures Definition
 //----------------------------------------------------------------------------------
@@ -124,10 +191,16 @@ typedef struct {
     HICON largeIcon;        // Large icon typically used for the taskbar
     HICON smallIcon;        // Small icon typically used for the window's title bar
 
+    HCURSOR cursorHandle;   // System cursor handle
+
     // Software renderer variables
     HDC hdcmem;             // Memory graphic context handler
     HBITMAP hbitmap;        // GDI bitmap handler
     unsigned int *pixels;   // Pointer to pixel data buffer (BGRA format)
+
+    // Xinput data
+    HDEVNOTIFY deviceNotify;
+    double gamepadVibrationEndTime[MAX_GAMEPADS];
 
     int previousRenderWidth;
     int previousRenderHeight;
@@ -163,6 +236,17 @@ typedef HRESULT (WINAPI *GetDpiForMonitorProc)(HMONITOR monitor, MONITOR_DPI_TYP
 typedef HANDLE (WINAPI *GetThreadDpiAwarenessContextProc)(void);
 typedef BOOL (WINAPI *AreDpiAwarenessContextsEqualProc)(HANDLE a, HANDLE b);
 
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+typedef LONG (WINAPI *GetDisplayConfigBufferSizesProc)(UINT32 flags, UINT32 *numPathArrayElements, UINT32 *numModeInfoArrayElements);
+typedef LONG (WINAPI *QueryDisplayConfigProc)(UINT32 flags, UINT32 *numPathArrayElements, DISPLAYCONFIG_PATH_INFO *pathArray, UINT32 *numModeInfoArrayElements,
+    DISPLAYCONFIG_MODE_INFO *modeInfoArray, DISPLAYCONFIG_TOPOLOGY_ID *currentTopologyId);
+typedef LONG (WINAPI *DisplayConfigGetDeviceInfoProc)(DISPLAYCONFIG_DEVICE_INFO_HEADER *requestPacket);
+#endif
+
+typedef DWORD (WINAPI *XInputGetStateProc)(DWORD dwUserIndex, XINPUT_STATE *pState);
+typedef DWORD (WINAPI *XInputSetStateProc)(DWORD dwUserIndex, XINPUT_VIBRATION *pVibration);
+typedef DWORD (WINAPI *XInputGetCapabilitiesProc)(DWORD dwUserIndex, DWORD dwFlags, XINPUT_CAPABILITIES *pCapabilities);
+
 //----------------------------------------------------------------------------------
 // Global Variables Definition
 //----------------------------------------------------------------------------------
@@ -187,7 +271,18 @@ static GetDpiForMonitorProc pGetDpiForMonitor = NULL;
 static GetThreadDpiAwarenessContextProc pGetThreadDpiAwarenessContext = NULL;
 static AreDpiAwarenessContextsEqualProc pAreDpiAwarenessContextsEqual = NULL;
 
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+static GetDisplayConfigBufferSizesProc pGetDisplayConfigBufferSizes = NULL;
+static QueryDisplayConfigProc pQueryDisplayConfig = NULL;
+static DisplayConfigGetDeviceInfoProc pDisplayConfigGetDeviceInfo = NULL;
+#endif
+
+static XInputGetStateProc pXInputGetState = NULL;
+static XInputSetStateProc pXInputSetState = NULL;
+static XInputGetCapabilitiesProc pXInputGetCapabilities = NULL;
+
 static HMODULE shcore = NULL; // shcore.dll (Windows 8.1 and early versions of Windows 10): loaded once, NULL on other versions
+static HMODULE xinput = NULL; // XInput DLL (xinput1_4.dll down to xinput1_1.dll): loaded once, NULL if unavailable
 
 // --------------------------------------------------------------------------------
 // This part of the file contains pure functions that never access global state
@@ -429,6 +524,9 @@ static const unsigned short keyboardKeyFromExtendedScancode[] = {
     [0x36 - EXTENDED_KEY_OFFSET] = KEY_RIGHT_SHIFT,     // Some keyboards set the extended bit on Right Shift
 };
 
+// Key names in UTF-8 for the current keyboard layout
+static char keyNames[75][5];
+
 //----------------------------------------------------------------------------------
 // Module Internal Functions Declaration
 //----------------------------------------------------------------------------------
@@ -462,6 +560,12 @@ static void LoadWin32FunctionPointers(void)
     pGetThreadDpiAwarenessContext = (GetThreadDpiAwarenessContextProc)GetProcAddress(user32, "GetThreadDpiAwarenessContext");
     pAreDpiAwarenessContextsEqual = (AreDpiAwarenessContextsEqualProc)GetProcAddress(user32, "AreDpiAwarenessContextsEqual");
 
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+    pGetDisplayConfigBufferSizes = (GetDisplayConfigBufferSizesProc)GetProcAddress(user32, "GetDisplayConfigBufferSizes");
+    pQueryDisplayConfig = (QueryDisplayConfigProc)GetProcAddress(user32, "QueryDisplayConfig");
+    pDisplayConfigGetDeviceInfo = (DisplayConfigGetDeviceInfoProc)GetProcAddress(user32, "DisplayConfigGetDeviceInfo");
+#endif
+
     // SetProcessDpiAwarenessContext (Windows 10 v1703) supersedes SetProcessDpiAwareness (Windows 8.1)
     // We can avoid loading the shcore.dll if the newer DPI functions are available
     if (pSetProcessDpiAwarenessContext == NULL)
@@ -471,6 +575,31 @@ static void LoadWin32FunctionPointers(void)
         {
             pSetProcessDpiAwareness = (SetProcessDpiAwarenessProc)GetProcAddress(shcore, "SetProcessDpiAwareness");
             pGetDpiForMonitor = (GetDpiForMonitorProc)GetProcAddress(shcore, "GetDpiForMonitor");
+        }
+    }
+
+    // Load the newest version of XInput that's available
+    const LPCWSTR xinputDllNames[] =
+    {
+        L"xinput1_4.dll",
+        L"xinput1_3.dll",
+        L"xinput9_1_0.dll",
+        L"xinput1_2.dll",
+        L"xinput1_1.dll"
+    };
+    int xinputDLLNameCount = sizeof(xinputDllNames)/sizeof(xinputDllNames[0]);
+    for (int i = 0; i < xinputDLLNameCount; i++)
+    {
+        xinput = LoadLibraryW(xinputDllNames[i]);
+        if (xinput != NULL)
+        {
+            // Attempt to get undocumented XInputGetStateEx. This allows the win32 backend to read the the center Xbox guide button
+            pXInputGetState = (XInputGetStateProc)GetProcAddress(xinput, (LPCSTR)100);
+            if (pXInputGetState == NULL) pXInputGetState = (XInputGetStateProc)GetProcAddress(xinput, "XInputGetState");
+
+            pXInputSetState = (XInputSetStateProc)GetProcAddress(xinput, "XInputSetState");
+            pXInputGetCapabilities = (XInputGetCapabilitiesProc)GetProcAddress(xinput, "XInputGetCapabilities");
+            break;
         }
     }
 }
@@ -817,6 +946,23 @@ static LPCWSTR GetCursorName(int cursor)
     return name;
 }
 
+// Check if mouse cursor is inside the window client area
+static bool IsCursorInClientArea(void)
+{
+    POINT cursorPosition = { 0 };
+    if (!GetCursorPos(&cursorPosition)) return false;
+    if (WindowFromPoint(cursorPosition) != platform.hwnd) return false;
+
+    RECT area = { 0 };
+    if (!GetClientRect(platform.hwnd, &area)) return false;
+
+    POINT origin = { 0 };
+    if (!ClientToScreen(platform.hwnd, &origin)) return false;
+    OffsetRect(&area, origin.x, origin.y);
+
+    return (PtInRect(&area, cursorPosition) != 0);
+}
+
 // Delete platform.smallIcon and platform.largeIcon
 static void DeletePlatformIconHandles(void)
 {
@@ -984,6 +1130,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
 static void HandleKey(WPARAM wparam, LPARAM lparam, char state);
 static void HandleMouseButton(int button, char state);
 static void HandleRawInput(LPARAM lparam);
+static void DetectGamepads(void);
+static void UpdateWindowsKeyNames(void);
+static int KeySlot(int key);
+static void UpdateKeyName(int key, int scancode);
 static void HandleWindowResize(HWND hwnd, int *width, int *height);
 
 static void UpdateWindowStyle(HWND hwnd, unsigned desiredFlags);
@@ -1270,6 +1420,14 @@ void *GetWindowHandle(void)
     return (void *)platform.hwnd;
 }
 
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+typedef struct
+{
+    DISPLAYCONFIG_PATH_INFO *paths;
+    UINT32 pathCount;
+} DisplayConfigPaths;
+#endif
+
 // Update all monitor info in PlatformData. This function is called via EnumDisplayMonitors
 static BOOL CALLBACK RefreshMonitorsProc(HMONITOR handle, HDC hdc, LPRECT rect, LPARAM lparam)
 {
@@ -1304,21 +1462,61 @@ static BOOL CALLBACK RefreshMonitorsProc(HMONITOR handle, HDC hdc, LPRECT rect, 
         monitor->refreshRate = (int)dm.dmDisplayFrequency;
     }
 
-    const WCHAR *monitorNameW = info.szDevice;
-    DISPLAY_DEVICEW display = { 0 };
-    for (DWORD displayIndex = 0; ; displayIndex++)
-    {
-        display = (DISPLAY_DEVICEW){ 0 };
-        display.cb = sizeof(display);
+    const WCHAR *monitorNameW = NULL;
 
-        if (!EnumDisplayDevicesW(info.szDevice, displayIndex, &display, 0)) break;
-        if ((display.StateFlags & DISPLAY_DEVICE_ACTIVE) != 0)
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+    DISPLAYCONFIG_TARGET_DEVICE_NAME targetName = { 0 };
+
+    if ((lparam != 0) && (pDisplayConfigGetDeviceInfo != NULL))
+    {
+        DisplayConfigPaths *displayConfig = (DisplayConfigPaths *)lparam;
+        UINT pathCount = displayConfig->pathCount;
+        DISPLAYCONFIG_PATH_INFO *paths = displayConfig->paths;
+
+        for (UINT32 i = 0; i < pathCount; i++)
         {
-            // Take name from first active display and break out of loop
-            monitorNameW = display.DeviceString;
-            break;
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName = { 0 };
+            sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            sourceName.header.size = sizeof(sourceName);
+            sourceName.header.adapterId = paths[i].sourceInfo.adapterId;
+            sourceName.header.id = paths[i].sourceInfo.id;
+
+            if ((pDisplayConfigGetDeviceInfo(&sourceName.header) == ERROR_SUCCESS) && (wcscmp(sourceName.viewGdiDeviceName, info.szDevice) == 0))
+            {
+                targetName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                targetName.header.size = sizeof(targetName);
+                targetName.header.adapterId = paths[i].targetInfo.adapterId;
+                targetName.header.id = paths[i].targetInfo.id;
+
+                if ((pDisplayConfigGetDeviceInfo(&targetName.header) == ERROR_SUCCESS) && (targetName.monitorFriendlyDeviceName[0] != L'\0'))
+                {
+                    monitorNameW = targetName.monitorFriendlyDeviceName;
+                    break;
+                }
+            }
         }
     }
+#endif
+
+    DISPLAY_DEVICEW display = { 0 };
+    if (monitorNameW == NULL)
+    {
+        for (DWORD displayIndex = 0; ; displayIndex++)
+        {
+            display = (DISPLAY_DEVICEW){ 0 };
+            display.cb = sizeof(display);
+
+            if (!EnumDisplayDevicesW(info.szDevice, displayIndex, &display, 0)) break;
+            if (((display.StateFlags & DISPLAY_DEVICE_ACTIVE) != 0) && (display.DeviceString[0] != L'\0'))
+            {
+                // Take name from first active display and break out of loop
+                monitorNameW = display.DeviceString;
+                break;
+            }
+        }
+    }
+
+    if (monitorNameW == NULL) monitorNameW = info.szDevice;
 
     int nameSize = WideCharToMultiByte(CP_UTF8, 0, monitorNameW, -1, NULL, 0, NULL, NULL);
     if (nameSize > 0)
@@ -1356,6 +1554,50 @@ static BOOL CALLBACK RefreshMonitorsProc(HMONITOR handle, HDC hdc, LPRECT rect, 
 
     // Return TRUE to continue iterating
     return TRUE;
+}
+
+static void RefreshMonitors(void)
+{
+    for (int i = 0; i < platform.monitorCount; i++)
+    {
+        if (platform.monitors[i].name != NULL) RL_FREE(platform.monitors[i].name);
+        platform.monitors[i].name = NULL;
+    }
+    platform.monitorCount = 0;
+
+    LPARAM lparam = 0;
+
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+    DisplayConfigPaths displayConfig = { 0 };
+
+    UINT32 pathCount = 0;
+    UINT32 modeCount = 0;
+    if ((pGetDisplayConfigBufferSizes != NULL) && (pGetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) == ERROR_SUCCESS))
+    {
+        if ((pathCount > 0) && (modeCount > 0))
+        {
+            DISPLAYCONFIG_PATH_INFO *paths = (DISPLAYCONFIG_PATH_INFO *)RL_CALLOC(pathCount, sizeof(DISPLAYCONFIG_PATH_INFO));
+            DISPLAYCONFIG_MODE_INFO *modes = (DISPLAYCONFIG_MODE_INFO *)RL_CALLOC(modeCount, sizeof(DISPLAYCONFIG_MODE_INFO));
+
+            if ((pQueryDisplayConfig != NULL) && (pQueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths, &modeCount, modes, NULL) == ERROR_SUCCESS))
+            {
+                displayConfig.paths = paths;
+                displayConfig.pathCount = pathCount;
+                lparam = (LPARAM)&displayConfig;
+            }
+            else RL_FREE(paths);
+
+            RL_FREE(modes);
+        }
+    }
+#endif
+
+    EnumDisplayMonitors(NULL, NULL, RefreshMonitorsProc, lparam);
+    platform.currentMonitor = GetMonitorIndexFromHWND(platform.hwnd);
+
+#ifdef WIN32_HAS_DISPLAY_CONFIG
+    if (displayConfig.paths != NULL) RL_FREE(displayConfig.paths);
+#endif
 }
 
 int GetMonitorCount(void)
@@ -1558,12 +1800,12 @@ const char *GetClipboardText(void)
 bool SetClipboardImage(Image image)
 {
     bool result = false;
-    
+
     BOOL opened = OpenClipboard(NULL);
     if (opened)
     {
         EmptyClipboard();
-        
+
         Image imCopy = { 0 };
         bool useCopy = false;
         if (image.format != PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
@@ -1596,16 +1838,16 @@ bool SetClipboardImage(Image image)
             memcpy(data + sizeof(header), useCopy? imCopy.data : image.data, header.biSizeImage);
 
             GlobalUnlock(memory);
-            
+
             HANDLE clipset = SetClipboardData(CF_DIB, memory);
             if (clipset == NULL) GlobalFree(memory);
         }
-        
+
         if (useCopy) UnloadImage(imCopy);
 
         CloseClipboard();
     }
-    
+
     return result;
 }
 
@@ -1613,7 +1855,7 @@ bool SetClipboardImage(Image image)
 Image GetClipboardImage(void)
 {
     Image image = { 0 };
-    
+
 #if !SUPPORT_MODULE_RTEXTURES
     TRACELOG(LOG_WARNING, "Clipboard image requires SUPPORT_MODULE_RTEXTURES to work");
     return image;
@@ -1640,7 +1882,7 @@ Image GetClipboardImage(void)
 // Show mouse cursor
 void ShowCursor(void)
 {
-    SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
+    if (IsCursorInClientArea()) SetCursor(platform.cursorHandle);
     CORE.Input.Mouse.cursorHidden = false;
 }
 
@@ -1649,7 +1891,7 @@ void HideCursor(void)
 {
     // NOTE: Using SetCursor() instead of ShowCursor() because
     // it makes it easy to only hide the cursor while it's inside the client area
-    SetCursor(NULL);
+    if (IsCursorInClientArea()) SetCursor(NULL);
     CORE.Input.Mouse.cursorHidden = true;
 }
 
@@ -1788,7 +2030,26 @@ int SetGamepadMappings(const char *mappings)
 // Set gamepad vibration
 void SetGamepadVibration(int gamepad, float leftMotor, float rightMotor, float duration)
 {
-    TRACELOG(LOG_WARNING, "SetGamepadVibration not implemented");
+    if (leftMotor < 0.0f) leftMotor = 0.0f;
+    if (leftMotor > 1.0f) leftMotor = 1.0f;
+    if (rightMotor < 0.0f) rightMotor = 0.0f;
+    if (rightMotor > 1.0f) rightMotor = 1.0f;
+    if (duration > MAX_GAMEPAD_VIBRATION_TIME) duration = MAX_GAMEPAD_VIBRATION_TIME;
+    if (duration <= 0.0f)
+    {
+        duration = 0.0f;
+        leftMotor = 0.0f;
+        rightMotor = 0.0f;
+    }
+
+    if ((gamepad >= 0) && (gamepad < MAX_GAMEPADS) && (gamepad < XUSER_MAX_COUNT) && CORE.Input.Gamepad.ready[gamepad] && (pXInputSetState != NULL))
+    {
+        XINPUT_VIBRATION vibration = { (WORD)(leftMotor*65535.0f), (WORD)(rightMotor*65535.0f) };
+        pXInputSetState(gamepad, &vibration);
+
+        if (((vibration.wLeftMotorSpeed > 0) || (vibration.wRightMotorSpeed > 0)) && (duration > 0.0f)) platform.gamepadVibrationEndTime[gamepad] = GetTime() + (double)duration;
+        else platform.gamepadVibrationEndTime[gamepad] = 0.0;
+    }
 }
 
 // Set mouse position XY
@@ -1821,15 +2082,22 @@ void SetMouseCursor(int cursor)
     HCURSOR hcursor = LoadCursorW(NULL, cursorName);
     if (!hcursor) TRACELOG(LOG_ERROR, "WIN32: Failed to load requested cursor [ERROR: %lu]", GetLastError());
 
-    SetCursor(hcursor);
-    CORE.Input.Mouse.cursorHidden = false;
+    if (IsCursorInClientArea() && !CORE.Input.Mouse.cursorHidden) SetCursor(hcursor);
+    CORE.Input.Mouse.cursor = cursor;
+    platform.cursorHandle = hcursor;
 }
 
 // Get physical key name
 const char *GetKeyName(int key)
 {
-    TRACELOG(LOG_WARNING, "GetKeyName not implemented");
-    return NULL;
+    bool printable = (key == KEY_KP_EQUAL) ||
+                     ((key >= KEY_KP_0) && (key <= KEY_KP_ADD)) ||
+                     ((key >= KEY_APOSTROPHE) && (key <= KEY_GRAVE));
+
+    if (!printable) return NULL;
+    if (keyNames[KeySlot(key)][0] == 0) return NULL;
+
+    return keyNames[KeySlot(key)];
 }
 
 // Register all input events
@@ -1847,10 +2115,20 @@ void PollInputEvents(void)
 
     // Reset last gamepad button/axis registered state
     CORE.Input.Gamepad.lastButtonPressed = 0; // GAMEPAD_BUTTON_UNKNOWN
-    //CORE.Input.Gamepad.axisCount = 0;
+    memcpy(&CORE.Input.Gamepad.previousButtonState, &CORE.Input.Gamepad.currentButtonState, sizeof(CORE.Input.Gamepad.previousButtonState));
+    memset(&CORE.Input.Gamepad.currentButtonState, 0, sizeof(CORE.Input.Gamepad.currentButtonState));
+    memset(&CORE.Input.Gamepad.axisState, 0, sizeof(CORE.Input.Gamepad.axisState));
+    for (int i = 0; i < MAX_GAMEPADS; i++)
+    {
+        CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_TRIGGER] = -1.0f;
+        CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_TRIGGER] = -1.0f;
+    }
 
     // Register previous touch states
     for (int i = 0; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.previousTouchState[i] = CORE.Input.Touch.currentTouchState[i];
+
+    // Register previous touch positions
+    for (int i = 0; i < MAX_TOUCH_POINTS; i++) CORE.Input.Touch.previousPosition[i] = CORE.Input.Touch.currentPosition[i];
 
     // Reset touch positions
     // TODO: It resets on target platform the mouse position and not filled again until a move-event,
@@ -1904,6 +2182,92 @@ void PollInputEvents(void)
 #endif
         platform.previousRenderWidth = CORE.Window.render.width;
         platform.previousRenderHeight = CORE.Window.render.height;
+    }
+
+    if ((pXInputGetState != NULL) && !FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_UNFOCUSED))
+    {
+        for (int i = 0; (i < MAX_GAMEPADS) && (i < XUSER_MAX_COUNT); i++)
+        {
+            if (CORE.Input.Gamepad.ready[i])
+            {
+                XINPUT_STATE state = { 0 };
+                DWORD error = pXInputGetState(i, &state);
+                if (error == ERROR_DEVICE_NOT_CONNECTED)
+                {
+                    // Device is no longer connected; clear its state to zero
+                    CORE.Input.Gamepad.ready[i] = false;
+                    CORE.Input.Gamepad.axisCount[i] = 0;
+                    memset(&CORE.Input.Gamepad.name[i], 0, sizeof(CORE.Input.Gamepad.name[i]));
+                    memset(&CORE.Input.Gamepad.previousButtonState[i], 0, sizeof(CORE.Input.Gamepad.previousButtonState[i]));
+
+                    platform.gamepadVibrationEndTime[i] = 0.0;
+
+                    TRACELOG(LOG_INFO, "WIN32: XInput gamepad at index %d has been disconnected", i);
+                }
+                else if (error == ERROR_SUCCESS)
+                {
+                    WORD buttons = state.Gamepad.wButtons;
+
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_FACE_UP] = (buttons & XINPUT_GAMEPAD_DPAD_UP) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_FACE_DOWN] = (buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_FACE_LEFT] = (buttons & XINPUT_GAMEPAD_DPAD_LEFT) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_FACE_UP] = (buttons & XINPUT_GAMEPAD_Y) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_FACE_RIGHT] = (buttons & XINPUT_GAMEPAD_B) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = (buttons & XINPUT_GAMEPAD_A) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_FACE_LEFT] = (buttons & XINPUT_GAMEPAD_X) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_MIDDLE_LEFT] = (buttons & XINPUT_GAMEPAD_BACK) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_MIDDLE_RIGHT] = (buttons & XINPUT_GAMEPAD_START) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_THUMB] = (buttons & XINPUT_GAMEPAD_LEFT_THUMB) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_THUMB] = (buttons & XINPUT_GAMEPAD_RIGHT_THUMB) != 0;
+
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_MIDDLE] = (buttons & XINPUT_GAMEPAD_GUIDE) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_TRIGGER_1] = (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_TRIGGER_1] = (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0;
+
+                    SHORT sThumbLX = state.Gamepad.sThumbLX;
+                    SHORT sThumbLY = state.Gamepad.sThumbLY;
+                    SHORT sThumbRX = state.Gamepad.sThumbRX;
+                    SHORT sThumbRY = state.Gamepad.sThumbRY;
+
+                    // Convert thumbsticks from SHORT (-32768 -> 32767) to float
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_X] = (sThumbLX < 0)? (float)sThumbLX/32768.0f : (float)sThumbLX/32767.0f;
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_Y] = (sThumbLY < 0)? (float)-sThumbLY/32768.0f : (float)-sThumbLY/32767.0f;
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_X] = (sThumbRX < 0)? (float)sThumbRX/32768.0f : (float)sThumbRX/32767.0f;
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_Y] = (sThumbRY < 0)? (float)-sThumbRY/32768.0f : (float)-sThumbRY/32767.0f;
+
+                    BYTE bLeftTrigger = state.Gamepad.bLeftTrigger;
+                    BYTE bRightTrigger = state.Gamepad.bRightTrigger;
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_LEFT_TRIGGER_2] = (bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD);
+                    CORE.Input.Gamepad.currentButtonState[i][GAMEPAD_BUTTON_RIGHT_TRIGGER_2] = (bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD);
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_TRIGGER] = bLeftTrigger/127.5f - 1.0f;
+                    CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_TRIGGER] = bRightTrigger/127.5f - 1.0f;
+
+                    for (int b = 1; b < MAX_GAMEPAD_BUTTONS; b++)
+                    {
+                        if (CORE.Input.Gamepad.currentButtonState[i][b])
+                        {
+                            CORE.Input.Gamepad.lastButtonPressed = b;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (pXInputSetState != NULL)
+    {
+        double time = GetTime();
+        for (int i = 0; (i < MAX_GAMEPADS) && (i < XUSER_MAX_COUNT); i++)
+        {
+            if (CORE.Input.Gamepad.ready[i] && (platform.gamepadVibrationEndTime[i] != 0.0) && (time >= platform.gamepadVibrationEndTime[i]))
+            {
+                XINPUT_VIBRATION vibration = { 0, 0 };
+                pXInputSetState(i, &vibration);
+                platform.gamepadVibrationEndTime[i] = 0.0;
+            }
+        }
     }
 
     // Windows will miss key up events for specific keys; check them manually
@@ -1965,7 +2329,7 @@ HGLRC InitOpenGL(HWND hwnd, HDC hdc)
     BOOL result = wglMakeCurrent(dummyHDC, tempContext);
     if (!result)
     {
-        TRACELOG(LOG_ERROR, "GL: Context failed to be set as current, error code: %lu", GetLastError()); 
+        TRACELOG(LOG_ERROR, "GL: Context failed to be set as current, error code: %lu", GetLastError());
         return NULL;
     }
 
@@ -2118,6 +2482,8 @@ int InitPlatform(void)
     CORE.Window.screenMax.width = 9999;
     CORE.Window.screenMax.height = 9999;
 
+    platform.cursorHandle = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+
     LoadWin32FunctionPointers();
 
     SetProcessDpiAwareCompat();
@@ -2131,7 +2497,7 @@ int InitPlatform(void)
         .lpfnWndProc = WndProc,                         // Custom procedure assigned
         .cbWndExtra = sizeof(LONG_PTR),                 // extra space for the Tuple object ptr
         .hInstance = hInstance,
-        .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW), // TODO: Check if this is really required, since WM_SETCURSOR event is processed
+        .hCursor = platform.cursorHandle,
         .lpszClassName = CLASS_NAME                     // Class name: L"raylibWindow"
     };
 
@@ -2199,9 +2565,7 @@ int InitPlatform(void)
     // Set initial monitor array capacity. This array only grows with RL_REALLOC
     platform.monitorCapacity = 1;
     platform.monitors = (Win32Monitor *)RL_CALLOC(platform.monitorCapacity, sizeof(Win32Monitor));
-    platform.monitorCount = 0;
-    EnumDisplayMonitors(NULL, NULL, RefreshMonitorsProc, 0);
-    platform.currentMonitor = GetMonitorIndexFromHWND(platform.hwnd);
+    RefreshMonitors();
     if (platform.monitorCount > 0)
     {
         // This is only used for logging on desktop backends
@@ -2278,6 +2642,16 @@ int InitPlatform(void)
         //ReleaseDC(platform.hwnd, platform.hdc); // Not required because the window class uses CS_OWNDC
     }
 
+    // Tell Windows to send WM_DEVICECHANGE events to us. These are used to detect when Xinput gamepads are connected/disconnected
+    DEV_BROADCAST_DEVICEINTERFACE_W dbi = { 0 };
+    dbi.dbcc_size = sizeof(dbi);
+    dbi.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+    dbi.dbcc_classguid = (GUID){ 0x4d1e55b2, 0xf16f, 0x11cf, { 0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30 } }; // HID Interface GUID
+    platform.deviceNotify = RegisterDeviceNotificationW(platform.hwnd, (DEV_BROADCAST_HDR *)&dbi, DEVICE_NOTIFY_WINDOW_HANDLE);
+
+    DetectGamepads();
+    UpdateWindowsKeyNames();
+
     // Initialize timing system
     //----------------------------------------------------------------------------
     LARGE_INTEGER time = { 0 };
@@ -2301,6 +2675,12 @@ int InitPlatform(void)
 // Close platform
 void ClosePlatform(void)
 {
+    if (platform.deviceNotify != NULL)
+    {
+        UnregisterDeviceNotification(platform.deviceNotify);
+        platform.deviceNotify = NULL;
+    }
+
     // Clear required platform data
     if (platform.hwnd)
     {
@@ -2331,6 +2711,26 @@ void ClosePlatform(void)
     {
         FreeLibrary(shcore);
         shcore = NULL;
+    }
+
+    // Unload XInput
+    if (xinput != NULL)
+    {
+        if (pXInputSetState != NULL)
+        {
+            // Before freeing the XInput library, stop all controller vibration
+            for (int i = 0; (i < MAX_GAMEPADS) && (i < XUSER_MAX_COUNT); i++)
+            {
+                if (CORE.Input.Gamepad.ready[i])
+                {
+                    XINPUT_VIBRATION vibration = { 0, 0 };
+                    pXInputSetState(i, &vibration);
+                }
+            }
+        }
+
+        FreeLibrary(xinput);
+        xinput = NULL;
     }
 
     if (platform.monitors != NULL)
@@ -2625,14 +3025,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
         } break;
         case WM_DISPLAYCHANGE:
         {
-            for (int i = 0; i < platform.monitorCount; i++)
-            {
-                if (platform.monitors[i].name != NULL) RL_FREE(platform.monitors[i].name);
-                platform.monitors[i].name = NULL;
-            }
-            platform.monitorCount = 0;
-            EnumDisplayMonitors(NULL, NULL, RefreshMonitorsProc, 0);
-            platform.currentMonitor = GetMonitorIndexFromHWND(platform.hwnd);
+            RefreshMonitors();
 
             POINT position = { 0, 0 };
             if (ClientToScreen(hwnd, &position))
@@ -2648,8 +3041,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             // Called when mouse moves, enters/leaves window...
             if (LOWORD(lparam) == HTCLIENT)
             {
-                SetCursor(CORE.Input.Mouse.cursorHidden? NULL : LoadCursorW(NULL, (LPCWSTR)IDC_ARROW));
-                return 0;
+                SetCursor(CORE.Input.Mouse.cursorHidden? NULL : platform.cursorHandle);
+                return TRUE;
             }
 
             result = DefWindowProcW(hwnd, msg, wparam, lparam);
@@ -2679,6 +3072,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                 CORE.Input.Mouse.currentPosition.x = (float)GET_X_LPARAM(lparam);
                 CORE.Input.Mouse.currentPosition.y = (float)GET_Y_LPARAM(lparam);
                 CORE.Input.Touch.currentPosition[0] = CORE.Input.Mouse.currentPosition;
+                // NOTE: Movement is only registered while touch point is down, so it never overrides a release
+                if ((CORE.Input.Touch.currentTouchState[0] != 0) &&
+                    (Vector2Distance(CORE.Input.Touch.currentPosition[0], CORE.Input.Touch.previousPosition[0]) > 3.0f))
+                    CORE.Input.Touch.currentTouchState[0] = 2; // ACTION: MOVE
             }
         } break;
         case WM_SYSKEYDOWN:
@@ -2733,6 +3130,18 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
         case WM_MOUSEWHEEL: CORE.Input.Mouse.currentWheelMove.y += ((float)GET_WHEEL_DELTA_WPARAM(wparam))/WHEEL_DELTA; break;
         // Horizontal wheel movement is inverted to match GLFW
         case WM_MOUSEHWHEEL: CORE.Input.Mouse.currentWheelMove.x -= ((float)GET_WHEEL_DELTA_WPARAM(wparam))/WHEEL_DELTA; break;
+        case WM_DEVICECHANGE:
+        {
+            // If any HID device is connected, see if it's an XInput-based gamepad
+            DEV_BROADCAST_HDR *dbh = (DEV_BROADCAST_HDR *)lparam;
+            if ((dbh != NULL) && (dbh->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE) && (wparam == DBT_DEVICEARRIVAL)) DetectGamepads();
+            result = DefWindowProcW(hwnd, msg, wparam, lparam);
+        } break;
+        // Update keyboard layout
+        case WM_INPUTLANGCHANGE:
+        {
+            UpdateWindowsKeyNames();
+        } break;
 
         default: result = DefWindowProcW(hwnd, msg, wparam, lparam); // Message passed directly for execution (default behaviour)
     }
@@ -2879,6 +3288,92 @@ static void HandleRawInput(LPARAM lparam)
     //CORE.Input.Mouse.previousPosition.y -= input.data.mouse.lLastY;
     //if (CORE.Input.Mouse.currentPosition.x != 0) abort();
     //if (CORE.Input.Mouse.currentPosition.y != 0) abort();
+}
+
+static void DetectGamepads(void)
+{
+    if (pXInputGetCapabilities == NULL) return;
+
+    for (int i = 0; (i < MAX_GAMEPADS) && (i < XUSER_MAX_COUNT); i++)
+    {
+        if (!CORE.Input.Gamepad.ready[i])
+        {
+            XINPUT_CAPABILITIES capabilities = { 0 };
+            if (pXInputGetCapabilities(i, 0, &capabilities) == ERROR_SUCCESS)
+            {
+                CORE.Input.Gamepad.ready[i] = true;
+
+                if ((capabilities.Flags & XINPUT_CAPS_WIRELESS) != 0) strcpy(CORE.Input.Gamepad.name[i], "Wireless Xbox Controller");
+                else strcpy(CORE.Input.Gamepad.name[i], "Xbox Controller");
+
+                CORE.Input.Gamepad.axisCount[i] = 6;
+                CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_LEFT_TRIGGER] = -1.0f;
+                CORE.Input.Gamepad.axisState[i][GAMEPAD_AXIS_RIGHT_TRIGGER] = -1.0f;
+
+                TRACELOG(LOG_INFO, "WIN32: XInput gamepad connected and registered at index %d", i);
+            }
+        }
+    }
+}
+
+// Update key name for a single printable key
+static void UpdateKeyName(int key, int scancode)
+{
+    if (key == 0) return;
+
+    bool printable = (key == KEY_KP_EQUAL) ||
+                     ((key >= KEY_KP_0) && (key <= KEY_KP_ADD)) ||
+                     ((key >= KEY_APOSTROPHE) && (key <= KEY_GRAVE));
+    if (!printable) return;
+
+    BYTE state[256] = { 0 };
+    WCHAR chars[16] = { 0 };
+
+    UINT vk = 0;
+    if ((key >= KEY_KP_0) && (key <= KEY_KP_9)) vk = VK_NUMPAD0 + (key - KEY_KP_0);
+    else if (key == KEY_KP_DECIMAL) vk = VK_DECIMAL;
+    else if (key == KEY_KP_DIVIDE) vk = VK_DIVIDE;
+    else if (key == KEY_KP_MULTIPLY) vk = VK_MULTIPLY;
+    else if (key == KEY_KP_SUBTRACT) vk = VK_SUBTRACT;
+    else if (key == KEY_KP_ADD) vk = VK_ADD;
+    else vk = MapVirtualKeyW((UINT)(scancode & 0xFF), MAPVK_VSC_TO_VK);
+    if (vk == 0) return;
+
+    int length = ToUnicode(vk, (UINT)(scancode & 0xFF), state, chars, 16, 0);
+
+    if (length == -1)
+    {
+        length = ToUnicode(vk, (UINT)(scancode & 0xFF), state, chars, 16, 0);
+    }
+    if (length < 1) return;
+
+    WideCharToMultiByte(CP_UTF8, 0, chars, 1, keyNames[KeySlot(key)], (int)sizeof(keyNames[0]), NULL, NULL);
+}
+
+// Update key names for the current keyboard layout
+static void UpdateWindowsKeyNames(void)
+{
+    memset(keyNames, 0, sizeof(keyNames));
+
+    for (int i = 0; i < (int)(sizeof(keyboardKeyFromScancode)/sizeof(keyboardKeyFromScancode[0])); i++)
+    {
+        UpdateKeyName(keyboardKeyFromScancode[i], i);
+    }
+
+    for (int i = 0; i < (int)(sizeof(keyboardKeyFromExtendedScancode)/sizeof(keyboardKeyFromExtendedScancode[0])); i++)
+    {
+        UpdateKeyName(keyboardKeyFromExtendedScancode[i], 0x100 | (i + EXTENDED_KEY_OFFSET));
+    }
+}
+
+// Get key name slot for printable keys
+// NOTE: Key must be checked against printable ranges before calling
+static int KeySlot(int key)
+{
+    if (key <= KEY_GRAVE) return key - KEY_APOSTROPHE;  // 39-96   -> 0-57
+    if (key <= KEY_KP_ADD) return 58 + key - KEY_KP_0;  // 320-334 -> 58-72
+
+    return 73; // KEY_KP_EQUAL
 }
 
 // Handle window resizing event

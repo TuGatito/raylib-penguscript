@@ -13,14 +13,10 @@ realm raylib_ext
 invoke "std/assert"
 invoke "std/ffi"
 invoke "../native/raylib.d" as rl
-invoke "../native/raygui.d" as gui
 invoke "../native/raylib_pengu_extra.d" as rlx
 
 MAX_DIM: int = 16384
 MAX_INT: int = 2147483647
-
-_fail = (mensaje: string) -> void
-  assert::fail(mensaje)
 
 validar_dimension = (nombre: string, valor: int) -> void
   if valor <= 0 or valor > MAX_DIM
@@ -96,12 +92,15 @@ rune FrameGuard
 
   private constructor(window: shared<WindowState>)
     @_window = window
+    mut abierto: int = 0
     unsafe
-      rl::BeginDrawing()
+      abierto = rlx::rp_frame_begin()
+    if abierto == 0
+      assert::fail("no se puede abrir un frame: no hay ventana activa o ya hay un FrameGuard vivo")
 
   destructor
     unsafe
-      rl::EndDrawing()
+      rlx::rp_frame_end()
 
 enchanting FrameGuard
   clear_background = (color: rl::Color) -> void
@@ -230,6 +229,8 @@ gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
 gen_image_perlin_noise = (ancho: int, alto: int, offset_x: int, offset_y: int, escala: float) -> ImageHandle
   validar_dimension("ancho", ancho)
   validar_dimension("alto", alto)
+  if escala <= float::from(0.0)
+    assert::fail("gen_image_perlin_noise necesita una escala positiva")
   imagen = unsafe
     rl::GenImagePerlinNoise(ancho, alto, offset_x, offset_y, escala)
   ImageHandle(shared<ImageState>(imagen))
@@ -333,12 +334,15 @@ rune TextureModeGuard
 
   private constructor(handle: rl::RenderTexture)
     @handle = handle
+    mut abierto: int = 0
     unsafe
-      rl::BeginTextureMode(@handle)
+      abierto = rlx::rp_texture_mode_begin(@handle)
+    if abierto == 0
+      assert::fail("RenderTextureHandle.with necesita un frame activo y no se puede anidar")
 
   destructor
     unsafe
-      rl::EndTextureMode()
+      rlx::rp_texture_mode_end()
 
 rune RenderTextureState
   private _window: shared<WindowState>
@@ -485,12 +489,15 @@ rune GuiFontGuard
 
   private constructor(fuente: FontHandle)
     @fuente = fuente
+    mut abierto: int = 0
     unsafe
-      gui::GuiSetFont(@fuente._state.handle)
+      abierto = rlx::rp_gui_font_begin(@fuente._state.handle)
+    if abierto == 0
+      assert::fail("with_font necesita un frame activo y no se puede anidar")
 
   destructor
     unsafe
-      gui::GuiSetFont(rl::GetFontDefault())
+      rlx::rp_gui_font_end()
 
 -- Usa `fuente` en raygui durante el callback y restaura la fuente por defecto
 -- al salir. El FontHandle permanece vivo mientras dura la guarda.
@@ -560,12 +567,15 @@ shader_from_memory = (ventana: Window, codigo_vs: string, codigo_fs: string) -> 
 rune ShaderModeGuard
 
   private constructor(shader: rl::Shader)
+    mut abierto: int = 0
     unsafe
-      rl::BeginShaderMode(shader)
+      abierto = rlx::rp_shader_mode_begin(shader)
+    if abierto == 0
+      assert::fail("with_shader necesita un frame activo y no se puede anidar")
 
   destructor
     unsafe
-      rl::EndShaderMode()
+      rlx::rp_shader_mode_end()
 
 with_shader = (marco: ref<FrameGuard>, shader: ShaderHandle, dibujar: function<(ref<FrameGuard>) -> void>) -> void
   if not shader.is_valid()

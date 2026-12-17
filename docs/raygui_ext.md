@@ -106,9 +106,11 @@ Para usar una fuente de `raylib_ext` durante un callback de raygui se usa
 `raylib_ext::with_font(ref<marco>, fuente, dibujar)`, definido en
 `raylib_ext`, que mantiene vivo el `FontHandle` y restaura la fuente por
 defecto al salir. `raygui_ext` ya no acepta `rl::Font` crudo ni expone
-`get_font()`. No recargues estilos mientras la guarda de fuente está activa:
-raygui libera la fuente personalizada al cambiar de estilo y la guarda asume
-que la fuente sigue viva.
+`get_font()`. Mientras la guarda de fuente está activa, `load_style`,
+`load_style_default` y `load_style_from_memory` fallan con un pánico antes de
+llamar a raygui: cargar un estilo descargaría la textura de la fuente prestada
+y la guarda asumiría que sigue viva. El shim C también impide anidar guards de
+fuente.
 
 `load_style_from_memory` devuelve `false` sin llamar a raygui si `datos` mide
 menos de 12 bytes, supera `INT_MAX` o no empieza por la firma `rGS `. El

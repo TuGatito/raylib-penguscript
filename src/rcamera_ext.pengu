@@ -10,6 +10,7 @@ invoke "std/assert"
 invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm
 invoke "../native/rcamera.d" as cam
+invoke "../native/raylib_pengu_extra.d" as rlx
 invoke "../src/raylib_ext" as ext
 
 rune CameraModeGuard
@@ -17,12 +18,15 @@ rune CameraModeGuard
 
   private constructor(camera: rl::Camera3D)
     @camera = camera
+    mut abierto: int = 0
     unsafe
-      rl::BeginMode3D(@camera)
+      abierto = rlx::rp_mode3d_begin(@camera)
+    if abierto == 0
+      assert::fail("CameraRig.with necesita un frame activo y no se puede anidar")
 
   destructor
     unsafe
-      rl::EndMode3D()
+      rlx::rp_mode3d_end()
 
 rune CameraRig
   private _camera: rl::Camera3D

@@ -193,12 +193,18 @@ get_text_width = (marco: ref<ext::FrameGuard>, texto: string) -> int
 load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> void
   if ruta.is_empty()
     assert::fail("raygui_ext::load_style necesita una ruta")
+  mut cargado: int = 0
   unsafe
-    gui::GuiLoadStyle(ruta)
+    cargado = rlx::rp_gui_load_style(ruta)
+  if cargado == 0
+    assert::fail("raygui_ext::load_style no puede cambiar el estilo con with_font activo")
 
 load_style_default = (marco: ref<ext::FrameGuard>) -> void
+  mut cargado: int = 0
   unsafe
-    gui::GuiLoadStyleDefault()
+    cargado = rlx::rp_gui_load_style_default()
+  if cargado == 0
+    assert::fail("raygui_ext::load_style_default no puede cambiar el estilo con with_font activo")
 
 -- Carga un estilo binario `.rgs` desde memoria. Devuelve `false` si el búfer
 -- es demasiado corto o no empieza por la firma `rGS `. El contenido de la
@@ -208,7 +214,9 @@ load_style_from_memory = (marco: ref<ext::FrameGuard>, datos: string) -> bool
     return false
   resultado = unsafe
     rlx::rp_gui_load_style_from_memory(datos, #datos)
-  resultado != 0
+  if resultado == 0
+    assert::fail("raygui_ext::load_style_from_memory no puede cambiar el estilo con with_font activo o con firma inválida")
+  true
 
 -- ===========================================================================
 -- Controles comunes

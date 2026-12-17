@@ -47,19 +47,25 @@ En un proyecto consumidor se usa la ruta instalada:
 | `is_ready()`, `should_close()` | Estado de la ventana |
 | `set_target_fps(fps)` | Valida `fps > 0` |
 | `take_screenshot(ruta)` | Guarda una captura; valida ruta no vacía |
-| `begin_frame() -> FrameGuard` | Empieza un frame; `EndDrawing` se ejecuta en el destructor |
+| `begin_frame() -> FrameGuard` | Empieza un frame; pánico si ya hay otro `FrameGuard` vivo; `EndDrawing` se ejecuta en el destructor |
 | `with_frame(dibujar)` | Crea un `FrameGuard` local y llama a `dibujar(ref(marco))` |
 
 `FrameGuard` es un rune no copiable con constructor privado. Sus métodos
 `clear_background(color)`, `draw_text(texto, x, y, tamano, color)` y
 `draw_grid(divisiones, espaciado)` validan sus argumentos. Los métodos de
 dibujo de los recursos y de raygui reciben `ref<FrameGuard>` para garantizar
-que hay un frame activo en ese hilo.
+que hay un frame activo en ese hilo. El shim C comprueba además que el frame
+está activo y mantiene flags atómicos de cada modo para que los guards no se
+puedan anidar ni usar con la ventana cerrada.
 
 `RenderTextureHandle.with(ref(marco), dibujar)`, `CameraRig.with(...)`,
 `raylib_ext::with_shader(...)` y `raylib_ext::with_font(...)` usan guardas
 locales RAII: llaman a `EndTextureMode`, `EndMode3D`, `EndShaderMode` o
-restauran la fuente por defecto aunque el callback salga por un pánico.
+restauran la fuente por defecto aunque el callback salga por un pánico. No se
+pueden anidar dos guards del mismo tipo: el segundo intento falla antes de
+llamar a raylib. Mientras `with_font` está activo no se puede cargar ni
+restablecer un estilo de raygui (`raygui_ext::load_style*` lanza un pánico),
+porque raygui descargaría la textura de la fuente prestada.
 
 ## Imágenes
 
@@ -74,8 +80,9 @@ Fábricas: `load_image(ruta)`, `image_from_memory(tipo, datos: string)`,
 
 Las dimensiones deben estar entre `1` y `16384`; en `gen_image_checked`,
 `checks_x`/`checks_y > 0`; en `gen_image_white_noise`, `factor` en `0..1`; en
-`gen_image_cellular`, `tamano_celda > 0`. Los datos de imagen en memoria se
-pasan como `string` y se valida que no estén vacíos ni excedan `int`.
+`gen_image_perlin_noise`, `escala > 0`; en `gen_image_cellular`,
+`tamano_celda > 0`. Los datos de imagen en memoria se pasan como `string` y se
+valida que no estén vacíos ni excedan `int`.
 
 ## Texturas y render textures
 

@@ -462,6 +462,7 @@ extern "C"
   rlLoadTextureCubemap = (data: raw<void>, size: int, format: int, mipmapCount: int) -> uint32_t
   rlUpdateTexture = (id: uint32_t, offsetX: int, offsetY: int, width: int, height: int, format: int, data: raw<void>) -> void
   rlGetGlTextureFormats = (format: int, glInternalFormat: raw<uint32_t>, glFormat: raw<uint32_t>, glType: raw<uint32_t>) -> void
+  rlGetPixelDataSize = (width: int, height: int, format: int) -> int
   rlGetPixelFormatName = (format: uint32_t) -> string
   rlUnloadTexture = (id: uint32_t) -> void
   rlGenTextureMipmaps = (id: uint32_t, width: int, height: int, format: int, mipmaps: raw<int>) -> void

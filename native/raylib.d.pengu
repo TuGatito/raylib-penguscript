@@ -308,6 +308,7 @@ omen CubemapLayout
   CUBEMAP_LAYOUT_LINE_HORIZONTAL = 2
   CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR = 3
   CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE = 4
+  CUBEMAP_LAYOUT_PANORAMA = 5
 
 omen FontType
   FONT_DEFAULT = 0
@@ -813,7 +814,7 @@ extern "C"
   SaveFileData = (fileName: string, data: raw<void>, dataSize: int) -> bool
   ExportDataAsCode = (data: raw<uint8_t>, dataSize: int, fileName: string) -> bool
   LoadFileText = (fileName: string) -> raw<char>
-  UnloadFileText = (mut text: ref<ffi::CString>) -> void
+  UnloadFileText = ( mut text: ref<ffi::CString>) -> void
   SaveFileText = (fileName: string, text: string) -> bool
   SetLoadFileDataCallback = (callback_: LoadFileDataCallback) -> void
   SetSaveFileDataCallback = (callback_: SaveFileDataCallback) -> void
@@ -1142,7 +1143,7 @@ extern "C"
   GetGlyphInfo = (font: Font, codepoint: int) -> GlyphInfo
   GetGlyphAtlasRec = (font: Font, codepoint: int) -> Rectangle
   LoadUTF8 = (codepoints: raw<int>, length: int) -> raw<char>
-  UnloadUTF8 = (mut text: ref<ffi::CString>) -> void
+  UnloadUTF8 = ( mut text: ref<ffi::CString>) -> void
   LoadCodepoints = (text: string, count: raw<int>) -> raw<int>
   UnloadCodepoints = (codepoints: raw<int>) -> void
   GetCodepointCount = (text: string) -> int
@@ -1151,8 +1152,8 @@ extern "C"
   GetCodepointPrevious = (text: string, codepointSize: raw<int>) -> int
   CodepointToUTF8 = (codepoint: int, utf8Size: raw<int>) -> string
   LoadTextLines = (text: string, count: raw<int>) -> raw<char>
-  UnloadTextLines = (mut text: ref<ffi::CString>, lineCount: int) -> void
-  TextCopy = (mut dst: ref<ffi::CString>, src: string) -> int
+  UnloadTextLines = ( mut text: ref<ffi::CString>, lineCount: int) -> void
+  TextCopy = ( mut dst: ref<ffi::CString>, src: string) -> int
   TextIsEqual = (text1: string, text2: string) -> bool
   TextLength = (text: string) -> uint32_t
   TextFormat = (text: string, ...resto: any) -> string
@@ -1165,9 +1166,9 @@ extern "C"
   TextReplaceBetweenAlloc = (text: string, begin: string, end: string, replacement: string) -> raw<char>
   TextInsert = (text: string, insert: string, position: int) -> raw<char>
   TextInsertAlloc = (text: string, insert: string, position: int) -> raw<char>
-  TextJoin = (mut textList: ref<ffi::CString>, count: int, delimiter: string) -> raw<char>
+  TextJoin = ( mut textList: ref<ffi::CString>, count: int, delimiter: string) -> raw<char>
   TextSplit = (text: string, delimiter: char, count: raw<int>) -> raw<char>
-  TextAppend = (mut text: ref<ffi::CString>, append: string, position: raw<int>) -> void
+  TextAppend = ( mut text: ref<ffi::CString>, append: string, position: raw<int>) -> void
   TextFindIndex = (text: string, search: string) -> int
   TextToUpper = (text: string) -> raw<char>
   TextToLower = (text: string) -> raw<char>

@@ -9,7 +9,7 @@ recursos y controles.
 | `raylib` | `raylib.h` | 620 |
 | `raymath` | `raymath.h` | 146 |
 | `rcamera` | `rcamera.h` | 12 |
-| `rlgl` | `rlgl.h` | 163 |
+| `rlgl` | `rlgl.h` | 164 |
 | `raygui` | `raygui.h` | 61 |
 
 `native/*.d.pengu` es la frontera cruda generada: conserva los nombres y tipos
@@ -42,7 +42,7 @@ de un bloque `unsafe` explícito.
 
 - PenguScript 0.4.0 o posterior (`pengu`).
 - Un compilador de C++20 y las cabeceras de desarrollo de OpenGL/X11 en Linux.
-- raylib `6.5-dev` (commit `881c79bf`) y raygui `5.0` (commit `020a61be`)
+- raylib `6.5-dev` (commit `13c0b0b0`) y raygui `5.1-dev` (commit `592ca127`)
   vendorizados en `vendor/` y compilados mediante `[native].c_sources`. No
   hacen falta archivos `.a` ni scripts de preparación.
 - `clang` solo es necesario para regenerar los enlaces.
@@ -66,7 +66,7 @@ pengu run examples/showcase.pengu
 ## Uso seguro desde otro proyecto
 
 ~~~sh
-pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.3.0"
+pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.4.0"
 ~~~
 
 ~~~pengu
@@ -100,8 +100,13 @@ no requiere descargar nada ni ejecutar scripts de instalación.
   `EndDrawing` al salir del ámbito. `RenderTextureHandle.with`,
   `CameraRig.with`, `raylib_ext::with_shader` y `raylib_ext::with_font` usan
   guardas locales que restauran el estado aunque el callback termine por un
-  pánico. No existen `begin_drawing`/`end_drawing`, `begin_mode`/`end_mode` ni
-  `begin`/`end` manuales en la API segura.
+  pánico. Los guards comprueban en C que el frame está activo y rechazan
+  anidamientos (un segundo frame, modo de textura, modo 3D, shader o fuente GUI
+  simultáneo provoca pánico antes de entrar en raylib). Cambiar el estilo de
+  raygui con `load_style*` mientras `with_font` está activo también se rechaza,
+  porque raygui descargaría la textura de la fuente prestada. No existen
+  `begin_drawing`/`end_drawing`, `begin_mode`/`end_mode` ni `begin`/`end`
+  manuales en la API segura.
 - **Hilos**: `Window`/`AudioDevice` y los recursos que guardan su
   `shared<*State>` no son `Send`; las funciones de dibujo y raygui exigen
   `ref<FrameGuard>`. Las operaciones gráficas deben ejecutarse en el hilo que
@@ -112,9 +117,11 @@ no requiere descargar nada ni ejecutar scripts de instalación.
   32), garantiza NUL y rechaza `max_len <= 0` o textos que no quepan. Los
   loaders de memoria validan longitudes y formatos antes de llamar a raylib.
 - **Audio**: `music_from_memory` conserva una copia propia del archivo porque
-  los decodificadores de raylib retienen punteros; `AudioStreamHandle.update`
-  exige una longitud PCM exacta (`frames * channels * sampleSize/8`) y
-  `load_audio_stream` valida tasa, profundidad (8/16/32) y canales (1..8).
+  los decodificadores de raylib retienen punteros; la lista de copias propias,
+  el flag de dispositivo de audio y el cierre de ventana se protegen con
+  atómicos/mutex en C. `AudioStreamHandle.update` exige una longitud PCM exacta
+  (`frames * channels * sampleSize/8`) y `load_audio_stream` valida tasa,
+  profundidad (8/16/32) y canales (1..8).
 - **raygui**: `set_tooltip` copia el texto en C en lugar de guardar un puntero
   temporal; `load_style_from_memory` rechaza buffers cortos o sin firma `rGS `.
   El contenido interno de estilos y archivos malformados es la frontera no
@@ -131,8 +138,8 @@ no requiere descargar nada ni ejecutar scripts de instalación.
 ~~~
 pengu.toml             manifiesto, binding multi-upstream y compilación nativa
 pengu.lock             lock del paquete
-vendor/raylib/         fuentes y cabeceras raylib 6.5-dev (881c79bf)
-vendor/raygui/         raygui 5.0 (020a61be)
+vendor/raylib/         fuentes y cabeceras raylib 6.5-dev (13c0b0b0)
+vendor/raygui/         raygui 5.1-dev (592ca127)
 native/*.d.pengu       bindings generados (5) + shim propio de utilidades
 native/src/            wrappers de compilación raylib/raygui y shim seguro C
 src/lib.pengu          módulo que invoca los cinco reinos crudos

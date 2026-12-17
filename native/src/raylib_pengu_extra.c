@@ -4,6 +4,7 @@
 // los punteros temporales, los búferes acotados y los guards globales de
 // ventana/audio en C. Solo se usan desde los wrappers seguros.
 #include <limits.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -36,45 +37,128 @@ _Static_assert(sizeof(Vector2) == 8 && sizeof(Vector3) == 12, "ABI vectores");
 // Instancia única de ventana y dispositivo de audio (raylib usa estado global)
 // ---------------------------------------------------------------------------
 
-static atomic_flag rp_window_flag = ATOMIC_FLAG_INIT;
-static atomic_flag rp_audio_flag = ATOMIC_FLAG_INIT;
+static atomic_bool rp_window_active = false;
+static atomic_bool rp_audio_active = false;
+static atomic_bool rp_frame_active = false;
+static atomic_bool rp_texture_mode_active = false;
+static atomic_bool rp_mode3d_active = false;
+static atomic_bool rp_shader_mode_active = false;
+static atomic_bool rp_gui_font_active = false;
 
 int rp_window_open(int width, int height, const char *title) {
     if (width <= 0 || height <= 0 || title == NULL) return 0;
-    if (atomic_flag_test_and_set(&rp_window_flag)) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_window_active, &expected, true)) return 0;
     InitWindow(width, height, title);
     if (!IsWindowReady()) {
-        atomic_flag_clear(&rp_window_flag);
+        atomic_store(&rp_window_active, false);
         return 0;
     }
     return 1;
 }
 
 void rp_window_close(void) {
-    if (atomic_flag_test_and_set(&rp_window_flag)) {
+    if (atomic_exchange(&rp_window_active, false)) {
         CloseWindow();
-        atomic_flag_clear(&rp_window_flag);
+        // La API segura garantiza que no quedan guards vivos al cerrar la
+        // ventana; se limpian igualmente para no dejar estado obsoleto si el
+        // shim se usa desde código crudo.
+        atomic_store(&rp_frame_active, false);
+        atomic_store(&rp_texture_mode_active, false);
+        atomic_store(&rp_mode3d_active, false);
+        atomic_store(&rp_shader_mode_active, false);
+        atomic_store(&rp_gui_font_active, false);
     }
 }
 
-static int rp_audio_initialized = 0;
-
 int rp_audio_open(void) {
-    if (atomic_flag_test_and_set(&rp_audio_flag)) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_audio_active, &expected, true)) return 0;
     InitAudioDevice();
     if (!IsAudioDeviceReady()) {
-        atomic_flag_clear(&rp_audio_flag);
+        atomic_store(&rp_audio_active, false);
         return 0;
     }
-    rp_audio_initialized = 1;
     return 1;
 }
 
 void rp_audio_close(void) {
-    if (rp_audio_initialized) {
+    if (atomic_exchange(&rp_audio_active, false)) {
         CloseAudioDevice();
-        rp_audio_initialized = 0;
-        atomic_flag_clear(&rp_audio_flag);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Guards de contexto: impiden anidar frames, modos de dibujo y fuente GUI
+// ---------------------------------------------------------------------------
+
+static int rp_begin_exclusive(atomic_bool *flag) {
+    bool expected = false;
+    return atomic_compare_exchange_strong(flag, &expected, true) ? 1 : 0;
+}
+
+int rp_frame_begin(void) {
+    if (!atomic_load(&rp_window_active)) return 0;
+    if (!rp_begin_exclusive(&rp_frame_active)) return 0;
+    BeginDrawing();
+    return 1;
+}
+
+void rp_frame_end(void) {
+    if (atomic_exchange(&rp_frame_active, false)) {
+        EndDrawing();
+    }
+}
+
+int rp_texture_mode_begin(RenderTexture target) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (!rp_begin_exclusive(&rp_texture_mode_active)) return 0;
+    BeginTextureMode(target);
+    return 1;
+}
+
+void rp_texture_mode_end(void) {
+    if (atomic_exchange(&rp_texture_mode_active, false)) {
+        EndTextureMode();
+    }
+}
+
+int rp_mode3d_begin(Camera3D camera) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (!rp_begin_exclusive(&rp_mode3d_active)) return 0;
+    BeginMode3D(camera);
+    return 1;
+}
+
+void rp_mode3d_end(void) {
+    if (atomic_exchange(&rp_mode3d_active, false)) {
+        EndMode3D();
+    }
+}
+
+int rp_shader_mode_begin(Shader shader) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (!rp_begin_exclusive(&rp_shader_mode_active)) return 0;
+    BeginShaderMode(shader);
+    return 1;
+}
+
+void rp_shader_mode_end(void) {
+    if (atomic_exchange(&rp_shader_mode_active, false)) {
+        EndShaderMode();
+    }
+}
+
+int rp_gui_font_begin(Font font) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (!rp_begin_exclusive(&rp_gui_font_active)) return 0;
+    GuiSetFont(font);
+    return 1;
+}
+
+void rp_gui_font_end(void) {
+    if (atomic_exchange(&rp_gui_font_active, false)) {
+        GuiSetFont(GetFontDefault());
     }
 }
 
@@ -143,6 +227,7 @@ typedef struct RpMusicOwned {
 } RpMusicOwned;
 
 static RpMusicOwned *rp_music_owned = NULL;
+static pthread_mutex_t rp_music_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 Music rp_music_stream_from_memory(const char *fileType, const char *data, size_t len) {
     Music empty = { 0 };
@@ -163,25 +248,31 @@ Music rp_music_stream_from_memory(const char *fileType, const char *data, size_t
     }
     node->ctxData = music.ctxData;
     node->data = copy;
+    pthread_mutex_lock(&rp_music_mutex);
     node->next = rp_music_owned;
     rp_music_owned = node;
+    pthread_mutex_unlock(&rp_music_mutex);
     return music;
 }
 
 void rp_unload_music_stream(Music music) {
+    RpMusicOwned *node = NULL;
+    pthread_mutex_lock(&rp_music_mutex);
     RpMusicOwned **link = &rp_music_owned;
     while (*link != NULL) {
         if ((*link)->ctxData == music.ctxData) {
-            RpMusicOwned *node = *link;
+            node = *link;
             *link = node->next;
-            UnloadMusicStream(music);
-            free(node->data);
-            free(node);
-            return;
+            break;
         }
         link = &(*link)->next;
     }
+    pthread_mutex_unlock(&rp_music_mutex);
     UnloadMusicStream(music);
+    if (node != NULL) {
+        free(node->data);
+        free(node);
+    }
 }
 
 void rp_update_audio_stream(AudioStream stream, const char *data, size_t dataLen, int frames) {
@@ -241,23 +332,39 @@ int rp_gui_text_input_box(Rectangle bounds, const char *title, const char *messa
 }
 
 static char *rp_tooltip_copy = NULL;
+static pthread_mutex_t rp_tooltip_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 void rp_gui_set_tooltip(const char *text) {
-    free(rp_tooltip_copy);
-    rp_tooltip_copy = NULL;
+    char *copy = NULL;
     if (text != NULL) {
         size_t len = strlen(text);
-        rp_tooltip_copy = (char *)malloc(len + 1);
-        if (rp_tooltip_copy != NULL) {
-            memcpy(rp_tooltip_copy, text, len + 1);
-        }
+        copy = (char *)malloc(len + 1);
+        if (copy != NULL) memcpy(copy, text, len + 1);
     }
+    pthread_mutex_lock(&rp_tooltip_mutex);
+    char *old = rp_tooltip_copy;
+    rp_tooltip_copy = copy;
     GuiSetTooltip(rp_tooltip_copy);
+    pthread_mutex_unlock(&rp_tooltip_mutex);
+    free(old);
+}
+
+int rp_gui_load_style(const char *path) {
+    if (path == NULL || atomic_load(&rp_gui_font_active)) return 0;
+    GuiLoadStyle(path);
+    return 1;
+}
+
+int rp_gui_load_style_default(void) {
+    if (atomic_load(&rp_gui_font_active)) return 0;
+    GuiLoadStyleDefault();
+    return 1;
 }
 
 int rp_gui_load_style_from_memory(const char *data, size_t len) {
     if (data == NULL || len < 12 || len > (size_t)INT_MAX) return 0;
     if (memcmp(data, "rGS ", 4) != 0) return 0;
+    if (atomic_load(&rp_gui_font_active)) return 0;
     GuiLoadStyleFromMemory((const unsigned char *)data, (int)len);
     return 1;
 }

@@ -11,6 +11,16 @@ extern "C"
   rp_window_close = () -> void
   rp_audio_open = () -> int
   rp_audio_close = () -> void
+  rp_frame_begin = () -> int
+  rp_frame_end = () -> void
+  rp_texture_mode_begin = (target: raylib::RenderTexture) -> int
+  rp_texture_mode_end = () -> void
+  rp_mode3d_begin = (camera: raylib::Camera3D) -> int
+  rp_mode3d_end = () -> void
+  rp_shader_mode_begin = (shader: raylib::Shader) -> int
+  rp_shader_mode_end = () -> void
+  rp_gui_font_begin = (font: raylib::Font) -> int
+  rp_gui_font_end = () -> void
   rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string, utf8Len: size_t) -> raylib::Font
   rp_music_stream_from_memory = (fileType: string, data: string, dataLen: size_t) -> raylib::Music
   rp_unload_music_stream = (music: raylib::Music) -> void
@@ -20,4 +30,6 @@ extern "C"
   rp_gui_value_box_float = (bounds: raylib::Rectangle, text: string, textValue: raw<char>, textCapacity: int, value: raw<float>, editMode: bool) -> int
   rp_gui_text_input_box = (bounds: raylib::Rectangle, title: string, message: string, text: raw<char>, textSize: int, btnText: string, btnActive: raw<int>, secretViewActive: raw<bool>) -> int
   rp_gui_set_tooltip = (text: string) -> void
+  rp_gui_load_style = (path: string) -> int
+  rp_gui_load_style_default = () -> int
   rp_gui_load_style_from_memory = (data: string, dataLen: size_t) -> int

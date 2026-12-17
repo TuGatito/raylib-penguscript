@@ -71,7 +71,8 @@ finitos (`NaN`/infinito) son responsabilidad del llamador como en raymath.
 No hay `begin_mode()`/`end_mode()` manuales. `with` recibe `ref<FrameGuard>`
 (garantiza un frame activo) y un callback que también recibe
 `ref<FrameGuard>`; una guarda local llama a `EndMode3D` aunque el callback
-termine por un pánico:
+termine por un pánico. Si no hay un frame activo o ya hay otro modo 3D abierto,
+`with` falla con un pánico antes de llamar a raylib:
 
 ~~~pengu
 dibujar = (m: ref<raylib_ext::FrameGuard>) -> void

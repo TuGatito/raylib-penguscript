@@ -9,8 +9,8 @@ metadata de `raylib-penguscript`.
   `../PenguScript/dist/pengu`; puedes pasarlo con `PENGU=/ruta/pengu`).
 - Compilador de C++20 y cabeceras de desarrollo de OpenGL/X11 en Linux.
 - No hace falta preparar `.a` ni enlaces locales: raylib `6.5-dev` y raygui
-  `5.0` están vendorizados y se compilan con `[native].c_sources`. Tampoco hay
-  scripts de instalación.
+  `5.1-dev` están vendorizados y se compilan con `[native].c_sources`. Tampoco
+  hay scripts de instalación.
 
 ## Script principal
 
@@ -82,9 +82,9 @@ pengu audit --unsafe
 `raygui` con sus checksums de árbol) y los cinco `.d.pengu` generados. La
 metadata vive en `pengu.toml`:
 
-- `[binding.upstreams.raylib]`: versión `6.5-dev`, commit `881c79bf`,
+- `[binding.upstreams.raylib]`: versión `6.5-dev`, commit `13c0b0b0`,
   licencia Zlib, `vendored = "vendor/raylib"`.
-- `[binding.upstreams.raygui]`: versión `5.0`, commit `020a61be`, licencia
+- `[binding.upstreams.raygui]`: versión `5.1-dev`, commit `592ca127`, licencia
   Zlib, `vendored = "vendor/raygui"`.
 - `[binding.generated]`: SHA-256 de `native/raylib.d.pengu`,
   `raymath.d.pengu`, `rcamera.d.pengu`, `rlgl.d.pengu` y `raygui.d.pengu`.
@@ -125,7 +125,7 @@ callbacks de `with`, `with_shader` y `with_font` reciben
 ## Uso desde otro proyecto
 
 ~~~sh
-pengu add file:///ruta/a/raylib-penguscript --version "^0.3.0"
+pengu add file:///ruta/a/raylib-penguscript --version "^0.4.0"
 ~~~
 
 En un proyecto nuevo, importa las rutas instaladas:
@@ -186,11 +186,16 @@ pengu fmt examples/phase0.pengu
   constructores públicos de estados.
 - `FrameGuard`, `RenderTextureHandle.with`, `CameraRig.with`,
   `with_shader` y `with_font` son RAII y restauran estado al salir por pánico.
+  El shim C comprueba con flags atómicos que el frame está activo y que no se
+  anidan dos guards del mismo tipo; cargar estilos de raygui durante
+  `with_font` falla con pánico para no descargar la fuente prestada.
 - `TextInput` mantiene buffer fijo; `value_box_float` usa temporal acotado;
   los shims garantizan NUL.
-- `music_from_memory` copia el archivo (decodificadores retienen punteros);
-  `AudioStreamHandle.update` exige bytes PCM exactos; `load_audio_stream`
-  valida formato.
+- `music_from_memory` copia el archivo (decodificadores retienen punteros) y
+  protege su lista con un mutex; `AudioStreamHandle.update` exige bytes PCM
+  exactos; `load_audio_stream` valida formato. Los flags de ventana/audio usan
+  `atomic_bool`/`atomic_exchange` para abrir/cerrar una sola vez sin estado
+  obsoleto, y el tooltip copiado se protege con mutex.
 - `set_tooltip` copia el texto; `load_style_from_memory` valida longitud y
   firma antes de cruzar a raygui.
 - Los parsers de archivos/estilo de raylib/raygui y el código nativo de
