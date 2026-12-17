@@ -1,37 +1,62 @@
--- Capa extendida de raylib: recursos con ciclo de vida automático.
+-- Capa extendida segura de raylib.
 --
--- Los bindings crudos de `native/raylib.d` siguen siendo la API base. Este
--- módulo añade wrappers para los recursos que raylib obliga a liberar a mano
--- (`Unload*`). La copia de un wrapper comparte el recurso; el último wrapper
--- vivo lo libera. `.raw()` sigue disponible para llamar a cualquier función
--- cruda que no tenga método equivalente.
+-- Los bindings crudos de `native/raylib.d` siguen siendo la API base, pero
+-- requieren `unsafe`. Esta capa encapsula la frontera nativa, valida las
+-- precondiciones y hace que los recursos dependan de la ventana/dispositivo de
+-- audio que los creó. La API pública no expone `raw<T>` ni exige `unsafe`.
+--
+-- Los recursos se comparten entre copias (`shared`): el último wrapper vivo
+-- libera el recurso nativo, siempre antes de cerrar la ventana o el audio.
 
 realm raylib_ext
 
 invoke "std/assert"
-
 invoke "std/ffi"
 invoke "../native/raylib.d" as rl
+invoke "../native/raygui.d" as gui
 invoke "../native/raylib_pengu_extra.d" as rlx
 
+MAX_DIM: int = 16384
+MAX_INT: int = 2147483647
+
+_fail = (mensaje: string) -> void
+  assert::fail(mensaje)
+
+validar_dimension = (nombre: string, valor: int) -> void
+  if valor <= 0 or valor > MAX_DIM
+    assert::fail("#{nombre} debe estar entre 1 y #{MAX_DIM}")
+
+validar_longitud = (nombre: string, longitud: size_t) -> void
+  if longitud == size_t::from(0)
+    assert::fail("#{nombre} no puede estar vacío")
+  if longitud > size_t::from(MAX_INT)
+    assert::fail("#{nombre} excede el máximo admitido por raylib")
+
 -- ===========================================================================
--- Ventana
+-- Ventana y frame
 -- ===========================================================================
 
--- Estado interno de una ventana. Se guarda tras `shared` para que copiar un
--- `Window` no cierre la ventana mientras otra copia sigue viva.
 rune WindowState
+  private constructor()
   destructor
     unsafe
-      rl::CloseWindow()
+      rlx::rp_window_close()
 
+-- Ventana única de la aplicación. Copiar un `Window` comparte el estado; los
+-- recursos GPU guardan una copia del mismo `shared<WindowState>`, de modo que
+-- ninguno puede sobrevivir a la ventana.
 rune Window
-  _state: shared<WindowState>
+  private _state: shared<WindowState>
 
   constructor(ancho: int, alto: int, titulo: string)
+    if ancho <= 0 or alto <= 0
+      assert::fail("Window necesita dimensiones positivas")
+    mut abierta: int = 0
     unsafe
-      rl::InitWindow(ancho, alto, titulo)
-      @_state = shared<WindowState>()
+      abierta = rlx::rp_window_open(ancho, alto, titulo)
+    if abierta == 0
+      assert::fail("no se pudo abrir la ventana (ya hay otra ventana activa o falló GLFW/OpenGL)")
+    @_state = shared<WindowState>()
 
 enchanting Window
   is_ready = -> bool
@@ -43,103 +68,67 @@ enchanting Window
       rl::WindowShouldClose()
 
   set_target_fps = (fps: int) -> void
+    if fps <= 0
+      assert::fail("set_target_fps necesita fps > 0")
     unsafe
       rl::SetTargetFPS(fps)
 
-  begin_drawing = -> void
+  take_screenshot = (ruta: string) -> void
+    if ruta.is_empty()
+      assert::fail("take_screenshot necesita una ruta")
+    unsafe
+      rl::TakeScreenshot(ruta)
+
+  -- Abre un frame. El `FrameGuard` llama a `EndDrawing` en su destructor,
+  -- incluso si el ámbito sale por un pánico. No se puede copiar ni construir
+  -- fuera de este método.
+  begin_frame = -> FrameGuard
+    FrameGuard(@_state)
+
+  with_frame = (dibujar: function<(ref<FrameGuard>) -> void>) -> void
+    marco = @begin_frame()
+    dibujar(ref(marco))
+
+-- Guarda RAII de un frame activo. Las operaciones de dibujo de la capa
+-- extendida reciben `ref<FrameGuard>` para garantizar que hay un frame activo.
+rune FrameGuard
+  private _window: shared<WindowState>
+
+  private constructor(window: shared<WindowState>)
+    @_window = window
     unsafe
       rl::BeginDrawing()
 
-  end_drawing = -> void
+  destructor
     unsafe
       rl::EndDrawing()
 
+enchanting FrameGuard
   clear_background = (color: rl::Color) -> void
     unsafe
       rl::ClearBackground(color)
 
-  take_screenshot = (ruta: string) -> void
+  draw_text = (texto: string, x: int, y: int, tamano: int, color: rl::Color) -> void
+    if tamano <= 0
+      assert::fail("draw_text necesita un tamaño positivo")
     unsafe
-      rl::TakeScreenshot(ruta)
+      rl::DrawText(texto, x, y, tamano, color)
 
-      -- ===========================================================================
-      -- Texturas
-      -- ===========================================================================
-
-rune TextureState
-  handle: rl::Texture
-
-  destructor
+  draw_grid = (divisiones: int, espaciado: float) -> void
+    if divisiones <= 0 or espaciado <= float::from(0.0)
+      assert::fail("draw_grid necesita divisiones y espaciado positivos")
     unsafe
-      if @handle.id > 0
-        rl::UnloadTexture(@handle)
+      rl::DrawGrid(divisiones, espaciado)
 
-rune TextureHandle
-  _state: shared<TextureState>
-
-  constructor(handle: rl::Texture)
-    unsafe
-      @_state = shared<TextureState>(handle)
-
-enchanting TextureHandle
-  raw = -> rl::Texture
-    unsafe
-      @_state.handle
-
-  is_valid = -> bool
-    unsafe
-      rl::IsTextureValid(@_state.handle)
-
-  id = -> uint32_t
-    unsafe
-      @_state.handle.id
-
-  width = -> int
-    unsafe
-      @_state.handle.width
-
-  height = -> int
-    unsafe
-      @_state.handle.height
-
-  format = -> int
-    unsafe
-      @_state.handle.format
-
-  draw = (x: int, y: int, tint: rl::Color = rl::WHITE) -> void
-    unsafe
-      rl::DrawTexture(@_state.handle, x, y, tint)
-
-  draw_v = (posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
-    unsafe
-      rl::DrawTextureV(@_state.handle, posicion, tint)
-
-  draw_ex = (posicion: rl::Vector2, rotacion: float, escala: float, tint: rl::Color = rl::WHITE) -> void
-    unsafe
-      rl::DrawTextureEx(@_state.handle, posicion, rotacion, escala, tint)
-
-  draw_rec = (recorte: rl::Rectangle, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
-    unsafe
-      rl::DrawTextureRec(@_state.handle, recorte, posicion, tint)
-
-  draw_pro = (recorte: rl::Rectangle, destino: rl::Rectangle, origen: rl::Vector2, rotacion: float, tint: rl::Color = rl::WHITE) -> void
-    unsafe
-      rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
-
-load_texture = (ruta: string) -> TextureHandle
-  unsafe
-    TextureHandle(rl::LoadTexture(ruta))
-
-texture_from_image = (imagen: rl::Image) -> TextureHandle
-  unsafe
-    TextureHandle(rl::LoadTextureFromImage(imagen))
-
-    -- ===========================================================================
-    -- Imágenes
-    -- ===========================================================================
+-- ===========================================================================
+-- Imágenes
+-- ===========================================================================
 
 rune ImageState
-  handle: rl::Image
+  private handle: rl::Image
+
+  private constructor(handle: rl::Image)
+    @handle = handle
 
   destructor
     unsafe
@@ -147,91 +136,217 @@ rune ImageState
         rl::UnloadImage(@handle)
 
 rune ImageHandle
-  _state: shared<ImageState>
+  private _state: shared<ImageState>
 
-  constructor(handle: rl::Image)
-    unsafe
-      @_state = shared<ImageState>(handle)
+  private constructor(state: shared<ImageState>)
+    @_state = state
 
 enchanting ImageHandle
-  raw = -> rl::Image
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsImageValid(@_state.handle)
 
   width = -> int
-    unsafe
-      @_state.handle.width
+    @_state.handle.width
 
   height = -> int
-    unsafe
-      @_state.handle.height
+    @_state.handle.height
 
   format = -> int
-    unsafe
-      @_state.handle.format
+    @_state.handle.format
 
   duplicate = -> ImageHandle
+    mut copia: rl::Image = @_state.handle
     unsafe
-      ImageHandle(rl::ImageCopy(@_state.handle))
-
-  to_texture = -> TextureHandle
-    unsafe
-      TextureHandle(rl::LoadTextureFromImage(@_state.handle))
+      copia = rl::ImageCopy(@_state.handle)
+    ImageHandle(shared<ImageState>(copia))
 
   save = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("ImageHandle.save necesita una ruta")
     unsafe
       rl::ExportImage(@_state.handle, ruta)
 
   save_as_code = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("ImageHandle.save_as_code necesita una ruta")
     unsafe
       rl::ExportImageAsCode(@_state.handle, ruta)
 
 load_image = (ruta: string) -> ImageHandle
-  unsafe
-    ImageHandle(rl::LoadImage(ruta))
+  if ruta.is_empty()
+    assert::fail("load_image necesita una ruta")
+  imagen = unsafe
+    rl::LoadImage(ruta)
+  ImageHandle(shared<ImageState>(imagen))
 
-image_from_texture = (textura: rl::Texture) -> ImageHandle
-  unsafe
-    ImageHandle(rl::LoadImageFromTexture(textura))
+image_from_memory = (tipo: string, datos: string) -> ImageHandle
+  if tipo.is_empty()
+    assert::fail("image_from_memory necesita una extensión")
+  validar_longitud("datos", #datos)
+  imagen = unsafe
+    rl::LoadImageFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos))
+  ImageHandle(shared<ImageState>(imagen))
 
-image_from_screen = -> ImageHandle
-  unsafe
-    ImageHandle(rl::LoadImageFromScreen())
+image_from_texture = (ventana: Window, textura: TextureHandle) -> ImageHandle
+  tolerada = ventana._state
+  _ = tolerada
+  imagen = unsafe
+    rl::LoadImageFromTexture(textura._state.handle)
+  ImageHandle(shared<ImageState>(imagen))
+
+image_from_screen = (ventana: Window) -> ImageHandle
+  tolerada = ventana._state
+  _ = tolerada
+  imagen = unsafe
+    rl::LoadImageFromScreen()
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_color = (ancho: int, alto: int, color: rl::Color) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImageColor(ancho, alto, color))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  imagen = unsafe
+    rl::GenImageColor(ancho, alto, color)
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_checked = (ancho: int, alto: int, checks_x: int, checks_y: int, color_a: rl::Color, color_b: rl::Color) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImageChecked(ancho, alto, checks_x, checks_y, color_a, color_b))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  if checks_x <= 0 or checks_y <= 0
+    assert::fail("gen_image_checked necesita checks_x y checks_y positivos")
+  imagen = unsafe
+    rl::GenImageChecked(ancho, alto, checks_x, checks_y, color_a, color_b)
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImageWhiteNoise(ancho, alto, factor))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  if factor < float::from(0.0) or factor > float::from(1.0)
+    assert::fail("gen_image_white_noise necesita factor entre 0 y 1")
+  imagen = unsafe
+    rl::GenImageWhiteNoise(ancho, alto, factor)
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_perlin_noise = (ancho: int, alto: int, offset_x: int, offset_y: int, escala: float) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImagePerlinNoise(ancho, alto, offset_x, offset_y, escala))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  imagen = unsafe
+    rl::GenImagePerlinNoise(ancho, alto, offset_x, offset_y, escala)
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_cellular = (ancho: int, alto: int, tamano_celda: int) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImageCellular(ancho, alto, tamano_celda))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  if tamano_celda <= 0
+    assert::fail("gen_image_cellular necesita tamano_celda positivo")
+  imagen = unsafe
+    rl::GenImageCellular(ancho, alto, tamano_celda)
+  ImageHandle(shared<ImageState>(imagen))
 
 gen_image_text = (ancho: int, alto: int, texto: string) -> ImageHandle
-  unsafe
-    ImageHandle(rl::GenImageText(ancho, alto, texto))
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  imagen = unsafe
+    rl::GenImageText(ancho, alto, texto)
+  ImageHandle(shared<ImageState>(imagen))
 
-    -- ===========================================================================
-    -- Render textures
-    -- ===========================================================================
+-- ===========================================================================
+-- Texturas
+-- ===========================================================================
+
+rune TextureState
+  private _window: shared<WindowState>
+  private handle: rl::Texture
+
+  private constructor(window: shared<WindowState>, handle: rl::Texture)
+    @_window = window
+    @handle = handle
+
+  destructor
+    unsafe
+      if rl::IsTextureValid(@handle)
+        rl::UnloadTexture(@handle)
+
+rune TextureHandle
+  private _state: shared<TextureState>
+
+  private constructor(state: shared<TextureState>)
+    @_state = state
+
+enchanting TextureHandle
+  is_valid = -> bool
+    unsafe
+      rl::IsTextureValid(@_state.handle)
+
+  id = -> uint32_t
+    @_state.handle.id
+
+  width = -> int
+    @_state.handle.width
+
+  height = -> int
+    @_state.handle.height
+
+  format = -> int
+    @_state.handle.format
+
+  draw = (marco: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    unsafe
+      rl::DrawTexture(@_state.handle, x, y, tint)
+
+  draw_v = (marco: ref<FrameGuard>, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    unsafe
+      rl::DrawTextureV(@_state.handle, posicion, tint)
+
+  draw_ex = (marco: ref<FrameGuard>, posicion: rl::Vector2, rotacion: float, escala: float, tint: rl::Color = rl::WHITE) -> void
+    unsafe
+      rl::DrawTextureEx(@_state.handle, posicion, rotacion, escala, tint)
+
+  draw_rec = (marco: ref<FrameGuard>, recorte: rl::Rectangle, posicion: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    unsafe
+      rl::DrawTextureRec(@_state.handle, recorte, posicion, tint)
+
+  draw_pro = (marco: ref<FrameGuard>, recorte: rl::Rectangle, destino: rl::Rectangle, origen: rl::Vector2, rotacion: float, tint: rl::Color = rl::WHITE) -> void
+    unsafe
+      rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
+
+load_texture = (ventana: Window, ruta: string) -> TextureHandle
+  if ruta.is_empty()
+    assert::fail("load_texture necesita una ruta")
+  tolerada = ventana._state
+  textura = unsafe
+    rl::LoadTexture(ruta)
+  TextureHandle(shared<TextureState>(tolerada, textura))
+
+texture_from_image = (ventana: Window, imagen: ImageHandle) -> TextureHandle
+  tolerada = ventana._state
+  textura = unsafe
+    rl::LoadTextureFromImage(imagen._state.handle)
+  TextureHandle(shared<TextureState>(tolerada, textura))
+
+-- ===========================================================================
+-- Render textures
+-- ===========================================================================
+
+rune TextureModeGuard
+  private handle: rl::RenderTexture
+
+  private constructor(handle: rl::RenderTexture)
+    @handle = handle
+    unsafe
+      rl::BeginTextureMode(@handle)
+
+  destructor
+    unsafe
+      rl::EndTextureMode()
 
 rune RenderTextureState
-  handle: rl::RenderTexture
+  private _window: shared<WindowState>
+  private handle: rl::RenderTexture
+
+  private constructor(window: shared<WindowState>, handle: rl::RenderTexture)
+    @_window = window
+    @handle = handle
 
   destructor
     unsafe
@@ -239,69 +354,65 @@ rune RenderTextureState
         rl::UnloadRenderTexture(@handle)
 
 rune RenderTextureHandle
-  _state: shared<RenderTextureState>
+  private _state: shared<RenderTextureState>
 
-  constructor(handle: rl::RenderTexture)
-    unsafe
-      @_state = shared<RenderTextureState>(handle)
+  private constructor(state: shared<RenderTextureState>)
+    @_state = state
 
 enchanting RenderTextureHandle
-  raw = -> rl::RenderTexture
-    unsafe
-      @_state.handle
-
-  texture_raw = -> rl::Texture
-    unsafe
-      @_state.handle.texture
-
   is_valid = -> bool
     unsafe
       rl::IsRenderTextureValid(@_state.handle)
 
   width = -> int
-    unsafe
-      @_state.handle.texture.width
+    @_state.handle.texture.width
 
   height = -> int
-    unsafe
-      @_state.handle.texture.height
+    @_state.handle.texture.height
 
-  begin = -> void
-    unsafe
-      rl::BeginTextureMode(@_state.handle)
+  -- Dibuja dentro del framebuffer con guarda RAII: EndTextureMode se ejecuta
+  -- aunque el callback salga por un pánico.
+  with = (marco: ref<FrameGuard>, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.with sobre un recurso inválido")
+    modo = TextureModeGuard(@_state.handle)
+    dibujar(marco)
 
-  end = -> void
-    unsafe
-      rl::EndTextureMode()
-
-      -- Ejecuta un bloque de dibujo dentro de la render texture y restaura el
-      -- framebuffer aunque el bloque termine antes.
-  with = (dibujar: function<() -> void>) -> void
-    unsafe
-      rl::BeginTextureMode(@_state.handle)
-      dibujar()
-      rl::EndTextureMode()
-
-      -- Dibuja la render texture en pantalla con la orientación correcta.
-  draw = (x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+  draw = (marco: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
     unsafe
       rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
 
-render_texture = (ancho: int, alto: int) -> RenderTextureHandle
-  unsafe
-    RenderTextureHandle(rl::LoadRenderTexture(ancho, alto))
+render_texture = (ventana: Window, ancho: int, alto: int) -> RenderTextureHandle
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  tolerada = ventana._state
+  rt = unsafe
+    rl::LoadRenderTexture(ancho, alto)
+  RenderTextureHandle(shared<RenderTextureState>(tolerada, rt))
 
-render_texture_ex = (ancho: int, alto: int, formato: int) -> RenderTextureHandle
-  unsafe
-    RenderTextureHandle(rl::LoadRenderTextureEx(ancho, alto, formato))
+render_texture_ex = (ventana: Window, ancho: int, alto: int, formato: int) -> RenderTextureHandle
+  validar_dimension("ancho", ancho)
+  validar_dimension("alto", alto)
+  if formato <= 0 or formato > 25
+    assert::fail("render_texture_ex necesita un PixelFormat válido (1..25)")
+  tolerada = ventana._state
+  rt = unsafe
+    rl::LoadRenderTextureEx(ancho, alto, formato)
+  RenderTextureHandle(shared<RenderTextureState>(tolerada, rt))
 
-    -- ===========================================================================
-    -- Fuentes
-    -- ===========================================================================
+-- ===========================================================================
+-- Fuentes
+-- ===========================================================================
 
 rune FontState
-  handle: rl::Font
-  owned: bool
+  private _window: shared<WindowState>
+  private handle: rl::Font
+  private owned: bool
+
+  private constructor(window: shared<WindowState>, handle: rl::Font, owned: bool)
+    @_window = window
+    @handle = handle
+    @owned = owned
 
   destructor
     unsafe
@@ -309,62 +420,97 @@ rune FontState
         rl::UnloadFont(@handle)
 
 rune FontHandle
-  _state: shared<FontState>
+  private _state: shared<FontState>
 
-  constructor(handle: rl::Font, owned: bool)
-    unsafe
-      @_state = shared<FontState>(handle, owned)
+  private constructor(state: shared<FontState>)
+    @_state = state
 
 enchanting FontHandle
-  raw = -> rl::Font
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsFontValid(@_state.handle)
 
   base_size = -> int
-    unsafe
-      @_state.handle.baseSize
+    @_state.handle.baseSize
 
   glyph_count = -> int
-    unsafe
-      @_state.handle.glyphCount
+    @_state.handle.glyphCount
 
   measure = (texto: string, tamano: float, espaciado: float) -> rl::Vector2
+    if tamano <= float::from(0.0)
+      assert::fail("FontHandle.measure necesita tamaño positivo")
     unsafe
       rl::MeasureTextEx(@_state.handle, texto, tamano, espaciado)
 
-  draw = (texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+  draw = (marco: ref<FrameGuard>, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+    if tamano <= float::from(0.0)
+      assert::fail("FontHandle.draw necesita tamaño positivo")
     unsafe
       rl::DrawTextEx(@_state.handle, texto, posicion, tamano, espaciado, tint)
 
-      -- La fuente por defecto pertenece a raylib: el wrapper no debe descargarla.
-default_font = -> FontHandle
-  unsafe
-    FontHandle(rl::GetFontDefault(), false)
+default_font = (ventana: Window) -> FontHandle
+  tolerada = ventana._state
+  fuente = unsafe
+    rl::GetFontDefault()
+  FontHandle(shared<FontState>(tolerada, fuente, false))
 
-load_font = (ruta: string, tamano: int) -> FontHandle
-  unsafe
-    FontHandle(rl::LoadFontEx(ruta, tamano, nullptr, 0), true)
+load_font = (ventana: Window, ruta: string, tamano: int) -> FontHandle
+  if ruta.is_empty() or tamano <= 0
+    assert::fail("load_font necesita ruta y tamaño positivo")
+  tolerada = ventana._state
+  fuente = unsafe
+    rl::LoadFontEx(ruta, tamano, nullptr, 0)
+  FontHandle(shared<FontState>(tolerada, fuente, true))
 
 -- Carga la fuente limitándola a los caracteres Unicode de `caracteres` (UTF-8).
 -- Una cadena vacía carga el juego de caracteres por defecto de raylib.
-load_font_ex = (ruta: string, tamano: int, caracteres: string) -> FontHandle
-  unsafe
-    FontHandle(rlx::rp_load_font_ex_utf8(ruta, tamano, caracteres), true)
+load_font_ex = (ventana: Window, ruta: string, tamano: int, caracteres: string) -> FontHandle
+  if ruta.is_empty() or tamano <= 0
+    assert::fail("load_font_ex necesita ruta y tamaño positivo")
+  tolerada = ventana._state
+  fuente = unsafe
+    rlx::rp_load_font_ex_utf8(ruta, tamano, caracteres, #caracteres)
+  FontHandle(shared<FontState>(tolerada, fuente, true))
 
-font_from_image = (imagen: rl::Image, clave: rl::Color, primer_caracter: int) -> FontHandle
-  unsafe
-    FontHandle(rl::LoadFontFromImage(imagen, clave, primer_caracter), true)
+font_from_image = (ventana: Window, imagen: ImageHandle, clave: rl::Color, primer_caracter: int) -> FontHandle
+  if primer_caracter < 0
+    assert::fail("font_from_image necesita primer_caracter >= 0")
+  tolerada = ventana._state
+  fuente = unsafe
+    rl::LoadFontFromImage(imagen._state.handle, clave, primer_caracter)
+  FontHandle(shared<FontState>(tolerada, fuente, true))
 
-    -- ===========================================================================
-    -- Shaders
-    -- ===========================================================================
+rune GuiFontGuard
+  private fuente: FontHandle
+
+  private constructor(fuente: FontHandle)
+    @fuente = fuente
+    unsafe
+      gui::GuiSetFont(@fuente._state.handle)
+
+  destructor
+    unsafe
+      gui::GuiSetFont(rl::GetFontDefault())
+
+-- Usa `fuente` en raygui durante el callback y restaura la fuente por defecto
+-- al salir. El FontHandle permanece vivo mientras dura la guarda.
+with_font = (marco: ref<FrameGuard>, fuente: FontHandle, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+  if not fuente.is_valid()
+    assert::fail("with_font necesita una fuente válida")
+  guarda = GuiFontGuard(fuente)
+  dibujar(marco)
+
+-- ===========================================================================
+-- Shaders
+-- ===========================================================================
 
 rune ShaderState
-  handle: rl::Shader
+  private _window: shared<WindowState>
+  private handle: rl::Shader
+
+  private constructor(window: shared<WindowState>, handle: rl::Shader)
+    @_window = window
+    @handle = handle
 
   destructor
     unsafe
@@ -372,47 +518,72 @@ rune ShaderState
         rl::UnloadShader(@handle)
 
 rune ShaderHandle
-  _state: shared<ShaderState>
+  private _state: shared<ShaderState>
 
-  constructor(handle: rl::Shader)
-    unsafe
-      @_state = shared<ShaderState>(handle)
+  private constructor(state: shared<ShaderState>)
+    @_state = state
 
 enchanting ShaderHandle
-  raw = -> rl::Shader
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsShaderValid(@_state.handle)
 
   id = -> uint32_t
-    unsafe
-      @_state.handle.id
+    @_state.handle.id
 
   location = (nombre: string) -> int
+    if nombre.is_empty()
+      assert::fail("ShaderHandle.location necesita un nombre")
     unsafe
       rl::GetShaderLocation(@_state.handle, nombre)
 
   location_attrib = (nombre: string) -> int
+    if nombre.is_empty()
+      assert::fail("ShaderHandle.location_attrib necesita un nombre")
     unsafe
       rl::GetShaderLocationAttrib(@_state.handle, nombre)
 
-load_shader = (ruta_vs: string, ruta_fs: string) -> ShaderHandle
-  unsafe
-    ShaderHandle(rl::LoadShader(ruta_vs, ruta_fs))
+load_shader = (ventana: Window, ruta_vs: string, ruta_fs: string) -> ShaderHandle
+  if ruta_vs.is_empty()
+    assert::fail("load_shader necesita ruta_vs")
+  tolerada = ventana._state
+  shader = unsafe
+    rl::LoadShader(ruta_vs, ruta_fs)
+  ShaderHandle(shared<ShaderState>(tolerada, shader))
 
-shader_from_memory = (codigo_vs: string, codigo_fs: string) -> ShaderHandle
-  unsafe
-    ShaderHandle(rl::LoadShaderFromMemory(codigo_vs, codigo_fs))
+shader_from_memory = (ventana: Window, codigo_vs: string, codigo_fs: string) -> ShaderHandle
+  tolerada = ventana._state
+  shader = unsafe
+    rl::LoadShaderFromMemory(codigo_vs, codigo_fs)
+  ShaderHandle(shared<ShaderState>(tolerada, shader))
 
-    -- ===========================================================================
-    -- Modelos
-    -- ===========================================================================
+rune ShaderModeGuard
+
+  private constructor(shader: rl::Shader)
+    unsafe
+      rl::BeginShaderMode(shader)
+
+  destructor
+    unsafe
+      rl::EndShaderMode()
+
+with_shader = (marco: ref<FrameGuard>, shader: ShaderHandle, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+  if not shader.is_valid()
+    assert::fail("with_shader necesita un shader válido")
+  modo = ShaderModeGuard(shader._state.handle)
+  dibujar(marco)
+
+-- ===========================================================================
+-- Modelos
+-- ===========================================================================
 
 rune ModelState
-  handle: rl::Model
+  private _window: shared<WindowState>
+  private handle: rl::Model
+
+  private constructor(window: shared<WindowState>, handle: rl::Model)
+    @_window = window
+    @handle = handle
 
   destructor
     unsafe
@@ -420,72 +591,81 @@ rune ModelState
         rl::UnloadModel(@handle)
 
 rune ModelHandle
-  _state: shared<ModelState>
+  private _state: shared<ModelState>
 
-  constructor(handle: rl::Model)
-    unsafe
-      @_state = shared<ModelState>(handle)
+  private constructor(state: shared<ModelState>)
+    @_state = state
 
 enchanting ModelHandle
-  raw = -> rl::Model
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsModelValid(@_state.handle)
 
   mesh_count = -> int
-    unsafe
-      @_state.handle.meshCount
+    @_state.handle.meshCount
 
   material_count = -> int
-    unsafe
-      @_state.handle.materialCount
+    @_state.handle.materialCount
 
-  draw = (posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+  draw = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    if escala <= float::from(0.0)
+      assert::fail("ModelHandle.draw necesita escala positiva")
     unsafe
       rl::DrawModel(@_state.handle, posicion, escala, tint)
 
-  draw_ex = (posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+  draw_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
     unsafe
       rl::DrawModelEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
 
-  draw_wires = (posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+  draw_wires = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+    if escala <= float::from(0.0)
+      assert::fail("ModelHandle.draw_wires necesita escala positiva")
     unsafe
       rl::DrawModelWires(@_state.handle, posicion, escala, tint)
 
-  draw_wires_ex = (posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
+  draw_wires_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
     unsafe
       rl::DrawModelWiresEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
 
-load_model = (ruta: string) -> ModelHandle
-  unsafe
-    ModelHandle(rl::LoadModel(ruta))
+load_model = (ventana: Window, ruta: string) -> ModelHandle
+  if ruta.is_empty()
+    assert::fail("load_model necesita una ruta")
+  tolerada = ventana._state
+  modelo = unsafe
+    rl::LoadModel(ruta)
+  ModelHandle(shared<ModelState>(tolerada, modelo))
 
-    -- `LoadModelFromMesh` toma posesión de la malla: no la envuelvas por separado.
-model_from_mesh = (malla: rl::Mesh) -> ModelHandle
-  unsafe
-    ModelHandle(rl::LoadModelFromMesh(malla))
+-- Crea un modelo cúbico sin exponer un `Mesh` crudo. El modelo es dueño de la
+-- malla generada y la libera al destruirse.
+model_from_cube = (ventana: Window, ancho: float, alto: float, fondo: float) -> ModelHandle
+  if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
+    assert::fail("model_from_cube necesita dimensiones positivas")
+  tolerada = ventana._state
+  modelo = unsafe
+    malla = rl::GenMeshCube(ancho, alto, fondo)
+    rl::LoadModelFromMesh(malla)
+  ModelHandle(shared<ModelState>(tolerada, modelo))
 
-    -- ===========================================================================
-    -- Audio
-    -- ===========================================================================
+-- ===========================================================================
+-- Audio
+-- ===========================================================================
 
-    -- Estado del dispositivo de audio global. Declara un `AudioDevice` antes de
-    -- crear sonidos, músicas o streams y déjalo vivir hasta que mueran.
 rune AudioState
+  private constructor()
   destructor
     unsafe
-      rl::CloseAudioDevice()
+      rlx::rp_audio_close()
 
 rune AudioDevice
-  _state: shared<AudioState>
+  private _state: shared<AudioState>
 
   constructor()
+    mut abierto: int = 0
     unsafe
-      rl::InitAudioDevice()
-      @_state = shared<AudioState>()
+      abierto = rlx::rp_audio_open()
+    if abierto == 0
+      assert::fail("no se pudo abrir el dispositivo de audio (ya hay uno activo o falló la inicialización)")
+    @_state = shared<AudioState>()
 
 enchanting AudioDevice
   is_ready = -> bool
@@ -493,11 +673,18 @@ enchanting AudioDevice
       rl::IsAudioDeviceReady()
 
   set_master_volume = (volumen: float) -> void
+    if volumen < float::from(0.0) or volumen > float::from(1.0)
+      assert::fail("set_master_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetMasterVolume(volumen)
 
 rune SoundState
-  handle: rl::Sound
+  private _audio: shared<AudioState>
+  private handle: rl::Sound
+
+  private constructor(audio: shared<AudioState>, handle: rl::Sound)
+    @_audio = audio
+    @handle = handle
 
   destructor
     unsafe
@@ -505,17 +692,12 @@ rune SoundState
         rl::UnloadSound(@handle)
 
 rune SoundHandle
-  _state: shared<SoundState>
+  private _state: shared<SoundState>
 
-  constructor(handle: rl::Sound)
-    unsafe
-      @_state = shared<SoundState>(handle)
+  private constructor(state: shared<SoundState>)
+    @_state = state
 
 enchanting SoundHandle
-  raw = -> rl::Sound
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsSoundValid(@_state.handle)
@@ -541,28 +723,40 @@ enchanting SoundHandle
       rl::IsSoundPlaying(@_state.handle)
 
   set_volume = (volumen: float) -> void
+    if volumen < float::from(0.0) or volumen > float::from(1.0)
+      assert::fail("SoundHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetSoundVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if pitch <= float::from(0.0)
+      assert::fail("SoundHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetSoundPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if pan < float::from(-1.0) or pan > float::from(1.0)
+      assert::fail("SoundHandle.set_pan necesita pan entre -1 y 1")
     unsafe
       rl::SetSoundPan(@_state.handle, pan)
 
-load_sound = (ruta: string) -> SoundHandle
-  unsafe
-    SoundHandle(rl::LoadSound(ruta))
+load_sound = (deviceo: AudioDevice, ruta: string) -> SoundHandle
+  if ruta.is_empty()
+    assert::fail("load_sound necesita una ruta")
+  tolerado = deviceo._state
+  sonido = unsafe
+    rl::LoadSound(ruta)
+  SoundHandle(shared<SoundState>(tolerado, sonido))
 
-    -- La onda no se transfiere: sigue siendo propiedad de quien la pasa.
-sound_from_wave = (onda: rl::Wave) -> SoundHandle
-  unsafe
-    SoundHandle(rl::LoadSoundFromWave(onda))
+sound_from_wave = (deviceo: AudioDevice, onda: WaveHandle) -> SoundHandle
+  onda.to_sound(deviceo)
 
+-- Ondas CPU: no dependen de ventana ni de AudioDevice.
 rune WaveState
-  handle: rl::Wave
+  private handle: rl::Wave
+
+  private constructor(handle: rl::Wave)
+    @handle = handle
 
   destructor
     unsafe
@@ -570,71 +764,74 @@ rune WaveState
         rl::UnloadWave(@handle)
 
 rune WaveHandle
-  _state: shared<WaveState>
+  private _state: shared<WaveState>
 
-  constructor(handle: rl::Wave)
-    unsafe
-      @_state = shared<WaveState>(handle)
+  private constructor(state: shared<WaveState>)
+    @_state = state
 
 enchanting WaveHandle
-  raw = -> rl::Wave
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsWaveValid(@_state.handle)
 
   frame_count = -> uint32_t
-    unsafe
-      @_state.handle.frameCount
+    @_state.handle.frameCount
 
   sample_rate = -> uint32_t
-    unsafe
-      @_state.handle.sampleRate
+    @_state.handle.sampleRate
 
   channels = -> uint32_t
-    unsafe
-      @_state.handle.channels
+    @_state.handle.channels
 
-  to_sound = -> SoundHandle
-    unsafe
-      SoundHandle(rl::LoadSoundFromWave(@_state.handle))
+  to_sound = (deviceo: AudioDevice) -> SoundHandle
+    tolerado = deviceo._state
+    sonido = unsafe
+      rl::LoadSoundFromWave(@_state.handle)
+    SoundHandle(shared<SoundState>(tolerado, sonido))
 
   save = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("WaveHandle.save necesita una ruta")
     unsafe
       rl::ExportWave(@_state.handle, ruta)
 
 load_wave = (ruta: string) -> WaveHandle
-  unsafe
-    WaveHandle(rl::LoadWave(ruta))
+  if ruta.is_empty()
+    assert::fail("load_wave necesita una ruta")
+  onda = unsafe
+    rl::LoadWave(ruta)
+  WaveHandle(shared<WaveState>(onda))
 
 -- `datos` contiene el archivo de audio completo en memoria. raylib copia lo
--- necesario durante la carga; el string debe seguir vivo solo durante la llamada.
+-- necesario durante la carga; el string solo debe vivir durante la llamada.
 wave_from_memory = (tipo: string, datos: string) -> WaveHandle
-  unsafe
-    WaveHandle(rl::LoadWaveFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos)))
+  if tipo.is_empty()
+    assert::fail("wave_from_memory necesita una extensión")
+  validar_longitud("datos", #datos)
+  onda = unsafe
+    rl::LoadWaveFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos))
+  WaveHandle(shared<WaveState>(onda))
 
 rune MusicState
-  handle: rl::Music
+  private _audio: shared<AudioState>
+  private handle: rl::Music
+
+  private constructor(audio: shared<AudioState>, handle: rl::Music)
+    @_audio = audio
+    @handle = handle
 
   destructor
     unsafe
       if rl::IsMusicValid(@handle)
-        rl::UnloadMusicStream(@handle)
+        rlx::rp_unload_music_stream(@handle)
 
 rune MusicHandle
-  _state: shared<MusicState>
+  private _state: shared<MusicState>
 
-  constructor(handle: rl::Music)
-    unsafe
-      @_state = shared<MusicState>(handle)
+  private constructor(state: shared<MusicState>)
+    @_state = state
 
 enchanting MusicHandle
-  raw = -> rl::Music
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsMusicValid(@_state.handle)
@@ -643,7 +840,7 @@ enchanting MusicHandle
     unsafe
       rl::PlayMusicStream(@_state.handle)
 
-      -- Debe llamarse una vez por frame mientras la música esté reproduciéndose.
+  -- Debe llamarse una vez por frame mientras la música esté reproduciéndose.
   update = -> void
     unsafe
       rl::UpdateMusicStream(@_state.handle)
@@ -665,18 +862,26 @@ enchanting MusicHandle
       rl::IsMusicStreamPlaying(@_state.handle)
 
   seek = (posicion: float) -> void
+    if posicion < float::from(0.0)
+      assert::fail("MusicHandle.seek necesita una posición >= 0")
     unsafe
       rl::SeekMusicStream(@_state.handle, posicion)
 
   set_volume = (volumen: float) -> void
+    if volumen < float::from(0.0) or volumen > float::from(1.0)
+      assert::fail("MusicHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetMusicVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if pitch <= float::from(0.0)
+      assert::fail("MusicHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetMusicPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if pan < float::from(-1.0) or pan > float::from(1.0)
+      assert::fail("MusicHandle.set_pan necesita pan entre -1 y 1")
     unsafe
       rl::SetMusicPan(@_state.handle, pan)
 
@@ -688,17 +893,35 @@ enchanting MusicHandle
     unsafe
       rl::GetMusicTimePlayed(@_state.handle)
 
-load_music = (ruta: string) -> MusicHandle
-  unsafe
-    MusicHandle(rl::LoadMusicStream(ruta))
+load_music = (deviceo: AudioDevice, ruta: string) -> MusicHandle
+  if ruta.is_empty()
+    assert::fail("load_music necesita una ruta")
+  tolerado = deviceo._state
+  musica = unsafe
+    rl::LoadMusicStream(ruta)
+  MusicHandle(shared<MusicState>(tolerado, musica))
 
--- `datos` contiene el archivo de audio completo en memoria.
-music_from_memory = (tipo: string, datos: string) -> MusicHandle
-  unsafe
-    MusicHandle(rl::LoadMusicStreamFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos)))
+-- `datos` contiene el archivo de audio completo en memoria. El shim C conserva
+-- una copia propia mientras viva la música, porque los decodificadores de
+-- raylib retienen punteros al búfer original.
+music_from_memory = (deviceo: AudioDevice, tipo: string, datos: string) -> MusicHandle
+  if tipo.is_empty()
+    assert::fail("music_from_memory necesita una extensión")
+  validar_longitud("datos", #datos)
+  tolerado = deviceo._state
+  musica = unsafe
+    rlx::rp_music_stream_from_memory(tipo, datos, #datos)
+  MusicHandle(shared<MusicState>(tolerado, musica))
 
 rune AudioStreamState
-  handle: rl::AudioStream
+  private _audio: shared<AudioState>
+  private handle: rl::AudioStream
+  private bytes_por_frame: int
+
+  private constructor(audio: shared<AudioState>, handle: rl::AudioStream, bytes_por_frame: int)
+    @_audio = audio
+    @handle = handle
+    @bytes_por_frame = bytes_por_frame
 
   destructor
     unsafe
@@ -706,17 +929,12 @@ rune AudioStreamState
         rl::UnloadAudioStream(@handle)
 
 rune AudioStreamHandle
-  _state: shared<AudioStreamState>
+  private _state: shared<AudioStreamState>
 
-  constructor(handle: rl::AudioStream)
-    unsafe
-      @_state = shared<AudioStreamState>(handle)
+  private constructor(state: shared<AudioStreamState>)
+    @_state = state
 
 enchanting AudioStreamHandle
-  raw = -> rl::AudioStream
-    unsafe
-      @_state.handle
-
   is_valid = -> bool
     unsafe
       rl::IsAudioStreamValid(@_state.handle)
@@ -746,57 +964,51 @@ enchanting AudioStreamHandle
       rl::IsAudioStreamProcessed(@_state.handle)
 
   set_volume = (volumen: float) -> void
+    if volumen < float::from(0.0) or volumen > float::from(1.0)
+      assert::fail("AudioStreamHandle.set_volume necesita volumen entre 0 y 1")
     unsafe
       rl::SetAudioStreamVolume(@_state.handle, volumen)
 
   set_pitch = (pitch: float) -> void
+    if pitch <= float::from(0.0)
+      assert::fail("AudioStreamHandle.set_pitch necesita pitch positivo")
     unsafe
       rl::SetAudioStreamPitch(@_state.handle, pitch)
 
   set_pan = (pan: float) -> void
+    if pan < float::from(-1.0) or pan > float::from(1.0)
+      assert::fail("AudioStreamHandle.set_pan necesita pan entre -1 y 1")
     unsafe
       rl::SetAudioStreamPan(@_state.handle, pan)
 
-  -- Encola `datos` PCM. `frames` es el número de frames y debe ser positivo y
-  -- coherente con el tamaño en bytes del formato del stream.
+  -- Encola exactamente `frames` frames PCM (cada frame ocupa
+  -- channels * (sampleSize / 8) bytes). La longitud de `datos` debe coincidir.
   update = (datos: string, frames: int) -> void
-    if frames <= 0 or #datos == 0
-      assert::fail("AudioStreamHandle.update requiere datos y frames positivos")
+    if frames <= 0
+      assert::fail("AudioStreamHandle.update necesita frames > 0")
+    if frames > 2147483647 / @_state.bytes_por_frame
+      assert::fail("AudioStreamHandle.update: frames demasiado grande")
+    esperado = frames * @_state.bytes_por_frame
+    if #datos != size_t::from(esperado)
+      assert::fail("AudioStreamHandle.update esperaba #{esperado} bytes PCM y recibió #{#datos}")
     unsafe
-      rlx::rp_update_audio_stream(@_state.handle, datos, frames)
+      rlx::rp_update_audio_stream(@_state.handle, datos, #datos, frames)
 
-load_audio_stream = (sample_rate: uint32_t, sample_size: uint32_t, canales: uint32_t) -> AudioStreamHandle
+load_audio_stream = (deviceo: AudioDevice, sample_rate: uint32_t, sample_size: uint32_t, canales: uint32_t) -> AudioStreamHandle
+  mut valido: int = 0
   unsafe
-    AudioStreamHandle(rl::LoadAudioStream(sample_rate, sample_size, canales))
+    valido = rlx::rp_audio_stream_validate(sample_rate, sample_size, canales)
+  if valido == 0
+    assert::fail("load_audio_stream requiere sampleRate 1..192000, sampleSize 8/16/32 y channels 1..8")
+  tolerado = deviceo._state
+  stream = unsafe
+    rl::LoadAudioStream(sample_rate, sample_size, canales)
+  bytes = int::from(canales) * (int::from(sample_size) / 8)
+  AudioStreamHandle(shared<AudioStreamState>(tolerado, stream, bytes))
 
 -- ===========================================================================
--- Atajos seguros para operaciones de dibujo y malla frecuentes
+-- Dibujo de texto con fuente propia (requiere frame activo)
 -- ===========================================================================
 
-clear_background = (color: rl::Color) -> void
-  unsafe
-    rl::ClearBackground(color)
-
-draw_text = (texto: string, x: int, y: int, tamano: int, color: rl::Color) -> void
-  unsafe
-    rl::DrawText(texto, x, y, tamano, color)
-
-draw_text_ex = (fuente: rl::Font, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, color: rl::Color) -> void
-  unsafe
-    rl::DrawTextEx(fuente, texto, posicion, tamano, espaciado, color)
-
-draw_grid = (divisiones: int, espaciado: float) -> void
-  unsafe
-    rl::DrawGrid(divisiones, espaciado)
-
-gen_mesh_cube = (ancho: float, alto: float, fondo: float) -> rl::Mesh
-  unsafe
-    rl::GenMeshCube(ancho, alto, fondo)
-
-begin_shader_mode = (shader: rl::Shader) -> void
-  unsafe
-    rl::BeginShaderMode(shader)
-
-end_shader_mode = -> void
-  unsafe
-    rl::EndShaderMode()
+draw_text_ex = (marco: ref<FrameGuard>, fuente: FontHandle, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, color: rl::Color) -> void
+  fuente.draw(marco, texto, posicion, tamano, espaciado, color)

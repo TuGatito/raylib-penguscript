@@ -1,84 +1,110 @@
 # Verificación
 
-Esta página reúne los comandos para comprobar que los bindings y las capas
-extendidas siguen funcionando.
+Esta página reúne los comandos para comprobar bindings, wrappers, contratos y
+metadata de `raylib-penguscript`.
 
-## Preparación
+## Requisitos
 
-No hay preparación de bibliotecas: las fuentes de raylib y raygui están en
-`vendor/` y se compilan desde `pengu.toml`. Solo necesitas un compilador de
-C++20, las cabeceras de desarrollo de OpenGL/X11 y `pengu` (0.4.0 o posterior).
-Si trabajas en el compilador:
-
-~~~bash
-cd /ruta/a/PenguScript
-./scripts/install.sh
-~~~
+- `pengu` 0.4.0 o posterior (en este entorno suele estar en
+  `../PenguScript/dist/pengu`; puedes pasarlo con `PENGU=/ruta/pengu`).
+- Compilador de C++20 y cabeceras de desarrollo de OpenGL/X11 en Linux.
+- No hace falta preparar `.a` ni enlaces locales: raylib `6.5-dev` y raygui
+  `5.0` están vendorizados y se compilan con `[native].c_sources`. Tampoco hay
+  scripts de instalación.
 
 ## Script principal
 
 ~~~bash
-scripts/verify.sh
+PENGU=/ruta/a/pengu scripts/verify.sh
 ~~~
 
 Ejecuta, en orden:
 
 1. `pengu fmt --check` sobre `src/`, `examples/` y `tests/`.
 2. `pengu check` sobre todos los `.pengu`.
-3. `tests/headless.pengu`.
-4. `tests/graphics.pengu` solo si hay `DISPLAY`.
+3. `scripts/check-contracts.sh`: pruebas de compilación que deben fallar
+   (constructores privados de handles/guards, ausencia de `.raw()` y de
+   `begin()` manual de render texture, constructor privado de `TextInput`).
+4. `tests/headless.pengu`.
+5. `tests/graphics.pengu` solo si hay `DISPLAY`.
 
-Variables útiles:
+Variables: `PENGU`, `PENGU_SKIP_GRAPHICS=1`, `TEST_TIMEOUT`,
+`GRAPHICS_TIMEOUT`.
 
-| Variable | Efecto |
-|----------|--------|
-| `PENGU` | Binario alternativo, por ejemplo `PENGU=./dist/pengu` |
-| `PENGU_SKIP_GRAPHICS=1` | Omite la prueba que abre ventana |
-| `TEST_TIMEOUT` | Segundos para headless (60 por defecto) |
-| `GRAPHICS_TIMEOUT` | Segundos para graphics (120 por defecto) |
-
-En una sesión sin servidor gráfico:
-
-~~~bash
-PENGU_SKIP_GRAPHICS=1 scripts/verify.sh
-~~~
-
-## Pruebas
+## Pruebas incluidas
 
 ### `tests/headless.pengu`
 
 No abre ventana. Comprueba:
 
-- `TextInput`: contenido inicial, `set`, `clear`, longitud, capacidad y límite.
+- `TextInput`: contenido inicial, `set`, `clear`, `len`, `capacity` (se mantiene
+  >= `max_len` tras `set`/`clear`), `max_len` e `is_empty`.
 - Resultados de raygui: `RESULT_*`, `is_pressed`, `is_changed`,
   `is_tab_close`.
 - `CameraRig`: construcción, `move_forward`, copia independiente, `set_fovy`,
   matrices de vista/proyección y `camera_look_at`.
 
-Salida esperada:
-
-~~~text
-headless: ok
-~~~
+Salida esperada: `headless: ok`.
 
 ### `tests/graphics.pengu`
 
-Abre una ventana de 480×320 y se cierra sola tras 20 frames. Comprueba:
+Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 
-- `ImageHandle` generado y sus dimensiones.
-- `ImageHandle.to_texture()` y la textura resultante.
-- `RenderTextureHandle` y el bloque `with`.
-- La fuente por defecto.
-- Un modelo creado desde `GenMeshCube`.
+- Imagen generada y `texture_from_image(ventana, imagen)`.
+- `RenderTextureHandle.with` con `FrameGuard` y `draw`.
+- `default_font(ventana)` y `with_font` (fuente viva durante el callback).
+- `model_from_cube`.
+- Tooltip dinámico (`set_tooltip` copia el texto) y rechazo de estilos en
+  memoria vacíos o demasiado cortos (`load_style_from_memory` devuelve
+  `false`).
 
-Salida esperada:
+Salida esperada: `graphics: ok (21 frames)` y descarga de modelo, framebuffer,
+texturas y ventana.
 
-~~~text
-graphics: ok (21 frames)
+### `scripts/check-contracts.sh`
+
+Genera archivos temporales que deben fallar en `pengu check` y termina con
+`contratos: ok`. Protege:
+
+- `raylib_ext::TextureHandle()` y `raylib_ext::FrameGuard()` privados.
+- `FontHandle.raw()` inexistente.
+- `raygui_ext::TextInput(...)` privado (se usa `text_input`).
+- `RenderTextureHandle.begin()` inexistente (se usa `with`).
+
+## Auditoría de bindings y `unsafe`
+
+~~~bash
+pengu audit
+pengu audit --unsafe
 ~~~
 
-Al final deben aparecer los mensajes de descarga del modelo, el framebuffer y
-las texturas, y `Window closed successfully`.
+`pengu audit` verifica el lock, los dos upstreams vendorizados (`raylib` y
+`raygui` con sus checksums de árbol) y los cinco `.d.pengu` generados. La
+metadata vive en `pengu.toml`:
+
+- `[binding.upstreams.raylib]`: versión `6.5-dev`, commit `881c79bf`,
+  licencia Zlib, `vendored = "vendor/raylib"`.
+- `[binding.upstreams.raygui]`: versión `5.0`, commit `020a61be`, licencia
+  Zlib, `vendored = "vendor/raygui"`.
+- `[binding.generated]`: SHA-256 de `native/raylib.d.pengu`,
+  `raymath.d.pengu`, `rcamera.d.pengu`, `rlgl.d.pengu` y `raygui.d.pengu`.
+  `native/raylib_pengu_extra.d.pengu` es el shim propio, no generado.
+
+`pengu audit --unsafe` inventaría los usos de `unsafe`/`extern`/`raw` de los
+wrappers para revisión. El shim C incluye `_Static_assert` de layout LP64 de
+las estructuras que cruza (`Image`, `Texture`, `Font`, `AudioStream`,
+`RenderTexture`, `Color`, vectores): si una cabecera cambia el ABI, la
+compilación falla. En Linux x64 con `cc`/`g++` se puede intentar además una
+pasada de sanitizers con `PENGU_CFLAGS` y `PENGU_CXXFLAGS`:
+
+~~~bash
+PENGU_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
+PENGU_CXXFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
+  pengu run tests/headless.pengu
+~~~
+
+La primera compilación con sanitizers recompila raylib y raygui desde
+`vendor/` y puede tardar varios minutos.
 
 ## Ejemplos manuales
 
@@ -92,71 +118,80 @@ pengu run examples/phase3.pengu
 pengu run examples/showcase.pengu
 ~~~
 
-`showcase.pengu` es la demo integrada: ventana, cámara 3D, modelo, textura
-generada, render texture, fuente y panel de raygui. Se cierra sola a los 240
-frames y guarda `/tmp/pengu-raylib-showcase.png`.
+Los ejemplos usan la API segura con `begin_frame()`/`FrameGuard`; los
+callbacks de `with`, `with_shader` y `with_font` reciben
+`ref<raylib_ext::FrameGuard>`.
 
-`phase0` a `phase3` se conservan como regresiones por etapa:
+## Uso desde otro proyecto
 
-| Ejemplo | Cubre |
-|---------|-------|
-| `phase0` | Copias de recursos, fuente por defecto y orden de destrucción |
-| `phase1` | Imágenes, texturas, render textures, shaders, modelos y audio |
-| `phase2` | `TextInput`, controles con `mut`, estilos e iconos |
-| `phase3` | `CameraRig`, copias y movimientos |
-
-## Comprobaciones puntuales
-
-Formato:
-
-~~~bash
-pengu fmt --check src examples tests
+~~~sh
+pengu add file:///ruta/a/raylib-penguscript --version "^0.3.0"
 ~~~
 
-Diagnósticos:
+En un proyecto nuevo, importa las rutas instaladas:
 
-~~~bash
-pengu check src examples tests
+~~~pengu
+invoke "std/raylib_penguscript/native/raylib.d" as rl
+invoke "std/raylib_penguscript/src/raylib_ext"
+invoke "std/raylib_penguscript/src/raygui_ext"
+invoke "std/raylib_penguscript/src/rcamera_ext"
 ~~~
 
-Si `pengu check` acepta directorios en tu versión, esos comandos bastan; si no,
-pasa la lista de archivos:
-
-~~~bash
-pengu check $(find src examples tests -name '*.pengu' | sort)
-~~~
+`pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila
+las fuentes vendorizadas con `[native].c_sources`. Comprueba con
+`pengu install --frozen` y `pengu audit` en el proyecto consumidor.
 
 ## Problemas frecuentes
 
 ### `cannot find -lGL` o `cannot find -lX11`
 
-Faltan las cabeceras/bibliotecas de desarrollo de OpenGL/X11 en el sistema.
-Instala los paquetes de desarrollo de tu distribución (`libgl1-mesa-dev`,
-`libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`,
-`libxi-dev` en Debian/Ubuntu).
+Instala las cabeceras y bibliotecas de desarrollo de OpenGL/X11 de tu
+distribución (por ejemplo `libgl1-mesa-dev libx11-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxi-dev`). El manifiesto enlaza esas
+bibliotecas del sistema; ya no hay `native/lib/linker` ni `.a`.
+
+### `no se pudo abrir la ventana (ya hay otra ventana activa...)`
+
+Solo puede existir un `Window` vivo por proceso. Si otro `Window` o un recurso
+GPU que lo retiene sigue vivo, el segundo constructor falla con pánico; deja
+caer el primero o declara el nuevo después de destruirlo.
+
+### `no se pudo abrir el dispositivo de audio`
+
+Igual que la ventana: `AudioDevice` es único por proceso. Los recursos de audio
+guardan `shared<AudioState>`, así que el dispositivo no se cierra hasta que se
+liberan.
 
 ### `graphics.pengu` no abre ventana
 
-Comprueba `DISPLAY`:
+Comprueba `DISPLAY`; sin sesión gráfica usa `PENGU_SKIP_GRAPHICS=1`. La prueba
+headless no necesita ventana.
 
-~~~bash
-echo "$DISPLAY"
-~~~
+### Errores de formato
 
-Si no hay sesión gráfica, usa `PENGU_SKIP_GRAPHICS=1`. La prueba headless no
-necesita ventana.
-
-### La prueba gráfica se queda abierta
-
-El ejemplo tiene un límite de frames; si se cuelga, revisa que el bucle llame a
-`end_drawing` y que `should_close` sea falso solo mientras la ventana exista.
-`scripts/verify.sh` aplica un timeout.
-
-### Errores de formato en `phase0`
-
-Los ejemplos se formatean con el mismo `pengu` que se usa para verificar. Si
+Los ejemplos se formatean con el mismo `pengu` usado para verificar. Si
 actualizas el formateador, ejecuta:
 
 ~~~bash
 pengu fmt examples/phase0.pengu
 ~~~
+
+## Referencias de seguridad
+
+- `Window`/`AudioDevice` únicos con guard atómico en C; recursos GPU y de audio
+  retienen `shared<WindowState>`/`shared<AudioState>` para ordenar su
+  destrucción antes de cerrar el contexto.
+- Handles con constructor/campos privados; solo se crean desde fábricas que
+  validan argumentos. Sin `.raw()`, sin `raw<T>` en la API segura y sin
+  constructores públicos de estados.
+- `FrameGuard`, `RenderTextureHandle.with`, `CameraRig.with`,
+  `with_shader` y `with_font` son RAII y restauran estado al salir por pánico.
+- `TextInput` mantiene buffer fijo; `value_box_float` usa temporal acotado;
+  los shims garantizan NUL.
+- `music_from_memory` copia el archivo (decodificadores retienen punteros);
+  `AudioStreamHandle.update` exige bytes PCM exactos; `load_audio_stream`
+  valida formato.
+- `set_tooltip` copia el texto; `load_style_from_memory` valida longitud y
+  firma antes de cruzar a raygui.
+- Los parsers de archivos/estilo de raylib/raygui y el código nativo de
+  terceros siguen siendo la frontera no confiable del binding.

@@ -1,16 +1,11 @@
-# `raygui_ext`: controles y buffers
+# `raygui_ext`: controles, buffers y estado con `FrameGuard`
 
-`src/raygui_ext.pengu` es una capa experimental y aditiva sobre
-`native/raygui.d.pengu`. Su objetivo es quitar de encima las partes más
-repetitivas de raygui:
-
-- Buffers `char*` gestionados por `TextInput`.
-- Controles que reciben un puntero para devolver un valor, expuestos con `mut`.
-- Resultados de raygui como bits con nombres.
-- Estilos, iconos y estados tipados.
-
-Los bindings crudos siguen intactos: cualquier `Gui*` que no esté envuelto se
-puede llamar directamente.
+`src/raygui_ext.pengu` envuelve raygui sobre `native/raygui.d.pengu` y
+`native/raylib_pengu_extra.d.pengu`. Todas las funciones que dibujan, leen
+estado global o modifican raygui reciben `marco: ref<raylib_ext::FrameGuard>`
+como primer argumento: no se puede llamar a raygui fuera de un frame activo ni
+desde un hilo sin acceso a la ventana. La API pública no expone `raw<T>`, no
+exige `unsafe` y no tiene `set_font`/`get_font` que devuelvan fuentes crudas.
 
 ## Importar
 
@@ -18,161 +13,116 @@ puede llamar directamente.
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
+invoke "../src/raylib_ext"
 invoke "../src/raygui_ext"
 ~~~
 
-`gui` solo hace falta para los enums de estilos e iconos. `raygui_ext` no
-reexporta `GuiControl`, `GuiDefaultProperty`, etc.
+`gui` solo hace falta para enums (`GuiDefaultProperty`, `GuiIconName`, etc.);
+`raygui_ext` no los reexporta.
 
 ## `TextInput`
 
-`TextInput` encapsula un `ffi::CString` y el tamaño máximo, incluido el
-terminador NUL. Se crea con la factory porque los valores por defecto de un
-constructor no se aplican:
+`TextInput` guarda un `ffi::CString` con capacidad fija `max_len` (incluido el
+NUL) y se crea con la fábrica `text_input(texto = "", max_len = 256)` porque
+el constructor es privado. Valida `max_len > 0` y que el texto inicial quepa
+en `max_len - 1` bytes.
+
+Métodos seguros sin frame: `text()`, `mut set(texto)`, `mut clear()`, `len()`,
+`capacity()`, `max_len()`, `is_empty()`. `set` y `clear` reconstruyen un
+`CString` con la misma capacidad para que raygui nunca escriba más allá del
+tamaño lógico del vector; `capacity()` se mantiene >= `max_len` tras
+`set`/`clear`.
+
+Métodos que requieren `ref<FrameGuard>`:
 
 ~~~pengu
 mut nombre = raygui_ext::text_input("PenguScript", 128)
+marco = ventana.begin_frame()
+if nombre.textbox(ref(marco), rl::Rectangle(
+  float::from(20.0), float::from(20.0), float::from(280.0), float::from(32.0)
+)) == raygui_ext::RESULT_CHANGED
+  io::println("texto: #{nombre.text()}")
 ~~~
 
-Métodos:
+| Método | Efecto |
+|--------|--------|
+| `textbox(ref<marco>, bounds, edit_mode = true) -> int` | `GuiTextBox` acotado por `max_len` |
+| `textbox_readonly(ref<marco>, bounds) -> int` | `GuiTextBox` sin edición |
+| `value_box_float(ref<marco>, bounds, texto, mut valor, edit_mode = true) -> int` | `GuiValueBoxFloat` con temporal C acotado |
+| `input_box(ref<marco>, bounds, titulo, mensaje, btn, mut boton, mut ver_secreto) -> int` | `GuiTextInputBox` con NUL garantizado |
 
-| Método | Descripción |
-|--------|-------------|
-| `text() -> string` | Contenido actual |
-| `mut set(texto)` | Reemplaza el contenido |
-| `mut clear()` | Vacía el buffer |
-| `len() -> size_t` | Longitud actual |
-| `capacity() -> size_t` | Capacidad del `CString` |
-| `max_len() -> int` | Límite configurado |
-| `is_empty() -> bool` | `len() == 0` |
-| `mut textbox(bounds, edit_mode = true) -> int` | `GuiTextBox` |
-| `mut textbox_readonly(bounds) -> int` | `GuiTextBox` sin edición |
-| `mut value_box_float(bounds, texto, mut valor, edit_mode = true) -> int` | `GuiValueBoxFloat` |
-| `mut input_box(bounds, titulo, mensaje, texto_boton, mut boton, mut ver_secreto) -> int` | `GuiTextInputBox` |
-
-`textbox` copia el buffer a un local mutable, llama a raygui y vuelve a guardar
-el resultado. `max_len` debe incluir el NUL; `text_input("x", 16)` admite hasta
-15 caracteres visibles.
+Los shims C (`rp_gui_text_box`, `rp_gui_value_box_float`,
+`rp_gui_text_input_box`) garantizan el terminador NUL y, en
+`value_box_float`, copian el valor actual a un temporal de 64 bytes (raygui
+escribe hasta 32 caracteres) y copian el resultado de vuelta sin superar
+`max_len`. Nunca se pasa a raygui un buffer con `max_len` menor que su tamaño
+real.
 
 ## Resultados
 
-Raygui devuelve un entero con bits. La capa ofrece:
+Constantes `RESULT_NONE = 0`, `RESULT_PRESSED = 1`, `RESULT_CHANGED = 2`,
+`RESULT_TAB_CLOSE = 4`; predicados puros (sin frame ni `unsafe`):
+`is_pressed`, `is_changed`, `is_tab_close`. Un resultado puede combinar bits.
 
-| Constante | Valor | Significado |
-|-----------|------:|-------------|
-| `RESULT_NONE` | 0 | Sin cambio |
-| `RESULT_PRESSED` | 1 | Pulsado |
-| `RESULT_CHANGED` | 2 | Valor cambiado |
-| `RESULT_TAB_CLOSE` | 4 | Pestaña cerrada |
+## Controles
 
-Y los predicados `is_pressed(resultado)`, `is_changed(resultado)` e
-`is_tab_close(resultado)`.
+Todas estas funciones reciben `ref<FrameGuard>` como primer argumento y
+devuelven `int`:
 
-~~~pengu
-if raygui_ext::is_changed(raygui_ext::checkbox(rect, "Activo", mut activo))
-  io::println("activo: #{activo}")
-~~~
+`label(bounds, texto)`, `button`, `label_button`, `toggle(bounds, texto, mut
+activo: bool)`, `checkbox(bounds, texto, mut marcado: bool)`,
+`combo_box(bounds, texto, mut activo: int)`, `value_box(bounds, texto, mut
+valor: int, minimo, maximo, edit_mode = false)`, `spinner`, `slider(bounds,
+izq, der, mut valor: float, minimo, maximo)`, `slider_bar`, `progress_bar`
+(valor por copia), `status_bar`, `panel`, `group_box`, `line`, `window_box`,
+`dummy_rec`, `list_view(bounds, texto, mut scroll: int, mut activo: int)`,
+`tab_bar`, `message_box(bounds, titulo, mensaje, botones, mut boton: int)`,
+`color_picker(bounds, texto, mut color: Color)`, `color_panel`,
+`color_bar_alpha(bounds, texto, mut alpha: float)`, `color_bar_hue`,
+`color_picker_hsv(bounds, texto, mut color: Vector3)`, `color_panel_hsv`.
 
-Un resultado puede combinar bits; `is_changed(6)` es verdadero.
+Los parámetros `mut` se exponen como `ref<T>` mutable sin que el llamador
+escriba `raw<T>` ni `unsafe`.
 
-## Controles con `mut`
+## Estilos, iconos, tooltip y fuente
 
-Estas funciones reciben la variable del llamador con `mut` y actualizan su
-valor. No hay que crear punteros ni envolver nada en `unsafe`:
-
-| Control | Firma abreviada |
-|---------|-----------------|
-| `toggle` | `(bounds, texto, mut activo: bool) -> int` |
-| `checkbox` | `(bounds, texto, mut marcado: bool) -> int` |
-| `combo_box` | `(bounds, texto, mut activo: int) -> int` |
-| `value_box` | `(bounds, texto, mut valor: int, min, max, edit_mode = false) -> int` |
-| `spinner` | `(bounds, texto, mut valor: int, min, max, edit_mode = false) -> int` |
-| `slider` | `(bounds, izq, der, mut valor: float, min, max) -> int` |
-| `slider_bar` | `(bounds, izq, der, mut valor: float, min, max) -> int` |
-| `list_view` | `(bounds, texto, mut scroll: int, mut activo: int) -> int` |
-| `tab_bar` | `(bounds, texto, mut scroll: int, mut activo: int) -> int` |
-| `message_box` | `(bounds, titulo, mensaje, botones, mut boton: int) -> int` |
-| `color_picker` / `color_panel` | `(bounds, texto, mut color: Color) -> int` |
-| `color_bar_alpha` / `color_bar_hue` | `(bounds, texto, mut valor: float) -> int` |
-| `color_picker_hsv` / `color_panel_hsv` | `(bounds, texto, mut color: Vector3) -> int` |
-
-El resto son funciones de dibujo sin estado:
-
-`label`, `button`, `label_button`, `progress_bar`, `status_bar`, `panel`,
-`group_box`, `line`, `window_box` y `dummy_rec`.
-
-`progress_bar` recibe el valor por copia; no modifica ninguna variable.
-
-## Estilos e iconos
+Con `ref<FrameGuard>` como primer argumento:
 
 | Grupo | Funciones |
 |-------|-----------|
 | Estilo por control | `set_control_style(control, property, valor)`, `get_control_style(control, property)` |
 | Estilo por defecto | `set_default_style(property, valor)`, `get_default_style(property)` |
-| Estado global | `set_alpha`, `set_state`, `get_state`, `enable`, `disable`, `lock`, `unlock`, `is_locked` |
-| Fuente | `set_font(fuente)`, `get_font()` |
-| Tooltip | `set_tooltip(texto)`, `enable_tooltip`, `disable_tooltip` |
-| Iconos | `set_icon_scale(escala)`, `icon_text(icono, texto)`, `draw_icon(icono, x, y, tamano_pixel, color)` |
+| Estado global | `set_alpha` (0..1), `set_state`, `get_state`, `enable`, `disable`, `lock`, `unlock`, `is_locked` |
+| Tooltip | `set_tooltip(texto)`, `enable_tooltip()`, `disable_tooltip()` |
+| Iconos | `set_icon_scale(escala > 0)`, `icon_text(icono, texto)`, `draw_icon(icono, x, y, tamano_pixel > 0, color)` |
 | Texto | `get_text_width(texto) -> int` |
-| Estilos completos | `load_style(ruta)`, `load_style_default()`, `load_style_from_memory(datos)` |
+| Estilos | `load_style(ruta)`, `load_style_default()`, `load_style_from_memory(datos: string) -> bool` |
 
-`set_control_style` y `set_default_style` hacen el cast del enum a `int` dentro
-de `unsafe`; el llamador no lo necesita.
+`set_tooltip` no guarda el puntero temporal del string: el shim C
+`rp_gui_set_tooltip` copia el texto a memoria propia y libera la copia anterior,
+porque raygui retiene el puntero hasta el siguiente tooltip.
 
-~~~pengu
-raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SIZE, 18)
-raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SPACING, 1)
-raygui_ext::draw_icon(gui::GuiIconName::ICON_INFO, 20, 20, 2, rl::BLUE)
-~~~
+Para usar una fuente de `raylib_ext` durante un callback de raygui se usa
+`raylib_ext::with_font(ref<marco>, fuente, dibujar)`, definido en
+`raylib_ext`, que mantiene vivo el `FontHandle` y restaura la fuente por
+defecto al salir. `raygui_ext` ya no acepta `rl::Font` crudo ni expone
+`get_font()`. No recargues estilos mientras la guarda de fuente está activa:
+raygui libera la fuente personalizada al cambiar de estilo y la guarda asume
+que la fuente sigue viva.
 
-## Ejemplo
+`load_style_from_memory` devuelve `false` sin llamar a raygui si `datos` mide
+menos de 12 bytes, supera `INT_MAX` o no empieza por la firma `rGS `. El
+contenido interno de un `.rgs` aceptado o de un archivo cargado con
+`load_style` lo parsea raygui: los bytes malformados son la frontera nativa no
+confiable y pueden provocar errores del parser de terceros.
 
-~~~pengu
-invoke "std/io"
-invoke "../native/raylib.d" as rl
-invoke "../native/raygui.d" as gui
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
+## Hilos y estado global
 
-main = -> void
-  ventana = raylib_ext::Window(640, 360, "raygui_ext")
-  mut activo = true
-  mut volumen = float::from(0.5)
-  mut nombre = raygui_ext::text_input("PenguScript", 64)
-
-  raygui_ext::set_default_style(gui::GuiDefaultProperty::TEXT_SIZE, 18)
-
-  while not ventana.should_close()
-    ventana.begin_drawing()
-    ventana.clear_background(rl::RAYWHITE)
-
-    raygui_ext::panel(
-      rl::Rectangle(float::from(20.0), float::from(20.0), float::from(300.0), float::from(220.0)),
-      "Controles"
-    )
-    raygui_ext::checkbox(
-      rl::Rectangle(float::from(40.0), float::from(60.0), float::from(24.0), float::from(24.0)),
-      "Activo",
-      mut activo
-    )
-    raygui_ext::slider(
-      rl::Rectangle(float::from(40.0), float::from(100.0), float::from(240.0), float::from(24.0)),
-      "0", "1", mut volumen, float::from(0.0), float::from(1.0)
-    )
-    nombre.textbox(
-      rl::Rectangle(float::from(40.0), float::from(140.0), float::from(240.0), float::from(32.0))
-    )
-
-    ventana.end_drawing()
-
-  io::println("nombre: #{nombre.text()} / activo: #{activo} / volumen: #{volumen}")
-~~~
-
-## Límites conocidos
-
-- No hay clases para cada control: son funciones y un `TextInput` con estado.
-- Los valores por defecto de constructores no se aplican; usa `text_input`.
-- Los nombres de los controles siguen la API de raygui, en minúsculas y con
-  guiones bajos (`value_box_float`, `color_picker_hsv`).
-- `raygui_ext` no reexporta enums. Invoca `native/raygui.d` con un alias para
-  estilos, iconos y estados.
+raygui mantiene estado global (estilo, tooltip, fuente, estado de controles).
+Todas sus funciones de esta capa exigen `ref<FrameGuard>`, un préstamo temporal
+que solo puede existir mientras se ejecuta un frame en el hilo propietario de
+la ventana; no se puede capturar ni enviar a otro hilo. `TextInput` en sí es un
+buffer de datos puro: `text`/`set`/`clear`/`len`/`capacity`/`max_len`/
+`is_empty` no tocan raygui y son seguros fuera de un frame; sus métodos
+`textbox`/`value_box_float`/`input_box` exigen el `FrameGuard` en el momento de
+dibujar.

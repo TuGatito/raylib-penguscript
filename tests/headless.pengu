@@ -9,7 +9,7 @@ invoke "../src/raygui_ext"
 invoke "../src/rcamera_ext"
 
 main = -> void
--- TextInput: buffer, longitud, capacidad y ciclo set/clear.
+  -- TextInput: buffer acotado, longitud, capacidad y ciclo set/clear.
   mut nombre = raygui_ext::text_input("pengu", 32)
   test::is_true(nombre.text() == "pengu", "el texto inicial no coincide")
   test::is_true(nombre.len() == size_t::from(5), "la longitud inicial no coincide")
@@ -20,10 +20,12 @@ main = -> void
   nombre.set("hola")
   test::is_true(nombre.text() == "hola", "set no actualizó el texto")
   test::is_true(nombre.len() == size_t::from(4), "set no actualizó la longitud")
+  test::is_true(nombre.capacity() >= size_t::from(32), "set redujo la capacidad del buffer")
 
   nombre.clear()
   test::is_true(nombre.is_empty(), "clear no vació el buffer")
   test::is_true(nombre.len() == size_t::from(0), "clear no puso len a cero")
+  test::is_true(nombre.capacity() >= size_t::from(32), "clear redujo la capacidad del buffer")
 
   -- Resultados de raygui: son un bitmask.
   test::is_true(raygui_ext::is_pressed(raygui_ext::RESULT_PRESSED), "pressed no detectado")

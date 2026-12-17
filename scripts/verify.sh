@@ -44,6 +44,9 @@ info "Formato"
 info "Diagnósticos"
 "$pengu" check "${fuentes[@]}"
 
+info "Contratos de compilación"
+PENGU="$pengu" scripts/check-contracts.sh
+
 info "Prueba headless"
 con_timeout "$test_timeout" "$pengu" run tests/headless.pengu
 

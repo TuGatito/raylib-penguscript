@@ -1,13 +1,23 @@
 -- Shim propio de la capa extendida (no generado por bindgen).
--- Mantiene los búferes temporales en C y evita exponer raw<T> al usuario.
+-- Mantiene los búferes temporales y los guards globales en C. Todas estas
+-- funciones se llaman solo desde los wrappers seguros, dentro de unsafe.
 
 realm raylib_pengu_extra
 
 invoke "native/raylib.d"
 
 extern "C"
-  rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string) -> raylib::Font
-  rp_update_audio_stream = (stream: raylib::AudioStream, data: string, frames: int) -> void
+  rp_window_open = (width: int, height: int, title: string) -> int
+  rp_window_close = () -> void
+  rp_audio_open = () -> int
+  rp_audio_close = () -> void
+  rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string, utf8Len: size_t) -> raylib::Font
+  rp_music_stream_from_memory = (fileType: string, data: string, dataLen: size_t) -> raylib::Music
+  rp_unload_music_stream = (music: raylib::Music) -> void
+  rp_update_audio_stream = (stream: raylib::AudioStream, data: string, dataLen: size_t, frames: int) -> void
+  rp_audio_stream_validate = (sampleRate: uint32_t, sampleSize: uint32_t, channels: uint32_t) -> int
   rp_gui_text_box = (bounds: raylib::Rectangle, text: raw<char>, textSize: int, editMode: bool) -> int
-  rp_gui_value_box_float = (bounds: raylib::Rectangle, text: string, textValue: raw<char>, value: raw<float>, editMode: bool) -> int
+  rp_gui_value_box_float = (bounds: raylib::Rectangle, text: string, textValue: raw<char>, textCapacity: int, value: raw<float>, editMode: bool) -> int
   rp_gui_text_input_box = (bounds: raylib::Rectangle, title: string, message: string, text: raw<char>, textSize: int, btnText: string, btnActive: raw<int>, secretViewActive: raw<bool>) -> int
+  rp_gui_set_tooltip = (text: string) -> void
+  rp_gui_load_style_from_memory = (data: string, dataLen: size_t) -> int

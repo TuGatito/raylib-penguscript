@@ -7,6 +7,7 @@ invoke "std/io"
 invoke "std/test"
 invoke "../native/raylib.d" as rl
 invoke "../src/raylib_ext"
+invoke "../src/raygui_ext"
 
 main = -> void
   ventana = raylib_ext::Window(480, 320, "raylib-penguscript: graphics")
@@ -17,26 +18,21 @@ main = -> void
   test::equal<int>(imagen.width(), 64, "ancho de imagen incorrecto")
   test::equal<int>(imagen.height(), 64, "alto de imagen incorrecto")
 
-  textura = imagen.to_texture()
+  textura = raylib_ext::texture_from_image(ventana, imagen)
   test::is_true(textura.is_valid(), "la textura no es válida")
   test::equal<int>(textura.width(), 64, "ancho de textura incorrecto")
   test::equal<int>(textura.height(), 64, "alto de textura incorrecto")
 
-  render = raylib_ext::render_texture(160, 100)
+  render = raylib_ext::render_texture(ventana, 160, 100)
   test::is_true(render.is_valid(), "la render texture no es válida")
   test::equal<int>(render.width(), 160, "ancho de render texture incorrecto")
   test::equal<int>(render.height(), 100, "alto de render texture incorrecto")
 
-  pintar_render = () -> void
-    raylib_ext::clear_background(rl::DARKBLUE)
-    textura.draw(48, 18, rl::WHITE)
-  render.with(pintar_render)
-
-  fuente = raylib_ext::default_font()
+  fuente = raylib_ext::default_font(ventana)
   test::is_true(fuente.is_valid(), "la fuente por defecto no es válida")
   test::is_true(fuente.glyph_count() > 0, "la fuente por defecto no tiene glifos")
 
-  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(float::from(1.0), float::from(1.0), float::from(1.0)))
+  modelo = raylib_ext::model_from_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
   test::is_true(modelo.is_valid(), "el modelo generado no es válido")
   test::is_true(modelo.mesh_count() > 0, "el modelo no tiene mallas")
 
@@ -46,11 +42,20 @@ main = -> void
     if frames > 20
       break
 
-    ventana.begin_drawing()
-    ventana.clear_background(rl::RAYWHITE)
-    textura.draw(40, 40, rl::WHITE)
-    render.draw(140, 40, rl::WHITE)
-    fuente.draw("graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
-    ventana.end_drawing()
+    marco = ventana.begin_frame()
+    test::is_false(raygui_ext::load_style_from_memory(ref(marco), ""), "estilo vacío debería rechazarse")
+    test::is_false(raygui_ext::load_style_from_memory(ref(marco), "rGS "), "estilo corto debería rechazarse")
+    raygui_ext::set_tooltip(ref(marco), "tooltip dinámico #{frames}")
+    pintar_render = (m: ref<raylib_ext::FrameGuard>) -> void
+      m.clear_background(rl::DARKBLUE)
+      textura.draw(m, 48, 18, rl::WHITE)
+    render.with(ref(marco), pintar_render)
+
+    marco.clear_background(rl::RAYWHITE)
+    textura.draw(ref(marco), 40, 40, rl::WHITE)
+    render.draw(ref(marco), 140, 40, rl::WHITE)
+    dibujar_texto = (m: ref<raylib_ext::FrameGuard>) -> void
+      fuente.draw(m, "graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
+    raylib_ext::with_font(ref(marco), fuente, dibujar_texto)
 
   io::println("graphics: ok (#{frames} frames)")

@@ -1,16 +1,10 @@
 # `rcamera_ext`: cámara 3D segura
 
-`src/rcamera_ext.pengu` envuelve las doce funciones de `native/rcamera.d.pengu`
-en un rune por valor, `CameraRig`. La API cruda exige `raw<Camera3D>` y
-`unsafe`; la capa extendida oculta esa creación de punteros y conserva la
-semántica de copia de un `Camera3D`.
-
-## Importar
-
-~~~pengu
-invoke "../native/raylib.d" as rl
-invoke "../src/rcamera_ext"
-~~~
+`src/rcamera_ext.pengu` envuelve las funciones de `native/rcamera.d.pengu`
+que reciben `raw<Camera3D>` en un rune por valor, `CameraRig`. La capa oculta
+la creación de punteros, encapsula cada llamada `extern` en `unsafe` interno y
+no expone `raw()` ni `unsafe` en su API pública. `CameraRig` es un valor puro:
+copiarlo duplica sus campos y puede moverse entre hilos sin estado compartido.
 
 ## Crear una cámara
 
@@ -24,25 +18,11 @@ mut camara = rcamera_ext::camera(
 )
 ~~~
 
-`camera(posicion, objetivo, arriba, fovy, proyeccion)` es el constructor con
-todos los campos. `proyeccion` es el entero de `CameraProjection` (`0` =
-perspectiva, `1` = ortográfica).
-
-Atajo:
-
-~~~pengu
-camara = rcamera_ext::camera_look_at(
-  rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)),
-  rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
-)
-~~~
-
-`camera_look_at` usa `up = (0, 1, 0)`, `fovy = 45` y proyección perspectiva.
+`fovy` debe ser positivo; `proyeccion` solo admite `0` (perspectiva) o `1`
+(ortográfica). `camera_look_at(posicion, objetivo)` usa `up = (0, 1, 0)`,
+`fovy = 45` y proyección perspectiva.
 
 ## Copias
-
-`CameraRig` es un valor: copiarlo duplica sus campos. Mover una copia no cambia
-la original, algo útil para previsualizar movimientos:
 
 ~~~pengu
 mut original = rcamera_ext::camera_look_at(pos, objetivo)
@@ -51,29 +31,26 @@ copia.move_forward(float::from(2.0), true)
 -- `original` conserva su posición
 ~~~
 
-No hay estado compartido ni recurso que liberar.
+No hay estado compartido ni recurso que liberar. `set_fovy` valida un ángulo
+positivo y `set_projection` valida `0`/`1`; `projection_matrix(aspecto)` valida
+un aspecto positivo.
 
 ## Consultas
 
 | Método | Devuelve |
 |--------|----------|
-| `raw()` | `raylib::Camera3D` |
 | `position()` / `target()` / `up()` | `Vector3` |
-| `fovy()` | `float` |
-| `projection()` | `int` |
+| `fovy()` / `projection()` | `float` / `int` |
 | `forward()` / `up_vector()` / `right()` | `Vector3` |
 | `view_matrix()` | `Matrix` |
 | `projection_matrix(aspecto)` | `Matrix` |
 
 ## Mutadores
 
-Los métodos `mut` se llaman sobre una variable `mut`:
-
 | Método | Efecto |
 |--------|--------|
 | `set_position(v)` | Cambia la posición |
-| `set_target(v)` | Cambia el objetivo |
-| `look_at(v)` | Apunta al objetivo |
+| `set_target(v)` / `look_at(v)` | Cambia el objetivo |
 | `set_up(v)` | Cambia el vector arriba |
 | `set_fovy(v)` | Cambia el campo de visión |
 | `set_projection(p)` | Cambia la proyección |
@@ -85,55 +62,53 @@ Los métodos `mut` se llaman sobre una variable `mut`:
 | `pitch(angulo, bloquear_vista, alrededor_del_objetivo, rotar_arriba)` | Gira en vertical |
 | `roll(angulo)` | Rota la cámara |
 
-`yaw`, `pitch` y `roll` reciben radianes.
+`yaw`, `pitch` y `roll` reciben radianes. Las operaciones de movimiento no
+validan ángulos: son transformaciones numéricas seguras; los valores no
+finitos (`NaN`/infinito) son responsabilidad del llamador como en raymath.
 
 ## Dibujar en modo 3D
 
-`begin_mode()` y `end_mode()` equivalen a `BeginMode3D`/`EndMode3D`. Para
-garantizar el cierre, usa `with`:
+No hay `begin_mode()`/`end_mode()` manuales. `with` recibe `ref<FrameGuard>`
+(garantiza un frame activo) y un callback que también recibe
+`ref<FrameGuard>`; una guarda local llama a `EndMode3D` aunque el callback
+termine por un pánico:
 
 ~~~pengu
-dibujar = () -> void
-  raylib_ext::draw_grid(20, float::from(1.0))
-  modelo.draw(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+  modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+  m.draw_grid(20, float::from(1.0))
 
-camara.with(dibujar)
+marco = ventana.begin_frame()
+camara.with(ref(marco), dibujar)
 ~~~
-
-`with` recibe `function<() -> void>`, llama a `BeginMode3D`, ejecuta el bloque y
-llama a `EndMode3D`.
 
 ## Ejemplo
 
 ~~~pengu
+invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../src/raylib_ext"
 invoke "../src/rcamera_ext"
 
 main = -> void
   ventana = raylib_ext::Window(640, 360, "rcamera_ext")
-  modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(
-    float::from(1.0), float::from(1.0), float::from(1.0)
-  ))
+  modelo = raylib_ext::model_from_cube(
+    ventana, float::from(1.0), float::from(1.0), float::from(1.0)
+  )
   mut camara = rcamera_ext::camera_look_at(
     rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)),
     rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
   )
 
-  dibujar = () -> void
-    raylib_ext::draw_grid(20, float::from(1.0))
-    modelo.draw(
-      rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)),
-      float::from(1.0),
-      rl::WHITE
-    )
+  dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+    modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+    m.draw_grid(20, float::from(1.0))
 
   while not ventana.should_close()
     camara.yaw(float::from(0.01), true)
-    ventana.begin_drawing()
-    ventana.clear_background(rl::RAYWHITE)
-    camara.with(dibujar)
-    ventana.end_drawing()
+    marco = ventana.begin_frame()
+    marco.clear_background(rl::RAYWHITE)
+    camara.with(ref(marco), dibujar)
 ~~~
 
 ## Por qué `CameraRig` y no `Camera`
@@ -147,7 +122,8 @@ renunciar a la semántica de valor.
 ## Límites conocidos
 
 - No envuelve otras cámaras de raylib (`Camera2D`) ni utilidades de `raymath`.
-- `projection` sigue siendo un `int`; para usar el enum necesitas un cast en
-  `unsafe`.
-- La creación del `raw<Camera3D>` para las llamadas crudas queda encapsulada,
-  pero `raw()` sigue disponible como escape hatch.
+- `projection` sigue siendo un `int`; para usar el enum necesitas un cast dentro
+  de `unsafe` al llamar a la API cruda.
+- La creación de `raw<Camera3D>` queda encapsulada dentro de la capa; no hay
+  `raw()` público. Para funciones de cámara no envueltas se usa
+  `native/rcamera.d` dentro de `unsafe`.

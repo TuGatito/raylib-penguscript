@@ -4,6 +4,73 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.3.0
+
+### Cambios incompatibles
+
+- Endurecimiento de la API extendida: los handles (`TextureHandle`,
+  `ImageHandle`, `RenderTextureHandle`, `FontHandle`, `ShaderHandle`,
+  `ModelHandle`, `SoundHandle`, `WaveHandle`, `MusicHandle`,
+  `AudioStreamHandle`) y los guards (`FrameGuard`, etc.) tienen campos y
+  constructores privados; los estados internos también son privados. Solo se
+  crean desde fábricas validadas.
+- Eliminados `.raw()` y las funciones que aceptaban structs nativos crudos en
+  la API segura. Conversiones equivalentes usan handles: `texture_from_image`,
+  `WaveHandle.to_sound`, `sound_from_wave`, etc. `gen_mesh_cube`/`model_from_mesh`
+  se sustituyen por `model_from_cube(ventana, ancho, alto, fondo)`.
+- Todas las fábricas GPU/audio reciben `ventana: Window` o
+  `deviceo: AudioDevice` y guardan `shared<WindowState>`/`shared<AudioState>`;
+  el recurso no puede sobrevivir a su contexto. `Window` y `AudioDevice` son
+  instancias únicas (guard atómico C).
+- Eliminados `begin_drawing`/`end_drawing`, `RenderTextureHandle.begin/end`,
+  `CameraRig.begin_mode/end_mode` y los atajos de dibujo sin guarda. Se usan
+  `Window.begin_frame()`/`FrameGuard`, `with_frame`, `RenderTextureHandle.with`,
+  `CameraRig.with`, `with_shader` y `with_font`, todos RAII.
+- Todas las operaciones de raygui reciben `ref<FrameGuard>` como primer
+  argumento; `set_font`/`get_font` se sustituyen por `raylib_ext::with_font`.
+  `raygui_ext::load_style_from_memory` devuelve `bool` y rechaza buffers cortos
+  o sin firma `rGS `.
+- `ImageHandle.to_texture` desaparece; se usa
+  `raylib_ext::texture_from_image(ventana, imagen)`.
+
+### Seguridad y correcciones
+
+- Corregida la firma ABI de `rp_load_font_ex_utf8` (faltaba `len` explícito) y
+  validados `fontSize`/longitud/codepoints en C.
+- `TextInput`: buffer de capacidad fija tras `set`/`clear` (antes el vector
+  reducía su tamaño lógico y raygui podía escribir fuera); `GuiValueBoxFloat`
+  acotado en C a un temporal de 64 bytes con copia segura; NUL garantizado en
+  todos los shims.
+- `music_from_memory` conserva una copia propia del archivo en C (los
+  decodificadores de raylib retienen punteros al búfer original) y el
+  destructor la libera; `AudioStreamHandle.update` valida la longitud PCM exacta
+  y `load_audio_stream` valida tasa, `sampleSize` (8/16/32) y canales (1..8).
+- Validaciones de fábricas/mutadores: dimensiones `1..16384`, `checks_x/y > 0`,
+  `factor` de ruido `0..1`, formato `1..25`, `fovy > 0`, proyección `0/1`,
+  volúmenes/pitch/pan/seek/aspecto, rutas no vacías y longitudes de buffers.
+- `set_tooltip` copia el texto en C para evitar el puntero colgante que raygui
+  retenía; `load_style_from_memory` valida cabecera antes de cruzar a raygui.
+- `rp_window_open`/`rp_window_close` y `rp_audio_open`/`rp_audio_close` usan
+  flags atómicos para impedir dobles aperturas/cierres y permitir orden seguro
+  de destrucción mediante los estados compartidos de recursos.
+- Shim C con `_Static_assert` de ABI LP64 para las estructuras cruzadas.
+- Higiene de `unsafe`: bloques reducidos a llamadas extern/raw/casts que los
+  requieren; `is_pressed`/resultados y operaciones seguras ya no usan `unsafe`.
+
+### Añadido
+
+- `Window.with_frame`, `FrameGuard` con `clear_background`/`draw_text`/
+  `draw_grid`, `raylib_ext::draw_text_ex`, `with_shader`, `with_font`,
+  `image_from_memory` y `model_from_cube`.
+- `scripts/check-contracts.sh` (pruebas de compilación que deben fallar:
+  constructores privados, ausencia de `.raw()`/`begin()` manual) integrado en
+  `scripts/verify.sh`.
+- `tests/graphics.pengu` prueba estilos inválidos, tooltip dinámico y
+  `with_font`; `tests/headless.pengu` verifica que `TextInput` conserva
+  capacidad tras `set`/`clear`.
+- Documentación actualizada con ownership, contexto, hilos, errores, parsers
+  nativos, ABI, verificación y límites.
+
 ## 0.2.0
 
 ### Cambios incompatibles

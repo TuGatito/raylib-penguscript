@@ -1,14 +1,10 @@
-# `raylib_ext`: recursos con ciclo de vida
+# `raylib_ext`: recursos con contexto y guards RAII
 
-`src/raylib_ext.pengu` es una capa experimental y aditiva sobre
-`native/raylib.d.pengu`. Envuelve los recursos que raylib obliga a liberar con
-`Unload*`, para que el último wrapper vivo se encargue de hacerlo.
-
-No sustituye a los bindings crudos. Cada wrapper expone `.raw()` como préstamo
-del handle nativo; la API pública de esta capa no exige `unsafe` ni acepta
-`raw<T>` en sus parámetros. Los datos binarios se pasan como `string` y su
-longitud se deriva automáticamente. Las funciones `raylib::*` que no tengan
-método propio se pueden llamar dentro de `unsafe` desde el consumidor.
+`src/raylib_ext.pengu` envuelve los recursos de raylib que requieren
+`Unload*`/`Close*`, valida las precondiciones y ata su vida a la ventana o al
+dispositivo de audio que los creó. La API pública no expone `raw<T>`, no exige
+`unsafe` y no ofrece `.raw()`; para funciones no envueltas se usa la API cruda
+de `native/raylib.d` dentro de `unsafe`.
 
 ## Importar
 
@@ -17,222 +13,162 @@ invoke "../native/raylib.d" as rl
 invoke "../src/raylib_ext"
 ~~~
 
-El alias `rl` evita escribir `raylib::` en cada tipo. Los ejemplos del
-repositorio usan rutas relativas porque viven dentro de él; en un proyecto
-externo se ajusta la ruta al paquete.
+En un proyecto consumidor se usa la ruta instalada:
+`invoke "std/raylib_penguscript/native/raylib.d" as rl` y
+`invoke "std/raylib_penguscript/src/raylib_ext"`.
 
-## Ciclo de vida y copias
+## Contexto, ownership e hilos
 
-Cada recurso tiene un `*State` interno con el `handle` de raylib y un
-`destructor`. El wrapper guarda `shared<State>`:
+- `Window(ancho, alto, titulo)` abre la única ventana del proceso. Si ya hay
+  una abierta o falla GLFW/OpenGL, la construcción falla con un pánico claro.
+  Copiar un `Window` comparte su `WindowState`; el `CloseWindow` se ejecuta
+  cuando muere la última copia y ya no quedan recursos que lo retengan.
+- `AudioDevice()` abre el único dispositivo de audio del proceso con la misma
+  regla de instancia única.
+- `load_texture`, `render_texture`, `load_font`, `load_shader`, `load_model`,
+  `texture_from_image`, etc. reciben `ventana: Window` (o `deviceo:
+  AudioDevice` para sonido/música/streams) y guardan internamente un
+  `shared<WindowState>`/`shared<AudioState>`. Por eso un recurso no puede
+  sobrevivir a la ventana/dispositivo que lo creó.
+- Los handles (`TextureHandle`, `FontHandle`, ...) solo tienen constructor
+  privado y campos privados; copiarlos comparte el estado y el último los
+  libera. No se pueden forjar desde handles nativos ni crear con constructores
+  públicos.
+- `Window`, `AudioDevice` y los handles que guardan su contexto no son
+  `Send`: las operaciones de dibujo/audio están atadas al hilo propietario del
+  contexto (OpenGL/raylib usan estado global no concurrente). `CameraRig` es un
+  valor puro copiable.
 
-- Copiar un wrapper comparte el mismo recurso.
-- El recurso se libera cuando muere la última copia.
-- Mover un wrapper no cambia el recurso.
-- El orden de destrucción es el inverso al de declaración.
+## Ventana, frames y dibujo
 
-Declara primero los recursos globales (`Window`, `AudioDevice`) y después los
-recursos que dependen de ellos:
+| Miembro | Efecto |
+|----------|---------|
+| `Window(ancho, alto, titulo)` | Abre la ventana (pánico si falla o ya existe) |
+| `is_ready()`, `should_close()` | Estado de la ventana |
+| `set_target_fps(fps)` | Valida `fps > 0` |
+| `take_screenshot(ruta)` | Guarda una captura; valida ruta no vacía |
+| `begin_frame() -> FrameGuard` | Empieza un frame; `EndDrawing` se ejecuta en el destructor |
+| `with_frame(dibujar)` | Crea un `FrameGuard` local y llama a `dibujar(ref(marco))` |
 
-~~~pengu
-ventana = raylib_ext::Window(800, 450, "orden")
-audio = raylib_ext::AudioDevice()
-textura = raylib_ext::load_texture("imagen.png")
-~~~
+`FrameGuard` es un rune no copiable con constructor privado. Sus métodos
+`clear_background(color)`, `draw_text(texto, x, y, tamano, color)` y
+`draw_grid(divisiones, espaciado)` validan sus argumentos. Los métodos de
+dibujo de los recursos y de raygui reciben `ref<FrameGuard>` para garantizar
+que hay un frame activo en ese hilo.
 
-Al terminar `main`, `textura` se libera antes que `audio`, y `audio` antes que
-`ventana`.
+`RenderTextureHandle.with(ref(marco), dibujar)`, `CameraRig.with(...)`,
+`raylib_ext::with_shader(...)` y `raylib_ext::with_font(...)` usan guardas
+locales RAII: llaman a `EndTextureMode`, `EndMode3D`, `EndShaderMode` o
+restauran la fuente por defecto aunque el callback salga por un pánico.
 
-## Ventana
+## Imágenes
 
-| Método | Descripción |
-|--------|-------------|
-| `is_ready() -> bool` | La ventana está inicializada |
-| `should_close() -> bool` | El usuario pidió cerrar |
-| `set_target_fps(fps)` | FPS objetivo |
-| `begin_drawing()` / `end_drawing()` | Delimitan el frame |
-| `clear_background(color)` | Limpia el framebuffer |
-| `take_screenshot(ruta)` | Guarda una captura |
+`ImageHandle` es memoria CPU; no necesita `Window` para crearse o destruirse.
+Métodos: `is_valid`, `width`, `height`, `format`, `duplicate`,
+`save(ruta) -> bool`, `save_as_code(ruta) -> bool`. No tiene `.raw()`.
 
-El constructor es `Window(ancho, alto, titulo)`. El destructor llama a
-`CloseWindow`.
+Fábricas: `load_image(ruta)`, `image_from_memory(tipo, datos: string)`,
+`image_from_texture(ventana, textura)`, `image_from_screen(ventana)`,
+`gen_image_color`, `gen_image_checked`, `gen_image_white_noise`,
+`gen_image_perlin_noise`, `gen_image_cellular`, `gen_image_text`.
 
-## Imágenes y texturas
+Las dimensiones deben estar entre `1` y `16384`; en `gen_image_checked`,
+`checks_x`/`checks_y > 0`; en `gen_image_white_noise`, `factor` en `0..1`; en
+`gen_image_cellular`, `tamano_celda > 0`. Los datos de imagen en memoria se
+pasan como `string` y se valida que no estén vacíos ni excedan `int`.
 
-`ImageHandle` es una imagen en RAM; `TextureHandle` es una textura en GPU.
-`ImageHandle.to_texture()` sube la imagen y devuelve una textura independiente.
+## Texturas y render textures
 
-### `ImageHandle`
+`TextureHandle`: `is_valid`, `id`, `width`, `height`, `format`, `draw`,
+`draw_v`, `draw_ex`, `draw_rec`, `draw_pro` (todos los de dibujo reciben
+`ref<FrameGuard>`). Fábricas: `texture_from_image(ventana, imagen)` y
+`load_texture(ventana, ruta)`.
 
-Métodos: `raw`, `is_valid`, `width`, `height`, `format`, `duplicate`,
-`to_texture`, `save(ruta) -> bool`, `save_as_code(ruta) -> bool`.
-
-Factories:
-
-| Factory | Equivalente crudo |
-|---------|-------------------|
-| `load_image(ruta)` | `LoadImage` |
-| `image_from_texture(textura)` | `LoadImageFromTexture` |
-| `image_from_screen()` | `LoadImageFromScreen` |
-| `gen_image_color(ancho, alto, color)` | `GenImageColor` |
-| `gen_image_checked(ancho, alto, checks_x, checks_y, a, b)` | `GenImageChecked` |
-| `gen_image_white_noise(ancho, alto, factor)` | `GenImageWhiteNoise` |
-| `gen_image_perlin_noise(ancho, alto, ox, oy, escala)` | `GenImagePerlinNoise` |
-| `gen_image_cellular(ancho, alto, tamano_celda)` | `GenImageCellular` |
-| `gen_image_text(ancho, alto, texto)` | `GenImageText` |
-
-### `TextureHandle`
-
-Métodos: `raw`, `is_valid`, `id`, `width`, `height`, `format`, `draw`,
-`draw_v`, `draw_ex`, `draw_rec`, `draw_pro`.
-
-Factories: `load_texture(ruta)` y `texture_from_image(imagen)`.
-
-~~~pengu
-imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::SKYBLUE, rl::DARKBLUE)
-textura = imagen.to_texture()
-textura.draw(20, 20)
-~~~
-
-## Render textures
-
-`RenderTextureHandle` encapsula el framebuffer, su textura de color y su
-profundidad. Se libera con `UnloadRenderTexture`.
-
-Métodos: `raw`, `texture_raw`, `is_valid`, `width`, `height`, `begin`, `end`,
-`with`, `draw`.
-
-`with` recibe un bloque y garantiza `EndTextureMode`:
+`RenderTextureHandle`: `is_valid`, `width`, `height`,
+`with(ref<marco>, dibujar)`, `draw(ref<marco>, x, y, tint)`.
+Fábricas: `render_texture(ventana, ancho, alto)` y
+`render_texture_ex(ventana, ancho, alto, formato)` con dimensiones `1..16384` y
+`PixelFormat` `1..25`.
 
 ~~~pengu
-render = raylib_ext::render_texture(320, 180)
-
-dibujar = () -> void
-  raylib_ext::clear_background(rl::DARKBLUE)
-  textura.draw(20, 20)
-  raylib_ext::draw_text("render texture", 20, 140, 20, rl::RAYWHITE)
-
-render.with(dibujar)
-render.draw(40, 410)
+render = raylib_ext::render_texture(ventana, 320, 180)
+dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+  m.clear_background(rl::DARKBLUE)
+  textura.draw(m, 20, 20)
+raylib_ext::with_frame((m: ref<raylib_ext::FrameGuard>) -> void
+  render.with(m, dibujar)
+  render.draw(m, 40, 410))
 ~~~
 
-`draw` usa la orientación correcta de raylib (la textura de un framebuffer
-está invertida en Y).
+## Fuentes y shaders
 
-Factories: `render_texture(ancho, alto)` y
-`render_texture_ex(ancho, alto, formato)`.
+`FontHandle`: `is_valid`, `base_size`, `glyph_count`,
+`measure(texto, tamano, espaciado)`, `draw(ref<marco>, texto, posicion,
+tamano, espaciado, tint)`. Fábricas: `default_font(ventana)`,
+`load_font(ventana, ruta, tamano)`, `load_font_ex(ventana, ruta, tamano,
+caracteres: string)` (UTF-8; vacío = juego por defecto), `font_from_image`
+(requiere `primer_caracter >= 0`). `load_font_ex` pasa la longitud explícita
+al shim C. La fuente por defecto tiene `owned = false` y nunca se descarga.
 
-## Fuentes
+`with_font(ref<marco>, fuente, dibujar)`: instala la fuente en raygui durante
+el callback y restaura la fuente por defecto al salir; el `FontHandle`
+permanece vivo durante la guarda. No recargues estilos dentro del callback.
 
-`FontHandle` puede ser propietario o una vista de la fuente por defecto.
-
-Métodos: `raw`, `is_valid`, `base_size`, `glyph_count`,
-`measure(texto, tamano, espaciado) -> Vector2`,
-`draw(texto, posicion, tamano, espaciado, tint)`.
-
-Factories: `default_font()`, `load_font(ruta, tamano)`,
-`load_font_ex(ruta, tamano, caracteres)` (donde `caracteres` es un string UTF-8
-con los caracteres a incluir; vacío usa el juego por defecto) y
-`font_from_image(imagen, clave, primer_caracter)`.
-
-`default_font()` no descarga la fuente: su estado interno tiene `owned = false`.
-El resto de fuentes se descargan con `UnloadFont`.
-
-## Shaders
-
-`ShaderHandle` libera el programa con `UnloadShader` cuando es válido.
-
-Métodos: `raw`, `is_valid`, `id`, `location(nombre)`,
-`location_attrib(nombre)`. Factories: `load_shader(vs, fs)` y
-`shader_from_memory(codigo_vs, codigo_fs)`.
-
-No hay wrapper para el shader por defecto de raylib; usa `rl::*` o el shader
-que cargues explícitamente.
+`ShaderHandle`: `is_valid`, `id`, `location(nombre)`,
+`location_attrib(nombre)`. Fábricas: `load_shader(ventana, vs, fs)`,
+`shader_from_memory(ventana, codigo_vs, codigo_fs)`. Modo seguro:
+`with_shader(ref<marco>, shader, dibujar)` con guarda RAII.
 
 ## Modelos
 
-`ModelHandle` es dueño del modelo, sus mallas y sus materiales. No envuelvas
-por separado una malla que hayas pasado a `model_from_mesh`: el modelo la
-liberará.
-
-Métodos: `raw`, `is_valid`, `mesh_count`, `material_count`, `draw`,
-`draw_ex`, `draw_wires`, `draw_wires_ex`.
-
-Factories: `load_model(ruta)` y `model_from_mesh(malla)`.
-
-~~~pengu
-modelo = raylib_ext::model_from_mesh(raylib_ext::gen_mesh_cube(
-  float::from(1.0), float::from(1.0), float::from(1.0)
-))
-modelo.draw(
-  rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)),
-  float::from(1.0),
-  rl::SKYBLUE
-)
-~~~
-
-Los literales de `float` necesitan `float::from(...)` cuando el parámetro es
-`float`; por eso los ejemplos escriben `float::from(1.0)`.
+`ModelHandle`: `is_valid`, `mesh_count`, `material_count`, `draw`,
+`draw_ex`, `draw_wires`, `draw_wires_ex` (reciben `ref<FrameGuard>`).
+Fábricas: `load_model(ventana, ruta)` y
+`model_from_cube(ventana, ancho, alto, fondo)`. Esta última genera la malla y
+crea el modelo en la misma operación, sin exponer un `Mesh` crudo con
+ownership ambiguo; el modelo libera la malla al destruirse.
 
 ## Audio
 
-Declara `AudioDevice` antes de crear sonidos, músicas o streams, y mantenlo vivo
-hasta que mueran.
+`AudioDevice`: `is_ready()`, `set_master_volume(volumen)` (`0..1`).
 
-`AudioDevice`: `is_ready()`, `set_master_volume(volumen)`.
+- `WaveHandle` (CPU, sin contexto): `is_valid`, `frame_count`, `sample_rate`,
+  `channels`, `to_sound(deviceo)`, `save(ruta)`. Fábricas `load_wave(ruta)` y
+  `wave_from_memory(tipo, datos: string)`; `datos` no vacío y <= `int`.
+- `SoundHandle`: `is_valid`, `play`, `stop`, `pause`, `resume`, `is_playing`,
+  `set_volume`/`set_pan` (`0..1`/`-1..1`), `set_pitch` (>0). Fábricas
+  `load_sound(deviceo, ruta)`, `sound_from_wave(deviceo, onda)`,
+  `WaveHandle.to_sound(deviceo)`.
+- `MusicHandle`: `is_valid`, `play`, `update`, `stop`, `pause`, `resume`,
+  `is_playing`, `seek` (>=0), `set_volume`/`set_pan`/`set_pitch`,
+  `time_length`, `time_played`. Fábricas `load_music(deviceo, ruta)` y
+  `music_from_memory(deviceo, tipo, datos: string)`. La versión en memoria
+  conserva una copia propia del archivo en C porque los decodificadores de
+  raylib retienen punteros al búfer original; el destructor libera la copia y
+  descarga la música.
+- `AudioStreamHandle`: `is_valid`, `play`, `pause`, `resume`, `stop`,
+  `is_playing`, `is_processed`, `set_volume`/`set_pan`/`set_pitch`,
+  `update(datos: string, frames: int)`. Fábrica
+  `load_audio_stream(deviceo, sample_rate, sample_size, canales)` con tasa
+  `1..192000`, `sample_size` en `{8, 16, 32}` y `canales` en `1..8`.
+  `update` exige `frames > 0` y que la longitud de `datos` sea exactamente
+  `frames * canales * (sample_size / 8)`; el shim C vuelve a validarlo antes
+  de copiar.
 
-`SoundHandle`: `raw`, `is_valid`, `play`, `stop`, `pause`, `resume`,
-`is_playing`, `set_volume`, `set_pitch`, `set_pan`. Factories:
-`load_sound(ruta)` y `sound_from_wave(onda)`. La onda no se transfiere.
+## Errores, pánicos y parsers nativos
 
-`WaveHandle`: `raw`, `is_valid`, `frame_count`, `sample_rate`, `channels`,
-`to_sound`, `save(ruta)`. Factories: `load_wave(ruta)` y
-`wave_from_memory(tipo, datos)`.
+Las precondiciones inválidas fallan con `assert::fail` (pánico con mensaje)
+antes de cruzar la frontera C. Los fallos de carga de archivos de raylib
+devuelven handles con `is_valid() == false` (los destructores no descargan
+recursos inválidos). Los decodificadores de imágenes/audio/fuentes y el parser
+de estilos de raylib/raygui son código nativo de terceros: los bytes
+malformados siguen siendo la frontera de confianza no verificada por
+PenguScript.
 
-`MusicHandle`: `raw`, `is_valid`, `play`, `update`, `stop`, `pause`, `resume`,
-`is_playing`, `seek`, `set_volume`, `set_pitch`, `set_pan`, `time_length`,
-`time_played`. `update` debe llamarse una vez por frame mientras suena.
-Factories: `load_music(ruta)` y `music_from_memory(tipo, datos)`.
+## Límites
 
-`AudioStreamHandle`: `raw`, `is_valid`, `play`, `pause`, `resume`, `stop`,
-`is_playing`, `is_processed`, `set_volume`, `set_pitch`, `set_pan`,
-`update(datos, frames)`. Factory:
-`load_audio_stream(sample_rate, sample_size, canales)`.
-
-## Atajos de dibujo
-
-Para no obligar al consumidor a abrir bloques `unsafe`, la capa ofrece
-`clear_background(color)`, `draw_text(texto, x, y, tamano, color)`,
-`draw_text_ex(fuente, texto, posicion, tamano, espaciado, color)`,
-`draw_grid(divisiones, espaciado)`, `gen_mesh_cube(ancho, alto, fondo)`,
-`begin_shader_mode(shader)` y `end_shader_mode()`.
-
-## Ejemplo mínimo
-
-~~~pengu
-invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
-
-main = -> void
-  ventana = raylib_ext::Window(640, 360, "raylib_ext")
-  imagen = raylib_ext::gen_image_checked(
-    64, 64, 8, 8, rl::SKYBLUE, rl::DARKBLUE
-  )
-  textura = imagen.to_texture()
-
-  while not ventana.should_close()
-    ventana.begin_drawing()
-    ventana.clear_background(rl::RAYWHITE)
-    textura.draw(20, 20)
-    ventana.end_drawing()
-~~~
-
-## Límites conocidos
-
-- No hay `MaterialHandle` ni `MeshHandle`. `ModelHandle` cubre el caso normal;
-  para mallas sueltas usa `raylib::*` y libera a mano.
-- Los nombres `TextureHandle`, `FontHandle`, etc. son provisionales. El
-  compilador reduce los tipos importados cualificados a su nombre simple, así
-  que un wrapper local llamado `Texture` chocaría con `raylib::Texture`.
-- La capa no envuelve las 620 funciones de raylib: solo recursos y las
-  operaciones más habituales. `.raw()` es la salida para el resto.
+No hay `MaterialHandle`/`MeshHandle` ni wrappers para todas las funciones
+avanzadas (uniformes, materiales, configuración previa a `InitWindow`, etc.).
+Para eso se usa `native/raylib.d` dentro de `unsafe`; la API segura cubre los
+recursos y las operaciones habituales. El paquete está verificado en Linux x64
+LP64; el binding generado no promete otras ABI.
