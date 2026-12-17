@@ -34,10 +34,11 @@ En un proyecto consumidor se usa la ruta instalada:
   privado y campos privados; copiarlos comparte el estado y el último los
   libera. No se pueden forjar desde handles nativos ni crear con constructores
   públicos.
-- `Window`, `AudioDevice` y los handles que guardan su contexto no son
-  `Send`: las operaciones de dibujo/audio están atadas al hilo propietario del
-  contexto (OpenGL/raylib usan estado global no concurrente). `CameraRig` es un
-  valor puro copiable.
+- `Window`, `AudioDevice`, los handles y los guards no son `Send`: las
+  operaciones de dibujo/audio están atadas al hilo propietario del contexto
+  (OpenGL/raylib usan estado global no concurrente). `CameraRig` es un valor
+  puro copiable, pero el checker también lo rechaza conservadoramente al
+  contener tipos importados de los bindings.
 
 ## Ventana, frames y dibujo
 
@@ -115,11 +116,14 @@ tamano, espaciado, tint)`. Fábricas: `default_font(ventana)`,
 `load_font(ventana, ruta, tamano)`, `load_font_ex(ventana, ruta, tamano,
 caracteres: string)` (UTF-8; vacío = juego por defecto), `font_from_image`
 (requiere `primer_caracter >= 0`). `load_font_ex` pasa la longitud explícita
-al shim C. La fuente por defecto tiene `owned = false` y nunca se descarga.
+al shim C, que valida UTF-8 estricto y devuelve una fuente inválida ante
+secuencias malformadas. La fuente por defecto tiene `owned = false` y nunca se
+descarga.
 
 `with_font(ref<marco>, fuente, dibujar)`: instala la fuente en raygui durante
 el callback y restaura la fuente por defecto al salir; el `FontHandle`
-permanece vivo durante la guarda. No recargues estilos dentro del callback.
+permanece vivo durante la guarda. Cargar o restablecer estilos dentro del
+callback falla con un pánico antes de cruzar a raygui.
 
 `ShaderHandle`: `is_valid`, `id`, `location(nombre)`,
 `location_attrib(nombre)`. Fábricas: `load_shader(ventana, vs, fs)`,

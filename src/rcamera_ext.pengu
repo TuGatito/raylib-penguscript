@@ -1,15 +1,15 @@
 -- Capa extendida segura de rcamera.
 --
 -- `native/rcamera.d` recibe `raw<Camera3D>` y obliga a `unsafe`. `CameraRig`
--- guarda la cámara por valor y expone métodos seguros; la API pública no
--- expone `raw<T>` ni exige `unsafe`. Es un valor puro y copiable.
+-- guarda la cámara por valor y delega las operaciones en el shim C, que usa
+-- punteros internamente; la API pública no expone `raw<T>` ni exige `unsafe`.
+-- Es un valor puro y copiable.
 
 realm rcamera_ext
 
 invoke "std/assert"
 invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm
-invoke "../native/rcamera.d" as cam
 invoke "../native/raylib_pengu_extra.d" as rlx
 invoke "../src/raylib_ext" as ext
 
@@ -77,77 +77,72 @@ enchanting CameraRig
     @_camera.projection = tipo
 
   forward = -> rl::Vector3
-    mut local = @_camera
     resultado = unsafe
-      cam::GetCameraForward(raw<rl::Camera3D>(ref(local)))
+      rlx::rp_camera_forward(@_camera)
     resultado
 
   up_vector = -> rl::Vector3
-    mut local = @_camera
     resultado = unsafe
-      cam::GetCameraUp(raw<rl::Camera3D>(ref(local)))
+      rlx::rp_camera_up(@_camera)
     resultado
 
   right = -> rl::Vector3
-    mut local = @_camera
     resultado = unsafe
-      cam::GetCameraRight(raw<rl::Camera3D>(ref(local)))
+      rlx::rp_camera_right(@_camera)
     resultado
 
   mut move_forward = (distancia: float, en_plano_mundial: bool) -> void
     mut local = @_camera
     unsafe
-      cam::CameraMoveForward(raw<rl::Camera3D>(ref(local)), distancia, en_plano_mundial)
+      local = rlx::rp_camera_move_forward(@_camera, distancia, en_plano_mundial)
     @_camera = local
 
   mut move_up = (distancia: float) -> void
     mut local = @_camera
     unsafe
-      cam::CameraMoveUp(raw<rl::Camera3D>(ref(local)), distancia)
+      local = rlx::rp_camera_move_up(@_camera, distancia)
     @_camera = local
 
   mut move_right = (distancia: float, en_plano_mundial: bool) -> void
     mut local = @_camera
     unsafe
-      cam::CameraMoveRight(raw<rl::Camera3D>(ref(local)), distancia, en_plano_mundial)
+      local = rlx::rp_camera_move_right(@_camera, distancia, en_plano_mundial)
     @_camera = local
 
   mut move_to_target = (distancia: float) -> void
     mut local = @_camera
     unsafe
-      cam::CameraMoveToTarget(raw<rl::Camera3D>(ref(local)), distancia)
+      local = rlx::rp_camera_move_to_target(@_camera, distancia)
     @_camera = local
 
   mut yaw = (angulo: float, alrededor_del_objetivo: bool) -> void
     mut local = @_camera
     unsafe
-      cam::CameraYaw(raw<rl::Camera3D>(ref(local)), angulo, alrededor_del_objetivo)
+      local = rlx::rp_camera_yaw(@_camera, angulo, alrededor_del_objetivo)
     @_camera = local
 
   mut pitch = (angulo: float, bloquear_vista: bool, alrededor_del_objetivo: bool, rotar_arriba: bool) -> void
     mut local = @_camera
     unsafe
-      cam::CameraPitch(raw<rl::Camera3D>(ref(local)), angulo, bloquear_vista, alrededor_del_objetivo, rotar_arriba)
+      local = rlx::rp_camera_pitch(@_camera, angulo, bloquear_vista, alrededor_del_objetivo, rotar_arriba)
     @_camera = local
 
   mut roll = (angulo: float) -> void
     mut local = @_camera
     unsafe
-      cam::CameraRoll(raw<rl::Camera3D>(ref(local)), angulo)
+      local = rlx::rp_camera_roll(@_camera, angulo)
     @_camera = local
 
   view_matrix = -> rl::Matrix
-    mut local = @_camera
     resultado = unsafe
-      cam::GetCameraViewMatrix(raw<rl::Camera3D>(ref(local)))
+      rlx::rp_camera_view_matrix(@_camera)
     resultado
 
   projection_matrix = (aspecto: float) -> rl::Matrix
     if aspecto <= float::from(0.0)
       assert::fail("CameraRig.projection_matrix necesita un aspecto positivo")
-    mut local = @_camera
     resultado = unsafe
-      cam::GetCameraProjectionMatrix(raw<rl::Camera3D>(ref(local)), aspecto)
+      rlx::rp_camera_projection_matrix(@_camera, aspecto)
     resultado
 
   -- Dibuja en modo 3D con guarda RAII: EndMode3D se ejecuta incluso si el

@@ -1,6 +1,7 @@
 -- Shim propio de la capa extendida (no generado por bindgen).
--- Mantiene los búferes temporales y los guards globales en C. Todas estas
--- funciones se llaman solo desde los wrappers seguros, dentro de unsafe.
+-- Mantiene los búferes temporales, las operaciones de cámara por valor y los
+-- guards globales en C. Todas estas funciones se llaman solo desde los
+-- wrappers seguros, dentro de unsafe.
 
 realm raylib_pengu_extra
 
@@ -21,6 +22,18 @@ extern "C"
   rp_shader_mode_end = () -> void
   rp_gui_font_begin = (font: raylib::Font) -> int
   rp_gui_font_end = () -> void
+  rp_camera_forward = (camera: raylib::Camera3D) -> raylib::Vector3
+  rp_camera_up = (camera: raylib::Camera3D) -> raylib::Vector3
+  rp_camera_right = (camera: raylib::Camera3D) -> raylib::Vector3
+  rp_camera_move_forward = (camera: raylib::Camera3D, distance: float, moveInWorldPlane: bool) -> raylib::Camera3D
+  rp_camera_move_up = (camera: raylib::Camera3D, distance: float) -> raylib::Camera3D
+  rp_camera_move_right = (camera: raylib::Camera3D, distance: float, moveInWorldPlane: bool) -> raylib::Camera3D
+  rp_camera_move_to_target = (camera: raylib::Camera3D, distance: float) -> raylib::Camera3D
+  rp_camera_yaw = (camera: raylib::Camera3D, angle: float, rotateAroundTarget: bool) -> raylib::Camera3D
+  rp_camera_pitch = (camera: raylib::Camera3D, angle: float, lockView: bool, rotateAroundTarget: bool, rotateUp: bool) -> raylib::Camera3D
+  rp_camera_roll = (camera: raylib::Camera3D, angle: float) -> raylib::Camera3D
+  rp_camera_view_matrix = (camera: raylib::Camera3D) -> raylib::Matrix
+  rp_camera_projection_matrix = (camera: raylib::Camera3D, aspect: float) -> raylib::Matrix
   rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string, utf8Len: size_t) -> raylib::Font
   rp_music_stream_from_memory = (fileType: string, data: string, dataLen: size_t) -> raylib::Music
   rp_unload_music_stream = (music: raylib::Music) -> void

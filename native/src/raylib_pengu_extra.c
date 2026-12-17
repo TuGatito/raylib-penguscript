@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "raylib.h"
+#include "rcamera.h"
 #include "raygui.h"
 
 #include <stddef.h>
@@ -30,7 +31,16 @@ _Static_assert(offsetof(AudioStream, sampleRate) == 16 && offsetof(AudioStream, 
 _Static_assert(sizeof(RenderTexture) == 44, "ABI RenderTexture");
 _Static_assert(offsetof(RenderTexture, texture) == 4 && offsetof(RenderTexture, depth) == 24, "ABI RenderTexture campos");
 _Static_assert(sizeof(Color) == 4, "ABI Color");
-_Static_assert(sizeof(Vector2) == 8 && sizeof(Vector3) == 12, "ABI vectores");
+_Static_assert(sizeof(Vector2) == 8 && sizeof(Vector3) == 12 && sizeof(Vector4) == 16, "ABI vectores");
+_Static_assert(sizeof(Matrix) == 64 && sizeof(Rectangle) == 16, "ABI Matrix/Rectangle");
+_Static_assert(sizeof(Camera3D) == 44 && offsetof(Camera3D, fovy) == 36 && offsetof(Camera3D, projection) == 40, "ABI Camera3D");
+_Static_assert(sizeof(Camera2D) == 24, "ABI Camera2D");
+_Static_assert(sizeof(Mesh) == 120 && sizeof(Shader) == 16 && sizeof(Material) == 40, "ABI Mesh/Shader/Material");
+_Static_assert(sizeof(Model) == 136 && sizeof(ModelAnimation) == 48, "ABI Model/ModelAnimation");
+_Static_assert(sizeof(Ray) == 24 && sizeof(RayCollision) == 32 && sizeof(BoundingBox) == 24, "ABI Ray/BoundingBox");
+_Static_assert(sizeof(Wave) == 24 && sizeof(Sound) == 40 && sizeof(Music) == 56, "ABI Wave/Sound/Music");
+_Static_assert(offsetof(Music, ctxData) == 48, "ABI Music ctxData");
+_Static_assert(sizeof(GuiStyleProp) == 8, "ABI GuiStyleProp");
 #endif
 
 // ---------------------------------------------------------------------------
@@ -163,26 +173,97 @@ void rp_gui_font_end(void) {
 }
 
 // ---------------------------------------------------------------------------
+// Cámara: operaciones por valor (evita raw<Camera3D> en los wrappers)
+// ---------------------------------------------------------------------------
+
+Vector3 rp_camera_forward(Camera3D camera) {
+    return GetCameraForward(&camera);
+}
+
+Vector3 rp_camera_up(Camera3D camera) {
+    return GetCameraUp(&camera);
+}
+
+Vector3 rp_camera_right(Camera3D camera) {
+    return GetCameraRight(&camera);
+}
+
+Camera3D rp_camera_move_forward(Camera3D camera, float distance, bool moveInWorldPlane) {
+    CameraMoveForward(&camera, distance, moveInWorldPlane);
+    return camera;
+}
+
+Camera3D rp_camera_move_up(Camera3D camera, float distance) {
+    CameraMoveUp(&camera, distance);
+    return camera;
+}
+
+Camera3D rp_camera_move_right(Camera3D camera, float distance, bool moveInWorldPlane) {
+    CameraMoveRight(&camera, distance, moveInWorldPlane);
+    return camera;
+}
+
+Camera3D rp_camera_move_to_target(Camera3D camera, float distance) {
+    CameraMoveToTarget(&camera, distance);
+    return camera;
+}
+
+Camera3D rp_camera_yaw(Camera3D camera, float angle, bool rotateAroundTarget) {
+    CameraYaw(&camera, angle, rotateAroundTarget);
+    return camera;
+}
+
+Camera3D rp_camera_pitch(Camera3D camera, float angle, bool lockView, bool rotateAroundTarget, bool rotateUp) {
+    CameraPitch(&camera, angle, lockView, rotateAroundTarget, rotateUp);
+    return camera;
+}
+
+Camera3D rp_camera_roll(Camera3D camera, float angle) {
+    CameraRoll(&camera, angle);
+    return camera;
+}
+
+Matrix rp_camera_view_matrix(Camera3D camera) {
+    return GetCameraViewMatrix(&camera);
+}
+
+Matrix rp_camera_projection_matrix(Camera3D camera, float aspect) {
+    return GetCameraProjectionMatrix(&camera, aspect);
+}
+
+// ---------------------------------------------------------------------------
 // Fuentes: codepoints UTF-8 sin exponer int*
 // ---------------------------------------------------------------------------
 
-static int rp_next_codepoint(const unsigned char *text, size_t len, size_t *pos) {
+// Decodifica un codepoint UTF-8 estricto. Devuelve -1 al final o si la
+// secuencia es inválida (bytes de continuación, overlong, surrogados o
+// codepoints fuera de U+10FFFF).
+static int rp_next_codepoint(const unsigned char *text, size_t len, size_t *pos, int *ok) {
     size_t i = *pos;
     if (i >= len) return -1;
     unsigned char c = text[i++];
     unsigned int cp;
     if (c < 0x80) {
         cp = c;
-    } else if ((c & 0xE0) == 0xC0 && i < len) {
+    } else if (c >= 0xC2 && c <= 0xDF) {
+        if (i >= len || (text[i] & 0xC0) != 0x80) { *ok = 0; *pos = len; return -1; }
         cp = ((unsigned int)(c & 0x1F) << 6) | (text[i++] & 0x3F);
-    } else if ((c & 0xF0) == 0xE0 && i + 1 < len) {
+    } else if (c >= 0xE0 && c <= 0xEF) {
+        if (i + 1 >= len || (text[i] & 0xC0) != 0x80 || (text[i + 1] & 0xC0) != 0x80) {
+            *ok = 0; *pos = len; return -1;
+        }
         cp = ((unsigned int)(c & 0x0F) << 12) | ((unsigned int)(text[i] & 0x3F) << 6) | (text[i + 1] & 0x3F);
+        if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) { *ok = 0; *pos = len; return -1; }
         i += 2;
-    } else if ((c & 0xF8) == 0xF0 && i + 2 < len) {
+    } else if (c >= 0xF0 && c <= 0xF4) {
+        if (i + 2 >= len || (text[i] & 0xC0) != 0x80 || (text[i + 1] & 0xC0) != 0x80 || (text[i + 2] & 0xC0) != 0x80) {
+            *ok = 0; *pos = len; return -1;
+        }
         cp = ((unsigned int)(c & 0x07) << 18) | ((unsigned int)(text[i] & 0x3F) << 12) | ((unsigned int)(text[i + 1] & 0x3F) << 6) | (text[i + 2] & 0x3F);
+        if (cp < 0x10000 || cp > 0x10FFFF) { *ok = 0; *pos = len; return -1; }
         i += 3;
     } else {
-        cp = 0xFFFD;
+        *ok = 0; *pos = len; return -1;
     }
     *pos = i;
     return (int)cp;
@@ -194,9 +275,11 @@ Font rp_load_font_ex_utf8(const char *fileName, int fontSize, const char *utf8, 
     if (len > (size_t)INT_MAX / sizeof(int)) return empty;
 
     int count = 0;
+    int ok = 1;
     size_t pos = 0;
     while (pos < len) {
-        rp_next_codepoint((const unsigned char *)utf8, len, &pos);
+        rp_next_codepoint((const unsigned char *)utf8, len, &pos, &ok);
+        if (!ok) return empty;
         count++;
     }
     int *codepoints = NULL;
@@ -207,7 +290,7 @@ Font rp_load_font_ex_utf8(const char *fileName, int fontSize, const char *utf8, 
         size_t index = 0;
         pos = 0;
         while (pos < len) {
-            int cp = rp_next_codepoint((const unsigned char *)utf8, len, &pos);
+            int cp = rp_next_codepoint((const unsigned char *)utf8, len, &pos, &ok);
             if (cp >= 0) codepoints[index++] = cp;
         }
     }
@@ -236,7 +319,8 @@ Music rp_music_stream_from_memory(const char *fileType, const char *data, size_t
     if (copy == NULL) return empty;
     memcpy(copy, data, len);
     Music music = LoadMusicStreamFromMemory(fileType, copy, (int)len);
-    if (!IsMusicValid(music)) {
+    if (!IsMusicValid(music) || music.ctxData == NULL) {
+        if (IsMusicValid(music)) UnloadMusicStream(music);
         free(copy);
         return empty;
     }
@@ -349,14 +433,17 @@ void rp_gui_set_tooltip(const char *text) {
     free(old);
 }
 
+// Códigos de retorno de las cargas de estilo:
+//   1 = cargado, 0 = argumento/búfer inválido, -1 = prohibido con with_font activo.
 int rp_gui_load_style(const char *path) {
-    if (path == NULL || atomic_load(&rp_gui_font_active)) return 0;
+    if (path == NULL) return 0;
+    if (atomic_load(&rp_gui_font_active)) return -1;
     GuiLoadStyle(path);
     return 1;
 }
 
 int rp_gui_load_style_default(void) {
-    if (atomic_load(&rp_gui_font_active)) return 0;
+    if (atomic_load(&rp_gui_font_active)) return -1;
     GuiLoadStyleDefault();
     return 1;
 }
@@ -364,7 +451,7 @@ int rp_gui_load_style_default(void) {
 int rp_gui_load_style_from_memory(const char *data, size_t len) {
     if (data == NULL || len < 12 || len > (size_t)INT_MAX) return 0;
     if (memcmp(data, "rGS ", 4) != 0) return 0;
-    if (atomic_load(&rp_gui_font_active)) return 0;
+    if (atomic_load(&rp_gui_font_active)) return -1;
     GuiLoadStyleFromMemory((const unsigned char *)data, (int)len);
     return 1;
 }

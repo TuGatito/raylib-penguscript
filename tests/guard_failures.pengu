@@ -1,0 +1,46 @@
+-- Escenarios negativos de guards, invocados por scripts/check-runtime-contracts.sh.
+--
+-- Cada escenario debe terminar en un pánico controlado antes de entrar en una
+-- operación inválida de raylib. `PENGU_GUARD_TEST` selecciona el caso; sin la
+-- variable el programa termina normalmente para no romper `pengu check`.
+
+invoke "std/io"
+invoke "std/os"
+invoke "../native/raylib.d" as rl
+invoke "../src/raylib_ext"
+invoke "../src/raygui_ext"
+invoke "../src/rcamera_ext"
+
+shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
+
+shader_fs = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nuniform vec4 colDiffuse;\nout vec4 finalColor;\nvoid main()\n{\n    vec4 texelColor = texture(texture0, fragTexCoord);\n    finalColor = texelColor*colDiffuse*fragColor;\n}"
+
+main = -> void
+  escenario = os::env_or("PENGU_GUARD_TEST", "")
+  if escenario.is_empty()
+    return
+
+  ventana = raylib_ext::Window(64, 64, "raylib-penguscript: guard contract")
+
+  if escenario == "nested_frame"
+    primero = ventana.begin_frame()
+    segundo = ventana.begin_frame()
+    primero.clear_background(rl::BLACK)
+    segundo.clear_background(rl::BLACK)
+  else if escenario == "nested_texture"
+    render = raylib_ext::render_texture(ventana, 8, 8)
+    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void render.with(m, (a: ref<raylib_ext::FrameGuard>) -> void render.with(a, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "nested_camera"
+    camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void camara.with(m, (a: ref<raylib_ext::FrameGuard>) -> void camara.with(a, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "nested_shader"
+    shader = raylib_ext::shader_from_memory(ventana, shader_vs, shader_fs)
+    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_shader(m, shader, (a: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_shader(a, shader, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "nested_font"
+    fuente = raylib_ext::default_font(ventana)
+    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(m, fuente, (a: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(a, fuente, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "style_with_font"
+    fuente = raylib_ext::default_font(ventana)
+    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(m, fuente, (a: ref<raylib_ext::FrameGuard>) -> void raygui_ext::load_style_default(a)))
+  else
+    io::println("escenario desconocido: #{escenario}")

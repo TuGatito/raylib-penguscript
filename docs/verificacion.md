@@ -22,11 +22,16 @@ Ejecuta, en orden:
 
 1. `pengu fmt --check` sobre `src/`, `examples/` y `tests/`.
 2. `pengu check` sobre todos los `.pengu`.
-3. `scripts/check-contracts.sh`: pruebas de compilación que deben fallar
-   (constructores privados de handles/guards, ausencia de `.raw()` y de
-   `begin()` manual de render texture, constructor privado de `TextInput`).
-4. `tests/headless.pengu`.
-5. `tests/graphics.pengu` solo si hay `DISPLAY`.
+3. `pengu audit`, `pengu bindgen --check` de los cinco bindings y
+   `scripts/check-bindings.sh` (cobertura de funciones frente a las cabeceras
+   y correspondencia entre el shim C y su `.d.pengu`).
+4. `scripts/check-contracts.sh`: contratos de compilación (constructores
+   privados, ausencia de `.raw()`/`begin()` manual, rechazo de `Send`/captura de
+   guards y ausencia de `raw<T>`/`unsafe` en firmas públicas).
+5. `tests/headless.pengu`.
+6. `tests/graphics.pengu` y `scripts/check-runtime-contracts.sh` solo si hay
+   `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu` y exige pánicos
+   controlados con cierre limpio de la ventana.
 
 Variables: `PENGU`, `PENGU_SKIP_GRAPHICS=1`, `TEST_TIMEOUT`,
 `GRAPHICS_TIMEOUT`.
@@ -55,11 +60,20 @@ Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 - `default_font(ventana)` y `with_font` (fuente viva durante el callback).
 - `model_from_cube`.
 - Tooltip dinámico (`set_tooltip` copia el texto) y rechazo de estilos en
-  memoria vacíos o demasiado cortos (`load_style_from_memory` devuelve
-  `false`).
+  memoria vacíos, demasiado cortos o con firma inválida
+  (`load_style_from_memory` devuelve `false`).
 
 Salida esperada: `graphics: ok (21 frames)` y descarga de modelo, framebuffer,
 texturas y ventana.
+
+### `tests/guard_failures.pengu` y `scripts/check-runtime-contracts.sh`
+
+Requieren `DISPLAY`: abren una ventana real y comprueban que fallan con un
+pánico controlado, cerrando la ventana limpiamente, un segundo `FrameGuard`,
+el anidamiento de `RenderTextureHandle.with`, `CameraRig.with`, `with_shader`
+y `with_font`, y `load_style_default` durante `with_font`.
+
+Salida esperada: `contratos de runtime: ok`.
 
 ### `scripts/check-contracts.sh`
 
@@ -70,6 +84,9 @@ Genera archivos temporales que deben fallar en `pengu check` y termina con
 - `FontHandle.raw()` inexistente.
 - `raygui_ext::TextInput(...)` privado (se usa `text_input`).
 - `RenderTextureHandle.begin()` inexistente (se usa `with`).
+- `Window`, `AudioDevice`, handles y `CameraRig` rechazados como `Send`
+  (`E0609`/`E0513`); capturar `ref<FrameGuard>` en un hilo falla con `E0607`.
+- Las firmas públicas de los wrappers no contienen `raw<T>` ni `unsafe`.
 
 ## Auditoría de bindings y `unsafe`
 
@@ -92,9 +109,13 @@ metadata vive en `pengu.toml`:
 
 `pengu audit --unsafe` inventaría los usos de `unsafe`/`extern`/`raw` de los
 wrappers para revisión. El shim C incluye `_Static_assert` de layout LP64 de
-las estructuras que cruza (`Image`, `Texture`, `Font`, `AudioStream`,
-`RenderTexture`, `Color`, vectores): si una cabecera cambia el ABI, la
-compilación falla. En Linux x64 con `cc`/`g++` se puede intentar además una
+las estructuras que cruza o expone la capa nativa (`Image`, `Texture`, `Font`,
+`AudioStream`, `RenderTexture`, `Color`, vectores, `Matrix`, `Rectangle`,
+`Camera3D`, `Camera2D`, `Mesh`, `Shader`, `Material`, `Model`,
+`ModelAnimation`, `Ray`, `RayCollision`, `BoundingBox`, `Wave`, `Sound`,
+`Music`, `GuiStyleProp`): si una cabecera cambia el ABI, la compilación falla.
+`rcamera_ext` delega las operaciones de `Camera3D` en el shim C por valor, sin
+`raw<T>` propio. En Linux x64 con `cc`/`g++` se puede intentar además una
 pasada de sanitizers con `PENGU_CFLAGS` y `PENGU_CXXFLAGS`:
 
 ~~~bash
@@ -125,7 +146,7 @@ callbacks de `with`, `with_shader` y `with_font` reciben
 ## Uso desde otro proyecto
 
 ~~~sh
-pengu add file:///ruta/a/raylib-penguscript --version "^0.4.0"
+pengu add file:///ruta/a/raylib-penguscript --version "^0.4.1"
 ~~~
 
 En un proyecto nuevo, importa las rutas instaladas:
@@ -197,6 +218,9 @@ pengu fmt examples/phase0.pengu
   `atomic_bool`/`atomic_exchange` para abrir/cerrar una sola vez sin estado
   obsoleto, y el tooltip copiado se protege con mutex.
 - `set_tooltip` copia el texto; `load_style_from_memory` valida longitud y
-  firma antes de cruzar a raygui.
+  firma antes de cruzar a raygui y distingue búfer inválido (`false`) de
+  `with_font` activo (pánico). `rp_load_font_ex_utf8` valida UTF-8 estricto.
+- El shim C de cámara recibe y devuelve `Camera3D` por valor; `CameraRig` no
+  contiene `raw<T>` ni `unsafe` en su API pública.
 - Los parsers de archivos/estilo de raylib/raygui y el código nativo de
   terceros siguen siendo la frontera no confiable del binding.

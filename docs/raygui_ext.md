@@ -113,10 +113,13 @@ y la guarda asumiría que sigue viva. El shim C también impide anidar guards de
 fuente.
 
 `load_style_from_memory` devuelve `false` sin llamar a raygui si `datos` mide
-menos de 12 bytes, supera `INT_MAX` o no empieza por la firma `rGS `. El
-contenido interno de un `.rgs` aceptado o de un archivo cargado con
-`load_style` lo parsea raygui: los bytes malformados son la frontera nativa no
-confiable y pueden provocar errores del parser de terceros.
+menos de 12 bytes, supera `INT_MAX` o no empieza por la firma `rGS `; solo
+lanza un pánico si la carga se prohíbe porque `with_font` está activo. El
+shim C distingue `1` (cargado), `0` (búfer/ruta inválida) y `-1` (prohibido con
+`with_font` activo). El contenido interno de un `.rgs` aceptado o de un
+archivo cargado con `load_style` lo parsea raygui: los bytes malformados son
+la frontera nativa no confiable y pueden provocar errores del parser de
+terceros.
 
 ## Hilos y estado global
 

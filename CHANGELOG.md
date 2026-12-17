@@ -4,6 +4,59 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.4.1
+
+### Correcciones
+
+- `raygui_ext::load_style_from_memory` distingue ahora un búfer inválido
+  (`false`, incluida una firma incorrecta de 12 o más bytes) de una carga
+  prohibida por `with_font` activo (pánico). El shim C devuelve `1` cargado,
+  `0` argumento/búfer inválido y `-1` prohibido con fuente GUI activa para
+  `rp_gui_load_style`, `rp_gui_load_style_default` y
+  `rp_gui_load_style_from_memory`.
+- `rp_load_font_ex_utf8` valida UTF-8 estricto (continuaciones, secuencias
+  overlong, surrogados y rango Unicode) y devuelve una fuente inválida ante
+  secuencias malformadas.
+- `rp_music_stream_from_memory` rechaza el caso `ctxData == NULL` para evitar
+  colisiones de identidad en la lista de copias propias.
+- Ampliados los `_Static_assert` de ABI LP64 del shim C a todas las estructuras
+  cruzadas por la capa nativa (`Camera3D`, `Camera2D`, `Shader`, `Mesh`,
+  `Material`, `Model`, `ModelAnimation`, `Ray`, `RayCollision`, `BoundingBox`,
+  `Wave`, `Sound`, `Music`, `Matrix`, `Rectangle`, `GuiStyleProp`, entre otras).
+- `rcamera_ext` delega las operaciones de `Camera3D` en funciones del shim C
+  que reciben y devuelven la cámara por valor; ya no usa `raw<Camera3D>` ni
+  importa `native/rcamera.d`.
+- Documentación corregida: `CameraRig` no es `Send` con el checker actual
+  porque contiene un rune importado de los bindings; la restricción es
+  conservadora.
+
+### Añadido
+
+- `scripts/check-bindings.sh`: comprueba que los cinco `.d.pengu` cubren todas
+  las funciones de sus cabeceras vendorizadas y que el shim C y su `.d.pengu`
+  declaran exactamente las mismas funciones.
+- `scripts/check-runtime-contracts.sh` y `tests/guard_failures.pengu`: prueban
+  pánicos controlados y cierre limpio de ventana para frames/modos/fuente
+  anidados y cambio de estilo con `with_font`.
+- `scripts/check-contracts.sh` ampliado con contratos de `Send`/captura de
+  guards y comprobación de que las firmas públicas no exponen `raw<T>` ni
+  `unsafe`.
+- `scripts/verify.sh` ejecuta `pengu audit`, `pengu bindgen --check`, la
+  comprobación de cobertura de bindings y, con `DISPLAY`, los contratos de
+  runtime.
+- README reescrito íntegramente en inglés, con ejemplos de uso con wrappers
+  seguros y con bindings crudos, recomendación de usar los wrappers y guía de
+  instalación en un proyecto nuevo con `pengu add`.
+- Versión del paquete `0.4.1`.
+
+### Verificado
+
+- `scripts/verify.sh` completo (formato, diagnósticos, auditoría, bindgen,
+  cobertura de bindings, contratos, headless, graphics y contratos de runtime).
+- `pengu audit --unsafe --json` ejecutado para inventariar los usos internos.
+- `pengu add` probado en proyecto nuevo con `--version "^0.4.1"` y con
+  `--name raylib` tras publicar la etiqueta.
+
 ## 0.4.0
 
 ### Cambios incompatibles

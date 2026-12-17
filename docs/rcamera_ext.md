@@ -1,10 +1,13 @@
 # `rcamera_ext`: cámara 3D segura
 
-`src/rcamera_ext.pengu` envuelve las funciones de `native/rcamera.d.pengu`
-que reciben `raw<Camera3D>` en un rune por valor, `CameraRig`. La capa oculta
-la creación de punteros, encapsula cada llamada `extern` en `unsafe` interno y
-no expone `raw()` ni `unsafe` en su API pública. `CameraRig` es un valor puro:
-copiarlo duplica sus campos y puede moverse entre hilos sin estado compartido.
+`src/rcamera_ext.pengu` envuelve las operaciones de cámara en un rune por
+valor, `CameraRig`. Las operaciones que en `native/rcamera.d.pengu` reciben
+`raw<Camera3D>` se delegan al shim C con funciones que toman y devuelven
+`Camera3D` por valor, de modo que la capa de PenguScript no crea punteros ni
+expone `raw()`/`unsafe` en su API pública. `CameraRig` es un valor puro:
+copiarlo duplica sus campos sin estado compartido. El checker actual trata
+conservadoramente los runes importados de los bindings como no `Send`, por lo
+que `CameraRig` no cruza hilos; úsalo en el hilo que lo crea.
 
 ## Crear una cámara
 
@@ -125,6 +128,9 @@ renunciar a la semántica de valor.
 - No envuelve otras cámaras de raylib (`Camera2D`) ni utilidades de `raymath`.
 - `projection` sigue siendo un `int`; para usar el enum necesitas un cast dentro
   de `unsafe` al llamar a la API cruda.
-- La creación de `raw<Camera3D>` queda encapsulada dentro de la capa; no hay
+- Las operaciones envueltas viven en el shim C con punteros internos; no hay
   `raw()` público. Para funciones de cámara no envueltas se usa
   `native/rcamera.d` dentro de `unsafe`.
+- `CameraRig` no implementa `Send` en el checker actual porque contiene el rune
+  importado `rl::Camera3D`; es una restricción conservadora, no una limitación
+  de funcionalidad en el hilo principal.

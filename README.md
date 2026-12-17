@@ -1,164 +1,297 @@
 # raylib-penguscript
 
-Bindings de [raylib](https://www.raylib.com/) para PenguScript 0.4.0 o
-posterior, generados con `pengu bindgen` y acompañados de una capa segura de
-recursos y controles.
+[![License: Zlib](https://img.shields.io/badge/license-Zlib-blue.svg)](LICENSE)
+[![PenguScript](https://img.shields.io/badge/PenguScript-0.4.0%2B-6f42c1.svg)](https://github.com/TuGatito/PenguScript)
+[![raylib](https://img.shields.io/badge/raylib-6.5--dev-00a86b.svg)](https://www.raylib.com/)
+[![raygui](https://img.shields.io/badge/raygui-5.1--dev-ff6b35.svg)](https://github.com/raysan5/raygui)
 
-| Módulo | Cabecera | Funciones |
-|--------|----------|----------:|
-| `raylib` | `raylib.h` | 620 |
-| `raymath` | `raymath.h` | 146 |
-| `rcamera` | `rcamera.h` | 12 |
-| `rlgl` | `rlgl.h` | 164 |
-| `raygui` | `raygui.h` | 61 |
+Official [raylib](https://www.raylib.com/) bindings for
+[PenguScript](https://github.com/TuGatito/PenguScript), generated with
+`pengu bindgen` and complemented by a safe, RAII-based wrapper layer for
+windows, GPU resources, audio, cameras, and raygui controls.
 
-`native/*.d.pengu` es la frontera cruda generada: conserva los nombres y tipos
-de C y requiere `unsafe` para llamar a cualquier función `extern`, tal como
-exige PenguScript 0.4.0. Encima hay tres capas seguras:
+> [!IMPORTANT]
+> **Use the safe wrappers whenever possible.** They keep `raw<T>` and `unsafe`
+> out of your application code, manage native resources automatically, validate
+> arguments, and enforce rendering/audio context and thread rules. Use the raw
+> bindings only when you need an advanced raylib function that is not wrapped
+> yet, and keep those calls inside a small, explicit `unsafe` boundary.
 
-- `src/raylib_ext.pengu`: ventana única, `AudioDevice` único, recursos con
-  liberación automática y contexto de vida, `FrameGuard` RAII y validación de
-  argumentos.
-- `src/raygui_ext.pengu`: `TextInput` acotado, controles con `mut`, estilos,
-  iconos y tooltip copiado; todas las operaciones exigen un `FrameGuard`.
-- `src/rcamera_ext.pengu`: `CameraRig`, cámara 3D por valor con modo 3D RAII.
+## Table of Contents
 
-La API pública de estas capas no expone `raw<T>`, no exige `unsafe`, no tiene
-métodos `.raw()` y los constructores que aceptaban handles nativos son
-privados: los recursos solo se crean desde fábricas validadas. Para operaciones
-avanzadas no envueltas se puede usar la API cruda de `native/*.d.pengu` dentro
-de un bloque `unsafe` explícito.
+- [Modules and API layers](#modules-and-api-layers)
+- [Requirements](#requirements)
+- [Adding to a new project](#adding-to-a-new-project)
+- [Quick start with safe wrappers](#quick-start-with-safe-wrappers)
+- [Using the raw bindings](#using-the-raw-bindings)
+- [Safe wrappers vs raw bindings](#safe-wrappers-vs-raw-bindings)
+- [Safety model](#safety-model)
+- [Documentation](#documentation)
+- [Development and verification](#development-and-verification)
+- [Regenerating the bindings](#regenerating-the-bindings)
+- [Project structure](#project-structure)
+- [License](#license)
 
-## Documentación
+## Modules and API layers
 
-| Guía | Contenido |
-|------|-----------|
-| [docs/raylib_ext.md](docs/raylib_ext.md) | Contexto, ownership, guards, recursos y límites de `raylib_ext` |
-| [docs/raygui_ext.md](docs/raygui_ext.md) | `TextInput`, controles, tooltip, estilos e hilos |
-| [docs/rcamera_ext.md](docs/rcamera_ext.md) | `CameraRig`, modo 3D RAII y límites |
-| [docs/verificacion.md](docs/verificacion.md) | Tests, contratos, audit y solución de problemas |
+| Module | Header | Functions | Binding file |
+|--------|--------|----------:|--------------|
+| `raylib` | `raylib.h` | 620 | `native/raylib.d.pengu` |
+| `raymath` | `raymath.h` | 146 | `native/raymath.d.pengu` |
+| `rcamera` | `rcamera.h` | 12 | `native/rcamera.d.pengu` |
+| `rlgl` | `rlgl.h` | 164 | `native/rlgl.d.pengu` |
+| `raygui` | `raygui.h` | 61 | `native/raygui.d.pengu` |
 
-## Requisitos
+The package has two layers:
 
-- PenguScript 0.4.0 o posterior (`pengu`).
-- Un compilador de C++20 y las cabeceras de desarrollo de OpenGL/X11 en Linux.
-- raylib `6.5-dev` (commit `13c0b0b0`) y raygui `5.1-dev` (commit `592ca127`)
-  vendorizados en `vendor/` y compilados mediante `[native].c_sources`. No
-  hacen falta archivos `.a` ni scripts de preparación.
-- `clang` solo es necesario para regenerar los enlaces.
+1. **Raw bindings (`native/*.d.pengu`)** — a direct translation of the C API.
+   They preserve C names and types, expose `raw<T>` where C uses pointers, and
+   require `unsafe` for every `extern` call. Callbacks and buffers are
+   intentionally low-level.
+2. **Safe wrappers (`src/*_ext.pengu`)** — recommended API:
+   - `src/raylib_ext.pengu`: single `Window` and `AudioDevice`, automatically
+     released resources tied to their context, validated factories, and RAII
+     guards (`FrameGuard`, `with_frame`, `with_shader`, `with_font`, ...).
+   - `src/raygui_ext.pengu`: bounded `TextInput`, controls with `mut`
+     parameters, styles, icons, and copied tooltips. Every GUI operation requires
+     a `ref<FrameGuard>`.
+   - `src/rcamera_ext.pengu`: `CameraRig`, a value-type camera with a RAII 3D
+     mode guard (`with`).
 
-## Puesta en marcha
+The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
+`.raw()` escape hatch, and only creates resources through validated factories.
 
-~~~sh
-pengu check examples/smoke.pengu
-pengu run examples/smoke.pengu
-pengu run examples/window.pengu
-pengu run examples/phase0.pengu
-pengu run examples/phase1.pengu
-pengu run examples/phase2.pengu
-pengu run examples/phase3.pengu
-pengu run examples/showcase.pengu
-~~~
+## Requirements
 
-`scripts/verify.sh` ejecuta formato, diagnósticos, contratos de compilación,
-`tests/headless.pengu` y, si hay `DISPLAY`, `tests/graphics.pengu`.
+- PenguScript **0.4.0 or newer** (`pengu`).
+- A C++20 compiler and OpenGL/X11 development headers on Linux.
+- `clang` only if you want to regenerate the bindings.
+- raylib `6.5-dev` (commit `13c0b0b0`) and raygui `5.1-dev` (commit `592ca127`)
+  are vendored in `vendor/` and compiled from source through
+  `[native].c_sources`. No `.a` files or setup scripts are required.
 
-## Uso seguro desde otro proyecto
+## Adding to a new project
 
-~~~sh
-pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.4.0"
-~~~
+Create a project and add the package from GitHub:
 
-~~~pengu
+```sh
+pengu new app
+cd app
+pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.4.1"
+pengu install --frozen
+pengu audit
+```
+
+The default dependency alias is `raylib_penguscript`, so the installed imports
+are:
+
+```pengu
+invoke "std/raylib_penguscript/native/raylib.d" as rl
+invoke "std/raylib_penguscript/src/raylib_ext"
+invoke "std/raylib_penguscript/src/raygui_ext"
+invoke "std/raylib_penguscript/src/rcamera_ext"
+```
+
+You can choose a shorter alias with `--name`:
+
+```sh
+pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.4.1"
+```
+
+Then import from `std/raylib/...`:
+
+```pengu
+invoke "std/raylib/native/raylib.d" as rl
+invoke "std/raylib/src/raylib_ext"
+```
+
+`pengu add` only resolves Git metadata and updates `pengu.toml`/`pengu.lock`;
+it runs no install or build scripts and downloads no prebuilt libraries. The
+consumer project compiles the vendored raylib/raygui sources with
+`[native].c_sources`.
+
+## Quick start with safe wrappers
+
+```pengu
 invoke "std/raylib_penguscript/native/raylib.d" as rl
 invoke "std/raylib_penguscript/src/raylib_ext"
 
 main = -> void
-  ventana = raylib_ext::Window(800, 450, "hola")
-  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
-  textura = raylib_ext::texture_from_image(ventana, imagen)
-  fuente = raylib_ext::default_font(ventana)
+  window = raylib_ext::Window(800, 450, "hello raylib")
+  window.set_target_fps(60)
 
-  while not ventana.should_close()
-    marco = ventana.begin_frame()
-    marco.clear_background(rl::RAYWHITE)
-    textura.draw(ref(marco), 20, 20)
-    fuente.draw(ref(marco), "hola", rl::Vector2(float::from(20.0), float::from(100.0)), float::from(20.0), float::from(2.0))
-~~~
+  image = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  texture = raylib_ext::texture_from_image(window, image)
+  font = raylib_ext::default_font(window)
 
-El paquete compila raylib y raygui desde `vendor/` con el proyecto consumidor;
-no requiere descargar nada ni ejecutar scripts de instalación.
+  while not window.should_close()
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+    texture.draw(ref(frame), 40, 40)
+    font.draw(
+      ref(frame),
+      "hello from PenguScript",
+      rl::Vector2(float::from(40.0), float::from(130.0)),
+      float::from(24.0),
+      float::from(1.0),
+      rl::DARKGRAY
+    )
+```
 
-## Seguridad y límites
+In this example the window, image, texture, font, and frame are released
+automatically in the right order. `frame.clear_background`, `texture.draw`, and
+`font.draw` cannot be called without an active frame, and a second live
+`FrameGuard` fails with a controlled panic before entering raylib.
 
-- **Contexto de ventana/audio**: `Window` y `AudioDevice` son instancias
-  únicas (guard atómico en el shim C). Los recursos GPU guardan
-  `shared<WindowState>` y los de audio `shared<AudioState>`, de modo que el
-  recurso se libera antes de cerrar la ventana/dispositivo aunque se mueva la
-  variable original.
-- **Guards RAII**: `Window.begin_frame()` devuelve un `FrameGuard` que llama a
-  `EndDrawing` al salir del ámbito. `RenderTextureHandle.with`,
-  `CameraRig.with`, `raylib_ext::with_shader` y `raylib_ext::with_font` usan
-  guardas locales que restauran el estado aunque el callback termine por un
-  pánico. Los guards comprueban en C que el frame está activo y rechazan
-  anidamientos (un segundo frame, modo de textura, modo 3D, shader o fuente GUI
-  simultáneo provoca pánico antes de entrar en raylib). Cambiar el estilo de
-  raygui con `load_style*` mientras `with_font` está activo también se rechaza,
-  porque raygui descargaría la textura de la fuente prestada. No existen
-  `begin_drawing`/`end_drawing`, `begin_mode`/`end_mode` ni `begin`/`end`
-  manuales en la API segura.
-- **Hilos**: `Window`/`AudioDevice` y los recursos que guardan su
-  `shared<*State>` no son `Send`; las funciones de dibujo y raygui exigen
-  `ref<FrameGuard>`. Las operaciones gráficas deben ejecutarse en el hilo que
-  posee la ventana (afinidad OpenGL/raylib). `CameraRig` y los datos puros
-  siguen siendo valores copiables.
-- **Buffers**: `TextInput` mantiene capacidad fija tras `set`/`clear`; el shim
-  C acota `GuiValueBoxFloat` a un temporal de 64 bytes (raygui escribe hasta
-  32), garantiza NUL y rechaza `max_len <= 0` o textos que no quepan. Los
-  loaders de memoria validan longitudes y formatos antes de llamar a raylib.
-- **Audio**: `music_from_memory` conserva una copia propia del archivo porque
-  los decodificadores de raylib retienen punteros; la lista de copias propias,
-  el flag de dispositivo de audio y el cierre de ventana se protegen con
-  atómicos/mutex en C. `AudioStreamHandle.update` exige una longitud PCM exacta
-  (`frames * channels * sampleSize/8`) y `load_audio_stream` valida tasa,
-  profundidad (8/16/32) y canales (1..8).
-- **raygui**: `set_tooltip` copia el texto en C en lugar de guardar un puntero
-  temporal; `load_style_from_memory` rechaza buffers cortos o sin firma `rGS `.
-  El contenido interno de estilos y archivos malformados es la frontera no
-  confiable de los parsers nativos de raylib/raygui.
-- **ABI**: el shim C incluye `_Static_assert` de layout LP64 para las
-  estructuras que cruza; el paquete está probado en Linux x64.
-- **Límites**: no se envuelven las 620 funciones de raylib (materiales,
-  uniforms avanzados, etc.); para eso queda la API cruda con `unsafe`
-  explícito. No hay soporte Verificado para Android/wasm; el binding generado
-  apunta a Linux x64 LP64.
+### Safe raygui controls
 
-## Estructura
+```pengu
+invoke "std/raylib_penguscript/native/raylib.d" as rl
+invoke "std/raylib_penguscript/src/raylib_ext"
+invoke "std/raylib_penguscript/src/raygui_ext"
 
-~~~
-pengu.toml             manifiesto, binding multi-upstream y compilación nativa
-pengu.lock             lock del paquete
-vendor/raylib/         fuentes y cabeceras raylib 6.5-dev (13c0b0b0)
-vendor/raygui/         raygui 5.1-dev (592ca127)
-native/*.d.pengu       bindings generados (5) + shim propio de utilidades
-native/src/            wrappers de compilación raylib/raygui y shim seguro C
-src/lib.pengu          módulo que invoca los cinco reinos crudos
-src/raylib_ext.pengu   recursos, ventana/audio, guards y API segura
-src/raygui_ext.pengu   controles, TextInput, estilos e iconos
-src/rcamera_ext.pengu  CameraRig y modo 3D RAII
-examples/              smoke, window, phase0-3 y showcase
-tests/                 headless.pengu y graphics.pengu
-docs/                  guías de las capas y de verificación
-scripts/verify.sh      formato, diagnósticos, contratos y tests
-scripts/check-contracts.sh  pruebas de compilación que deben fallar
-~~~
+main = -> void
+  window = raylib_ext::Window(640, 360, "raygui")
+  mut name = raygui_ext::text_input("PenguScript", 128)
 
-## Regenerar los enlaces
+  while not window.should_close()
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+    raygui_ext::label(
+      ref(frame),
+      rl::Rectangle(float::from(20.0), float::from(20.0), float::from(200.0), float::from(24.0)),
+      "Name"
+    )
+    name.textbox(
+      ref(frame),
+      rl::Rectangle(float::from(20.0), float::from(48.0), float::from(280.0), float::from(32.0))
+    )
+```
 
-Los `.d.pengu` generados y sus hashes en `[binding.generated]` deben
-mantenerse sincronizados. Usa las cabeceras vendorizadas como entrada:
+## Using the raw bindings
 
-~~~sh
+Raw bindings call the C API directly and require `unsafe`. In this mode you are
+responsible for initialization order, loading/unloading every resource,
+matching `BeginDrawing`/`EndDrawing`, and closing the window even on early
+exits.
+
+```pengu
+invoke "std/raylib_penguscript/native/raylib.d" as rl
+
+main = -> void
+  unsafe
+    rl::InitWindow(800, 450, "hello raylib (raw)")
+    rl::SetTargetFPS(60)
+
+    while not rl::WindowShouldClose()
+      rl::BeginDrawing()
+      rl::ClearBackground(rl::RAYWHITE)
+      rl::DrawText("hello from raw bindings", 40, 40, 24, rl::DARKGRAY)
+      rl::EndDrawing()
+
+    rl::CloseWindow()
+```
+
+The raw bindings cover every public function in the vendored headers, so they
+are the right place for advanced features that the wrappers do not expose yet.
+Prefer keeping raw calls in a small module with a safe, validated surface rather
+than spreading `unsafe` through application code.
+
+## Safe wrappers vs raw bindings
+
+| Concern | Safe wrappers (`src/*_ext`) | Raw bindings (`native/*.d.pengu`) |
+|---------|------------------------------|------------------------------------|
+| Calling convention | No `unsafe`, no `raw<T>` | `unsafe` required for every `extern` call |
+| Resource lifetime | Automatic RAII (`Unload*`/`Close*` in destructors) | Manual `Unload*`/`Close*` |
+| Window/audio lifetime | Single instance; resources retain context | You control global state and order |
+| Rendering guards | `FrameGuard`, `with`, `with_shader`, `with_font` | Manual `Begin*`/`End*` |
+| Argument validation | Dimensions, ranges, paths, buffers, UTF-8 | Raw C contract |
+| raygui buffers | Bounded `TextInput`, NUL guaranteed | `raw<char>` and capacities |
+| Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
+| Function coverage | Common resources and GUI operations | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+
+**Recommendation:** start with the safe wrappers. Drop to raw bindings only for
+functions not covered by the wrappers, and wrap those calls in your own safe
+helpers where possible.
+
+## Safety model
+
+- **Context and ownership:** `Window` and `AudioDevice` are process-wide single
+  instances guarded atomically in C. GPU resources keep a `shared<WindowState>`
+  and audio resources a `shared<AudioState>`, so resources are released before
+  their context closes.
+- **RAII guards:** `Window.begin_frame()` returns a `FrameGuard` whose
+  destructor calls `EndDrawing`, including during panic unwinding.
+  `RenderTextureHandle.with`, `CameraRig.with`, `with_shader`, and `with_font`
+  restore their state on exit. The C shim uses atomic flags to reject nested
+  frames/modes and guards without an active frame before entering raylib.
+- **Style safety:** changing or resetting raygui styles while `with_font` is
+  active fails with a controlled panic, because raygui would otherwise unload
+  the borrowed font texture. Invalid `.rgs` buffers return `false` from
+  `load_style_from_memory`.
+- **Threads and `Send`/`Sync`:** `Window`, `AudioDevice`, handles, and guards are
+  rejected as non-`Send`; capturing `ref<FrameGuard>` in a thread is rejected.
+  `CameraRig` is a copyable value, but the current checker conservatively treats
+  it as non-`Send` because it contains an imported binding rune. Perform
+  graphics and audio operations on the thread that owns the context.
+- **Buffers and audio:** `TextInput` keeps a fixed capacity across `set`/`clear`;
+  the C shim bounds `GuiValueBoxFloat` to a temporary buffer, guarantees NUL,
+  and validates UTF-8 in `load_font_ex`. `music_from_memory` keeps its own copy
+  of the encoded data, and `AudioStreamHandle.update` requires the exact PCM
+  byte length. `load_audio_stream` validates sample rate, bit depth, and
+  channels.
+- **Native boundary:** the C shim has LP64 ABI `_Static_assert`s for the
+  structures crossing the boundary, and `rcamera_ext` delegates camera pointer
+  operations to C value-based helpers. The raw bindings are still the native
+  trust boundary: malformed image/audio/font/style data is parsed by upstream
+  raylib/raygui code.
+- **Limits:** not every raylib function is wrapped (advanced materials, uniform
+  helpers, etc.); use the raw bindings with explicit `unsafe` for those. The
+  package is verified on Linux x64 LP64 and does not claim Android/wasm support.
+
+## Documentation
+
+The detailed guides are currently written in Spanish:
+
+| Guide | Contents |
+|-------|----------|
+| [docs/raylib_ext.md](docs/raylib_ext.md) | Context, ownership, guards, resources, and limits of `raylib_ext` |
+| [docs/raygui_ext.md](docs/raygui_ext.md) | `TextInput`, controls, styles, tooltips, and threading |
+| [docs/rcamera_ext.md](docs/rcamera_ext.md) | `CameraRig`, RAII 3D mode, and limits |
+| [docs/verificacion.md](docs/verificacion.md) | Tests, contracts, audit, bindgen checks, and troubleshooting |
+
+## Development and verification
+
+```sh
+scripts/verify.sh
+PENGU_SKIP_GRAPHICS=1 scripts/verify.sh   # skip window tests
+```
+
+`scripts/verify.sh` runs:
+
+- `pengu fmt --check` and `pengu check`;
+- `pengu audit` and `pengu bindgen --check` for all generated bindings;
+- `scripts/check-bindings.sh` (header/function coverage and C shim parity);
+- `scripts/check-contracts.sh` (compile-time security contracts);
+- `tests/headless.pengu`;
+- with `DISPLAY`: `tests/graphics.pengu` and
+  `scripts/check-runtime-contracts.sh`.
+
+Other useful commands:
+
+```sh
+pengu audit --unsafe --json
+pengu run examples/smoke.pengu
+pengu run examples/window.pengu
+pengu run examples/showcase.pengu
+```
+
+## Regenerating the bindings
+
+The generated `.d.pengu` files and their hashes in `[binding.generated]` must
+stay in sync with the vendored headers:
+
+```sh
 R=vendor/raylib/src
 pengu bindgen "$R/raylib.h" --realm raylib --out native/raylib.d.pengu
 pengu bindgen "$R/raymath.h" -I "$R" \
@@ -173,12 +306,33 @@ pengu bindgen "$R/rlgl.h" -I "$R" \
 pengu bindgen "vendor/raygui/raygui.h" -I "$R" --include "$R/raylib.h" \
   --base "$R/raylib.h" --base-realm raylib --base-module native/raylib.d \
   --realm raygui --out native/raygui.d.pengu
-~~~
+```
 
-Añade `--check` si tu versión de `pengu bindgen` lo admite, y ejecuta
-`pengu audit` tras actualizar los hashes.
+Run `pengu install`, `pengu audit`, and `scripts/check-bindings.sh` after
+regenerating. Add `--check` to each `bindgen` command to verify reproducibility
+without writing files.
 
-## Licencia
+## Project structure
 
-raylib y raygui se distribuyen bajo Zlib (ver `vendor/*/LICENSE`). Los
-bindings y wrappers de este repositorio se distribuyen bajo Zlib.
+```text
+pengu.toml                    manifest, multi-upstream binding metadata, native build
+pengu.lock                    package lock
+vendor/raylib/                raylib 6.5-dev sources and headers (13c0b0b0)
+vendor/raygui/                raygui 5.1-dev header (592ca127)
+native/*.d.pengu              generated bindings (5) + safe C shim declarations
+native/src/                   raylib/raygui compilation units and C shim
+src/lib.pengu                 module that invokes the five raw realms
+src/raylib_ext.pengu          safe resources, window/audio, guards
+src/raygui_ext.pengu          safe raygui controls, TextInput, styles
+src/rcamera_ext.pengu         CameraRig and RAII 3D mode
+examples/                     smoke, window, phase0-3, and showcase
+tests/                        headless, graphics, and guard failure tests
+docs/                         layer guides and verification notes
+scripts/                      verification, contracts, binding coverage, runtime checks
+```
+
+## License
+
+raylib and raygui are distributed under the Zlib license (see
+`vendor/*/LICENSE`). The bindings and wrappers in this repository are
+distributed under the Zlib license as well.

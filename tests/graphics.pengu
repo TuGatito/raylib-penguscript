@@ -45,6 +45,7 @@ main = -> void
     marco = ventana.begin_frame()
     test::is_false(raygui_ext::load_style_from_memory(ref(marco), ""), "estilo vacío debería rechazarse")
     test::is_false(raygui_ext::load_style_from_memory(ref(marco), "rGS "), "estilo corto debería rechazarse")
+    test::is_false(raygui_ext::load_style_from_memory(ref(marco), "0123456789ab"), "firma inválida debería rechazarse")
     raygui_ext::set_tooltip(ref(marco), "tooltip dinámico #{frames}")
     pintar_render = (m: ref<raylib_ext::FrameGuard>) -> void
       m.clear_background(rl::DARKBLUE)
