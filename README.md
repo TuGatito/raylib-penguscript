@@ -306,7 +306,7 @@ than spreading `unsafe` through application code.
 | Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
 | Math | `pengumath` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
 | Game helpers | Window/input, common 2D drawing, shader uniforms, images, meshes/materials/models, trace/audio callbacks, `try_load_*` with `Result` | Manual C calls |
-| Function coverage | Resources, images and pixel/processing ops, mesh/material/model handles, GUI, camera, math, trace and audio-stream callbacks | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+| Function coverage | Resources, images, meshes/materials/models, window/input/gamepad/touch/clipboard, 2D/3D drawing and RAII guards, colors/collisions/cameras, GUI, camera, math, trace and audio-stream callbacks | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
 
 **Recommendation:** start with the safe wrappers. Drop to raw bindings only for
 advanced functions not covered yet (file callbacks, mixed audio processors,
@@ -371,9 +371,16 @@ where possible.
   the process because unwinding through C is undefined. Callback setters take a
   named `penguray::TraceCallback`/`AudioSampleCallback`; pass a top-level
   function directly (or a top-level `const` of that callback type).
+- **Expanded coverage (0.7.0):** `Window` adds configuration flags/exit key,
+  monitor, cursor, gamepad, touch/gesture and clipboard APIs; `with_mode2d`,
+  `with_blend` and `with_scissor` provide nested-checked RAII guards; 2D/3D
+  drawing primitives and pure color/time/random/collision/camera helpers are
+  available without `unsafe`. Texture, mesh, wave and font wrappers add
+  filtering/mipmaps, partial updates, extra generators, transformations and
+  exports.
 - **Limits:** not every raylib function is wrapped (file data/text callbacks,
-  mixed audio processors, low-level rlgl, model animations, etc.); use the raw
-  bindings with explicit `unsafe` for those. The package is verified on Linux
+  mixed audio processors, low-level rlgl, model animations, VR/automation,
+  etc.); use the raw bindings with explicit `unsafe` for those. The package is verified on Linux
   x64 LP64 and does not claim Android/wasm support.
 
 ## Documentation

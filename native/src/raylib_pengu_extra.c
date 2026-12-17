@@ -1335,3 +1335,102 @@ void rp_model_release(uint64_t id) {
     }
     pthread_mutex_unlock(&rp_model_mutex);
 }
+
+// ---------------------------------------------------------------------------
+// Ventana configurada y guards 2D/blend/scissor
+// ---------------------------------------------------------------------------
+
+int rp_window_open_config(int width, int height, const char *title, unsigned int flags, int exitKey) {
+    if (width <= 0 || height <= 0 || title == NULL) return 0;
+    if (flags != 0) SetConfigFlags(flags);
+    if (exitKey >= 0) SetExitKey(exitKey);
+    return rp_window_open(width, height, title);
+}
+
+static atomic_bool rp_mode2d_active = false;
+static atomic_bool rp_blend_active = false;
+static atomic_bool rp_scissor_active = false;
+
+int rp_mode2d_begin(Camera2D camera) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (!rp_begin_exclusive(&rp_mode2d_active)) return 0;
+    BeginMode2D(camera);
+    return 1;
+}
+
+void rp_mode2d_end(void) {
+    if (atomic_exchange(&rp_mode2d_active, false)) EndMode2D();
+}
+
+int rp_blend_begin(int mode) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (mode < 0 || mode > 5) return 0;
+    if (!rp_begin_exclusive(&rp_blend_active)) return 0;
+    BeginBlendMode(mode);
+    return 1;
+}
+
+void rp_blend_end(void) {
+    if (atomic_exchange(&rp_blend_active, false)) EndBlendMode();
+}
+
+int rp_scissor_begin(int x, int y, int width, int height) {
+    if (!atomic_load(&rp_frame_active)) return 0;
+    if (width <= 0 || height <= 0) return 0;
+    if (!rp_begin_exclusive(&rp_scissor_active)) return 0;
+    BeginScissorMode(x, y, width, height);
+    return 1;
+}
+
+void rp_scissor_end(void) {
+    if (atomic_exchange(&rp_scissor_active, false)) EndScissorMode();
+}
+
+// Portapapeles de imagen usando el registro opaco de imágenes.
+int rp_clipboard_set_image(uint64_t image_id) {
+    pthread_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(image_id);
+    int ok = 0;
+    if (entry != NULL && IsImageValid(entry->image)) {
+        ok = SetClipboardImage(entry->image) ? 1 : 0;
+    }
+    pthread_mutex_unlock(&rp_image_mutex);
+    return ok;
+}
+
+uint64_t rp_clipboard_get_image(void) {
+    Image image = GetClipboardImage();
+    if (!IsImageValid(image)) return 0;
+    return rp_image_register(image);
+}
+
+int rp_update_texture_rec_from_image(Texture2D texture, Rectangle rec, uint64_t image_id, int srcX, int srcY) {
+    if (!IsTextureValid(texture)) return 0;
+    if (rec.width <= 0 || rec.height <= 0) return 0;
+    pthread_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(image_id);
+    int ok = 0;
+    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL) {
+        int w = (int)rec.width;
+        int h = (int)rec.height;
+        if (srcX >= 0 && srcY >= 0 && srcX + w <= entry->image.width && srcY + h <= entry->image.height) {
+            int bpp = GetPixelDataSize(1, 1, entry->image.format);
+            if (bpp > 0) {
+                unsigned char *pixels = (unsigned char *)malloc((size_t)w * (size_t)h * (size_t)bpp);
+                if (pixels != NULL) {
+                    size_t row = (size_t)w * (size_t)bpp;
+                    for (int y = 0; y < h; y++) {
+                        memcpy(pixels + (size_t)y * row,
+                               (unsigned char *)entry->image.data + ((size_t)(srcY + y) * (size_t)entry->image.width + (size_t)srcX) * (size_t)bpp,
+                               row);
+                    }
+                    UpdateTextureRec(texture, rec, pixels);
+                    free(pixels);
+                    ok = 1;
+                }
+            }
+        }
+    }
+    pthread_mutex_unlock(&rp_image_mutex);
+    return ok;
+}

@@ -51,5 +51,8 @@ expect_panic "invalid_image_duplicate" "ImageHandle.duplicate necesita una image
 expect_panic "invalid_font_from_image" "font_from_image necesita una imagen válida"
 expect_panic "invalid_image_from_texture" "image_from_texture necesita una textura válida"
 expect_panic "invalid_image_resize" "ImageHandle.resize necesita una imagen válida"
+expect_panic "nested_mode2d" "with_mode2d necesita un frame activo y no se puede anidar"
+expect_panic "nested_blend" "with_blend necesita un frame activo y no se puede anidar"
+expect_panic "nested_scissor" "with_scissor necesita un frame activo y no se puede anidar"
 
 echo "contratos de runtime: ok"

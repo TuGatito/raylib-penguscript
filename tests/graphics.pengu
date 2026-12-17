@@ -14,6 +14,18 @@ shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin 
 
 shader_fs = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nuniform vec4 colDiffuse;\nuniform float uAlpha;\nout vec4 finalColor;\nvoid main()\n{\n    vec4 texelColor = texture(texture0, fragTexCoord);\n    finalColor = texelColor*colDiffuse*fragColor*uAlpha;\n}"
 
+pintar_blend = (b: ref<penguray::FrameGuard>) -> void
+  b.draw_rectangle_gradient_v(10, 10, 40, 40, rl::RED, rl::BLUE)
+  b.draw_ellipse(60, 60, float::from(12.0), float::from(6.0), rl::GREEN)
+  b.draw_ring(rl::Vector2(float::from(120.0), float::from(80.0)), float::from(8.0), float::from(16.0), float::from(0.0), float::from(360.0), 24, rl::YELLOW)
+  b.draw_cube(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(0.5), float::from(0.5), float::from(0.5), rl::PURPLE)
+
+pintar_2d = (m: ref<penguray::FrameGuard>) -> void
+  penguray::with_blend(m, 0, pintar_blend)
+
+pintar_scissor = (m: ref<penguray::FrameGuard>) -> void
+  m.draw_fps(10, 10)
+
 main = -> void
   ventana = penguray::Window(480, 320, "raylib-penguscript: graphics")
   ventana.set_target_fps(60)
@@ -60,6 +72,8 @@ main = -> void
   malla = penguray::gen_mesh_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
   test::is_true(malla.is_valid(), "la malla generada no es válida")
   test::is_true(malla.vertex_count() > 0, "la malla no tiene vértices")
+  semiesfera = penguray::gen_mesh_hemisphere(ventana, float::from(0.5), 8, 8)
+  test::is_true(semiesfera.is_valid(), "la semiesfera no es válida")
   caja_malla = malla.bounding_box()
   test::is_true(caja_malla.max.y > caja_malla.min.y, "la caja de la malla es inválida")
 
@@ -98,6 +112,9 @@ main = -> void
     render.with(ref(marco), pintar_render)
 
     marco.clear_background(rl::RAYWHITE)
+    camara_2d = rl::Camera2D(rl::Vector2(float::from(240.0), float::from(160.0)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), float::from(1.0))
+    penguray::with_mode2d(ref(marco), camara_2d, pintar_2d)
+    penguray::with_scissor(ref(marco), 0, 0, 200, 150, pintar_scissor)
     if frames == 1
       imagen_actualizada = penguray::gen_image_color(64, 64, rl::GREEN)
       textura.update_from_image(ref(marco), imagen_actualizada)

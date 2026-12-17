@@ -107,3 +107,13 @@ extern "C"
   rp_model_set_param = (id: uint64_t, materialId: int, index: int, value: float) -> int
   rp_model_set_mesh_material = (id: uint64_t, meshId: int, materialId: int) -> int
   rp_model_release = (id: uint64_t) -> void
+  rp_window_open_config = (width: int, height: int, title: string, configFlags: uint32_t, exitKey: int) -> int
+  rp_mode2d_begin = (camera: raylib::Camera2D) -> int
+  rp_mode2d_end = () -> void
+  rp_blend_begin = (mode: int) -> int
+  rp_blend_end = () -> void
+  rp_scissor_begin = (x: int, y: int, width: int, height: int) -> int
+  rp_scissor_end = () -> void
+  rp_clipboard_set_image = (image_id: uint64_t) -> int
+  rp_clipboard_get_image = () -> uint64_t
+  rp_update_texture_rec_from_image = (texture: raylib::Texture, rec: raylib::Rectangle, image_id: uint64_t, srcX: int, srcY: int) -> int

@@ -63,12 +63,16 @@ rune WindowState
 rune Window
   private _state: shared<WindowState>
 
-  constructor(ancho: int, alto: int, titulo: string)
+  constructor(ancho: int, alto: int, titulo: string, config_flags: uint32_t = uint32_t::from(0), exit_key: int = -1)
     if ancho <= 0 or alto <= 0
       assert::fail("Window necesita dimensiones positivas")
+    if ancho > 16384 or alto > 16384
+      assert::fail("Window necesita dimensiones entre 1 y 16384")
+    if exit_key < -1
+      assert::fail("Window necesita exit_key >= -1")
     mut abierta: int = 0
     unsafe
-      abierta = rlx::rp_window_open(ancho, alto, titulo)
+      abierta = rlx::rp_window_open_config(ancho, alto, titulo, config_flags, exit_key)
     if abierta == 0
       assert::fail("no se pudo abrir la ventana (ya hay otra ventana activa o falló GLFW/OpenGL)")
     @_state = shared<WindowState>()
@@ -197,6 +201,306 @@ enchanting Window
   mouse_button_up = (boton: rl::MouseButton) -> bool
     unsafe
       rl::IsMouseButtonUp(boton as int)
+
+  render_width = -> int
+    unsafe
+      rl::GetRenderWidth()
+
+  render_height = -> int
+    unsafe
+      rl::GetRenderHeight()
+
+  position = -> rl::Vector2
+    unsafe
+      rl::GetWindowPosition()
+
+  set_position = (x: int, y: int) -> void
+    unsafe
+      rl::SetWindowPosition(x, y)
+
+  scale_dpi = -> rl::Vector2
+    unsafe
+      rl::GetWindowScaleDPI()
+
+  is_fullscreen = -> bool
+    unsafe
+      rl::IsWindowFullscreen()
+
+  is_hidden = -> bool
+    unsafe
+      rl::IsWindowHidden()
+
+  is_minimized = -> bool
+    unsafe
+      rl::IsWindowMinimized()
+
+  is_maximized = -> bool
+    unsafe
+      rl::IsWindowMaximized()
+
+  is_focused = -> bool
+    unsafe
+      rl::IsWindowFocused()
+
+  is_resized = -> bool
+    unsafe
+      rl::IsWindowResized()
+
+  maximize = -> void
+    unsafe
+      rl::MaximizeWindow()
+
+  minimize = -> void
+    unsafe
+      rl::MinimizeWindow()
+
+  restore = -> void
+    unsafe
+      rl::RestoreWindow()
+
+  toggle_borderless = -> void
+    unsafe
+      rl::ToggleBorderlessWindowed()
+
+  set_exit_key = (tecla: int) -> void
+    if tecla < -1
+      assert::fail("Window.set_exit_key necesita una tecla >= -1")
+    unsafe
+      rl::SetExitKey(tecla)
+
+  monitor_count = -> int
+    unsafe
+      rl::GetMonitorCount()
+
+  current_monitor = -> int
+    unsafe
+      rl::GetCurrentMonitor()
+
+  private validar_monitor = (monitor: int) -> void
+    if monitor < 0
+      assert::fail("Window necesita un índice de monitor >= 0")
+    mut total: int = 0
+    unsafe
+      total = rl::GetMonitorCount()
+    if monitor >= total
+      assert::fail("Window necesita un índice de monitor válido")
+
+  set_monitor = (monitor: int) -> void
+    @validar_monitor(monitor)
+    unsafe
+      rl::SetWindowMonitor(monitor)
+
+  monitor_position = (monitor: int) -> rl::Vector2
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorPosition(monitor)
+
+  monitor_width = (monitor: int) -> int
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorWidth(monitor)
+
+  monitor_height = (monitor: int) -> int
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorHeight(monitor)
+
+  monitor_physical_width = (monitor: int) -> int
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorPhysicalWidth(monitor)
+
+  monitor_physical_height = (monitor: int) -> int
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorPhysicalHeight(monitor)
+
+  monitor_refresh_rate = (monitor: int) -> int
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorRefreshRate(monitor)
+
+  monitor_name = (monitor: int) -> string
+    @validar_monitor(monitor)
+    unsafe
+      rl::GetMonitorName(monitor)
+
+  show_cursor = -> void
+    unsafe
+      rl::ShowCursor()
+
+  hide_cursor = -> void
+    unsafe
+      rl::HideCursor()
+
+  disable_cursor = -> void
+    unsafe
+      rl::DisableCursor()
+
+  enable_cursor = -> void
+    unsafe
+      rl::EnableCursor()
+
+  is_cursor_hidden = -> bool
+    unsafe
+      rl::IsCursorHidden()
+
+  is_cursor_on_screen = -> bool
+    unsafe
+      rl::IsCursorOnScreen()
+
+  set_mouse_cursor = (cursor: int) -> void
+    if cursor < 0 or cursor > 10
+      assert::fail("Window.set_mouse_cursor necesita un cursor entre 0 y 10")
+    unsafe
+      rl::SetMouseCursor(cursor)
+
+  set_mouse_position = (x: int, y: int) -> void
+    unsafe
+      rl::SetMousePosition(x, y)
+
+  set_mouse_offset = (x: int, y: int) -> void
+    unsafe
+      rl::SetMouseOffset(x, y)
+
+  set_mouse_scale = (x: float, y: float) -> void
+    if not float::is_finite(x) or not float::is_finite(y)
+      assert::fail("Window.set_mouse_scale necesita escalas finitas")
+    unsafe
+      rl::SetMouseScale(x, y)
+
+  mouse_wheel_v = -> rl::Vector2
+    unsafe
+      rl::GetMouseWheelMoveV()
+
+  private validar_gamepad = (gamepad: int) -> void
+    if gamepad < 0 or gamepad > 3
+      assert::fail("Window necesita un gamepad entre 0 y 3")
+
+  gamepad_available = (gamepad: int) -> bool
+    @validar_gamepad(gamepad)
+    unsafe
+      rl::IsGamepadAvailable(gamepad)
+
+  gamepad_name = (gamepad: int) -> string
+    @validar_gamepad(gamepad)
+    unsafe
+      rl::GetGamepadName(gamepad)
+
+  gamepad_button_pressed = (gamepad: int, boton: int) -> bool
+    @validar_gamepad(gamepad)
+    if boton < 0 or boton > 30
+      assert::fail("Window.gamepad_button_pressed necesita un botón entre 0 y 30")
+    unsafe
+      rl::IsGamepadButtonPressed(gamepad, boton)
+
+  gamepad_button_down = (gamepad: int, boton: int) -> bool
+    @validar_gamepad(gamepad)
+    if boton < 0 or boton > 30
+      assert::fail("Window.gamepad_button_down necesita un botón entre 0 y 30")
+    unsafe
+      rl::IsGamepadButtonDown(gamepad, boton)
+
+  gamepad_button_released = (gamepad: int, boton: int) -> bool
+    @validar_gamepad(gamepad)
+    if boton < 0 or boton > 30
+      assert::fail("Window.gamepad_button_released necesita un botón entre 0 y 30")
+    unsafe
+      rl::IsGamepadButtonReleased(gamepad, boton)
+
+  gamepad_button_up = (gamepad: int, boton: int) -> bool
+    @validar_gamepad(gamepad)
+    if boton < 0 or boton > 30
+      assert::fail("Window.gamepad_button_up necesita un botón entre 0 y 30")
+    unsafe
+      rl::IsGamepadButtonUp(gamepad, boton)
+
+  gamepad_button_pressed_any = -> int
+    unsafe
+      rl::GetGamepadButtonPressed()
+
+  gamepad_axis_count = (gamepad: int) -> int
+    @validar_gamepad(gamepad)
+    unsafe
+      rl::GetGamepadAxisCount(gamepad)
+
+  gamepad_axis_movement = (gamepad: int, eje: int) -> float
+    @validar_gamepad(gamepad)
+    if eje < 0 or eje > 7
+      assert::fail("Window.gamepad_axis_movement necesita un eje entre 0 y 7")
+    unsafe
+      rl::GetGamepadAxisMovement(gamepad, eje)
+
+  set_gamepad_mappings = (texto: string) -> int
+    unsafe
+      rl::SetGamepadMappings(texto)
+
+  set_gamepad_vibration = (gamepad: int, izquierdo: float, derecho: float, duracion: float) -> void
+    @validar_gamepad(gamepad)
+    if not float::is_finite(izquierdo) or not float::is_finite(derecho) or not float::is_finite(duracion)
+      assert::fail("Window.set_gamepad_vibration necesita valores finitos")
+    if izquierdo < float::from(0.0) or izquierdo > float::from(1.0) or derecho < float::from(0.0) or derecho > float::from(1.0)
+      assert::fail("Window.set_gamepad_vibration necesita motores entre 0 y 1")
+    if duracion < float::from(0.0)
+      assert::fail("Window.set_gamepad_vibration necesita duración no negativa")
+    unsafe
+      rl::SetGamepadVibration(gamepad, izquierdo, derecho, duracion)
+
+  touch_count = -> int
+    unsafe
+      rl::GetTouchPointCount()
+
+  touch_position = (indice: int) -> rl::Vector2
+    if indice < 0 or indice >= @touch_count()
+      assert::fail("Window.touch_position necesita un índice táctil activo")
+    unsafe
+      rl::GetTouchPosition(indice)
+
+  touch_point_id = (indice: int) -> int
+    if indice < 0 or indice >= @touch_count()
+      assert::fail("Window.touch_point_id necesita un índice táctil activo")
+    unsafe
+      rl::GetTouchPointId(indice)
+
+  gesture_detected = (gesto: uint32_t) -> bool
+    unsafe
+      rl::IsGestureDetected(gesto)
+
+  current_gesture = -> int
+    unsafe
+      rl::GetGestureDetected()
+
+  gesture_hold_duration = -> float
+    unsafe
+      rl::GetGestureHoldDuration()
+
+  gesture_drag_vector = -> rl::Vector2
+    unsafe
+      rl::GetGestureDragVector()
+
+  gesture_drag_angle = -> float
+    unsafe
+      rl::GetGestureDragAngle()
+
+  gesture_pinch_vector = -> rl::Vector2
+    unsafe
+      rl::GetGesturePinchVector()
+
+  gesture_pinch_angle = -> float
+    unsafe
+      rl::GetGesturePinchAngle()
+
+  set_gestures_enabled = (mascara: uint32_t) -> void
+    unsafe
+      rl::SetGesturesEnabled(mascara)
+
+  set_clipboard_text = (texto: string) -> void
+    unsafe
+      rl::SetClipboardText(texto)
+
+  clipboard_text = -> string
+    unsafe
+      rl::GetClipboardText()
 
   take_screenshot = (ruta: string) -> void
     if ruta.is_empty()
@@ -387,6 +691,226 @@ enchanting FrameGuard
       assert::fail("draw_poly necesita un radio no negativo")
     unsafe
       rl::DrawPoly(centro, lados, radio, rotacion, color)
+
+  draw_fps = (x: int, y: int) -> void
+    unsafe
+      rl::DrawFPS(x, y)
+
+  draw_rectangle_gradient_v = (x: int, y: int, ancho: int, alto: int, arriba: rl::Color, abajo: rl::Color) -> void
+    if ancho <= 0 or alto <= 0
+      assert::fail("draw_rectangle_gradient_v necesita ancho y alto positivos")
+    unsafe
+      rl::DrawRectangleGradientV(x, y, ancho, alto, arriba, abajo)
+
+  draw_rectangle_gradient_h = (x: int, y: int, ancho: int, alto: int, izquierda: rl::Color, derecha: rl::Color) -> void
+    if ancho <= 0 or alto <= 0
+      assert::fail("draw_rectangle_gradient_h necesita ancho y alto positivos")
+    unsafe
+      rl::DrawRectangleGradientH(x, y, ancho, alto, izquierda, derecha)
+
+  draw_rectangle_gradient_ex = (rec: rl::Rectangle, c1: rl::Color, c2: rl::Color, c3: rl::Color, c4: rl::Color) -> void
+    if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+      assert::fail("draw_rectangle_gradient_ex necesita dimensiones no negativas")
+    unsafe
+      rl::DrawRectangleGradientEx(rec, c1, c2, c3, c4)
+
+  draw_rectangle_rounded_lines = (rec: rl::Rectangle, redondeo: float, segmentos: int, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(redondeo) or redondeo < float::from(0.0) or redondeo > float::from(1.0)
+      assert::fail("draw_rectangle_rounded_lines necesita redondeo entre 0 y 1")
+    if segmentos < 1 or segmentos > 256
+      assert::fail("draw_rectangle_rounded_lines necesita segmentos entre 1 y 256")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_rectangle_rounded_lines necesita grosor positivo")
+    if rec.width < float::from(0.0) or rec.height < float::from(0.0)
+      assert::fail("draw_rectangle_rounded_lines necesita dimensiones no negativas")
+    unsafe
+      rl::DrawRectangleRoundedLinesEx(rec, redondeo, segmentos, grosor, color)
+
+  draw_poly_lines = (centro: rl::Vector2, lados: int, radio: float, rotacion: float, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_poly_lines necesita radio no negativo")
+    if not float::is_finite(rotacion)
+      assert::fail("rotacion debe ser un número finito")
+    if lados < 3
+      assert::fail("draw_poly_lines necesita al menos 3 lados")
+    unsafe
+      rl::DrawPolyLines(centro, lados, radio, rotacion, color)
+
+  draw_poly_lines_ex = (centro: rl::Vector2, lados: int, radio: float, rotacion: float, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_poly_lines_ex necesita radio no negativo")
+    if not float::is_finite(rotacion)
+      assert::fail("rotacion debe ser un número finito")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_poly_lines_ex necesita grosor positivo")
+    if lados < 3
+      assert::fail("draw_poly_lines_ex necesita al menos 3 lados")
+    unsafe
+      rl::DrawPolyLinesEx(centro, lados, radio, rotacion, grosor, color)
+
+  draw_ellipse = (cx: int, cy: int, radio_h: float, radio_v: float, color: rl::Color) -> void
+    if not float::is_finite(radio_h) or not float::is_finite(radio_v)
+      assert::fail("draw_ellipse necesita radios finitos")
+    if radio_h < float::from(0.0) or radio_v < float::from(0.0)
+      assert::fail("draw_ellipse necesita radios no negativos")
+    unsafe
+      rl::DrawEllipse(cx, cy, radio_h, radio_v, color)
+
+  draw_ellipse_lines_ex = (centro: rl::Vector2, radio_h: float, radio_v: float, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(radio_h) or not float::is_finite(radio_v)
+      assert::fail("draw_ellipse_lines_ex necesita radios finitos")
+    if radio_h < float::from(0.0) or radio_v < float::from(0.0)
+      assert::fail("draw_ellipse_lines_ex necesita radios no negativos")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_ellipse_lines_ex necesita grosor positivo")
+    unsafe
+      rl::DrawEllipseLinesEx(centro, radio_h, radio_v, grosor, color)
+
+  draw_ring = (centro: rl::Vector2, radio_interior: float, radio_exterior: float, inicio: float, fin: float, segmentos: int, color: rl::Color) -> void
+    if not float::is_finite(radio_interior) or not float::is_finite(radio_exterior)
+      assert::fail("draw_ring necesita radios finitos")
+    if radio_interior < float::from(0.0) or radio_exterior < radio_interior
+      assert::fail("draw_ring necesita 0 <= radio_interior <= radio_exterior")
+    if not float::is_finite(inicio) or not float::is_finite(fin)
+      assert::fail("draw_ring necesita ángulos finitos")
+    if segmentos < 1 or segmentos > 1024
+      assert::fail("draw_ring necesita segmentos entre 1 y 1024")
+    unsafe
+      rl::DrawRing(centro, radio_interior, radio_exterior, inicio, fin, segmentos, color)
+
+  draw_ring_lines = (centro: rl::Vector2, radio_interior: float, radio_exterior: float, inicio: float, fin: float, segmentos: int, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(radio_interior) or not float::is_finite(radio_exterior)
+      assert::fail("draw_ring_lines necesita radios finitos")
+    if radio_interior < float::from(0.0) or radio_exterior < radio_interior
+      assert::fail("draw_ring_lines necesita 0 <= radio_interior <= radio_exterior")
+    if not float::is_finite(inicio) or not float::is_finite(fin)
+      assert::fail("draw_ring_lines necesita ángulos finitos")
+    if segmentos < 1 or segmentos > 1024
+      assert::fail("draw_ring_lines necesita segmentos entre 1 y 1024")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_ring_lines necesita grosor positivo")
+    unsafe
+      rl::DrawRingLinesEx(centro, radio_interior, radio_exterior, inicio, fin, segmentos, grosor, color)
+
+  draw_circle_sector = (centro: rl::Vector2, radio: float, inicio: float, fin: float, segmentos: int, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_circle_sector necesita radio no negativo")
+    if not float::is_finite(inicio) or not float::is_finite(fin)
+      assert::fail("draw_circle_sector necesita ángulos finitos")
+    if segmentos < 1 or segmentos > 1024
+      assert::fail("draw_circle_sector necesita segmentos entre 1 y 1024")
+    unsafe
+      rl::DrawCircleSector(centro, radio, inicio, fin, segmentos, color)
+
+  draw_circle_sector_lines_ex = (centro: rl::Vector2, radio: float, inicio: float, fin: float, segmentos: int, grosor: float, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_circle_sector_lines_ex necesita radio no negativo")
+    if not float::is_finite(inicio) or not float::is_finite(fin)
+      assert::fail("draw_circle_sector_lines_ex necesita ángulos finitos")
+    if segmentos < 1 or segmentos > 1024
+      assert::fail("draw_circle_sector_lines_ex necesita segmentos entre 1 y 1024")
+    if not float::is_finite(grosor) or grosor <= float::from(0.0)
+      assert::fail("draw_circle_sector_lines_ex necesita grosor positivo")
+    unsafe
+      rl::DrawCircleSectorLinesEx(centro, radio, inicio, fin, segmentos, grosor, color)
+
+  draw_cube = (posicion: rl::Vector3, ancho: float, alto: float, fondo: float, color: rl::Color) -> void
+    if not float::is_finite(ancho) or not float::is_finite(alto) or not float::is_finite(fondo)
+      assert::fail("draw_cube necesita dimensiones finitas")
+    if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
+      assert::fail("draw_cube necesita dimensiones positivas")
+    unsafe
+      rl::DrawCube(posicion, ancho, alto, fondo, color)
+
+  draw_cube_wires = (posicion: rl::Vector3, ancho: float, alto: float, fondo: float, color: rl::Color) -> void
+    if not float::is_finite(ancho) or not float::is_finite(alto) or not float::is_finite(fondo)
+      assert::fail("draw_cube_wires necesita dimensiones finitas")
+    if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
+      assert::fail("draw_cube_wires necesita dimensiones positivas")
+    unsafe
+      rl::DrawCubeWires(posicion, ancho, alto, fondo, color)
+
+  draw_sphere = (centro: rl::Vector3, radio: float, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_sphere necesita radio no negativo")
+    unsafe
+      rl::DrawSphere(centro, radio, color)
+
+  draw_sphere_wires = (centro: rl::Vector3, radio: float, anillos: int, sectores: int, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_sphere_wires necesita radio no negativo")
+    if anillos < 3 or sectores < 3
+      assert::fail("draw_sphere_wires necesita anillos y sectores >= 3")
+    unsafe
+      rl::DrawSphereWires(centro, radio, anillos, sectores, color)
+
+  draw_cylinder = (posicion: rl::Vector3, radio_superior: float, radio_inferior: float, alto: float, lados: int, color: rl::Color) -> void
+    if not float::is_finite(radio_superior) or not float::is_finite(radio_inferior) or not float::is_finite(alto)
+      assert::fail("draw_cylinder necesita dimensiones finitas")
+    if radio_superior < float::from(0.0) or radio_inferior < float::from(0.0) or alto < float::from(0.0)
+      assert::fail("draw_cylinder necesita dimensiones no negativas")
+    if lados < 3
+      assert::fail("draw_cylinder necesita al menos 3 lados")
+    unsafe
+      rl::DrawCylinder(posicion, radio_superior, radio_inferior, alto, lados, color)
+
+  draw_cylinder_ex = (inicio: rl::Vector3, fin: rl::Vector3, radio_inicial: float, radio_final: float, lados: int, color: rl::Color) -> void
+    if not float::is_finite(radio_inicial) or not float::is_finite(radio_final)
+      assert::fail("draw_cylinder_ex necesita radios finitos")
+    if radio_inicial < float::from(0.0) or radio_final < float::from(0.0)
+      assert::fail("draw_cylinder_ex necesita radios no negativos")
+    if lados < 3
+      assert::fail("draw_cylinder_ex necesita al menos 3 lados")
+    unsafe
+      rl::DrawCylinderEx(inicio, fin, radio_inicial, radio_final, lados, color)
+
+  draw_cylinder_wires_ex = (inicio: rl::Vector3, fin: rl::Vector3, radio_inicial: float, radio_final: float, lados: int, color: rl::Color) -> void
+    if not float::is_finite(radio_inicial) or not float::is_finite(radio_final)
+      assert::fail("draw_cylinder_wires_ex necesita radios finitos")
+    if radio_inicial < float::from(0.0) or radio_final < float::from(0.0)
+      assert::fail("draw_cylinder_wires_ex necesita radios no negativos")
+    if lados < 3
+      assert::fail("draw_cylinder_wires_ex necesita al menos 3 lados")
+    unsafe
+      rl::DrawCylinderWiresEx(inicio, fin, radio_inicial, radio_final, lados, color)
+
+  draw_capsule = (inicio: rl::Vector3, fin: rl::Vector3, radio: float, anillos: int, sectores: int, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_capsule necesita radio no negativo")
+    if anillos < 3 or sectores < 3
+      assert::fail("draw_capsule necesita anillos y sectores >= 3")
+    unsafe
+      rl::DrawCapsule(inicio, fin, radio, anillos, sectores, color)
+
+  draw_capsule_wires = (inicio: rl::Vector3, fin: rl::Vector3, radio: float, anillos: int, sectores: int, color: rl::Color) -> void
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_capsule_wires necesita radio no negativo")
+    if anillos < 3 or sectores < 3
+      assert::fail("draw_capsule_wires necesita anillos y sectores >= 3")
+    unsafe
+      rl::DrawCapsuleWires(inicio, fin, radio, anillos, sectores, color)
+
+  draw_plane = (centro: rl::Vector3, tamano: rl::Vector2, color: rl::Color) -> void
+    if not float::is_finite(tamano.x) or not float::is_finite(tamano.y)
+      assert::fail("draw_plane necesita tamaño finito")
+    if tamano.x < float::from(0.0) or tamano.y < float::from(0.0)
+      assert::fail("draw_plane necesita tamaño no negativo")
+    unsafe
+      rl::DrawPlane(centro, tamano, color)
+
+  draw_line_3d = (inicio: rl::Vector3, fin: rl::Vector3, color: rl::Color) -> void
+    unsafe
+      rl::DrawLine3D(inicio, fin, color)
+
+  draw_ray = (rayo: rl::Ray, color: rl::Color) -> void
+    if not float::is_finite(rayo.direction.x) or not float::is_finite(rayo.direction.y) or not float::is_finite(rayo.direction.z)
+      assert::fail("draw_ray necesita una dirección finita")
+    unsafe
+      rl::DrawRay(rayo, color)
+
+  draw_bounding_box = (caja: rl::BoundingBox, color: rl::Color) -> void
+    unsafe
+      rl::DrawBoundingBox(caja, color)
 
 -- ===========================================================================
 -- Imágenes
@@ -829,6 +1353,19 @@ load_image = (ruta: string) -> ImageHandle
     rl::LoadImage(ruta)
   registrar_imagen(imagen)
 
+load_image_raw = (ruta: string, ancho: int, alto: int, formato: int, cabecera: int) -> ImageHandle
+  if ruta.is_empty()
+    assert::fail("load_image_raw necesita una ruta")
+  if ancho <= 0 or ancho > 16384 or alto <= 0 or alto > 16384
+    assert::fail("load_image_raw necesita dimensiones entre 1 y 16384")
+  if formato < 1 or formato > 25
+    assert::fail("load_image_raw necesita un formato entre 1 y 25")
+  if cabecera < 0
+    assert::fail("load_image_raw necesita cabecera no negativa")
+  imagen = unsafe
+    rl::LoadImageRaw(ruta, ancho, alto, formato, cabecera)
+  registrar_imagen(imagen)
+
 image_from_memory = (tipo: string, datos: string) -> ImageHandle
   if tipo.is_empty()
     assert::fail("image_from_memory necesita una extensión")
@@ -1003,6 +1540,45 @@ enchanting TextureHandle
     if actualizada == 0
       assert::fail("TextureHandle.update_from_image no pudo actualizar la textura")
 
+  set_filter = (filtro: int) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.set_filter necesita una textura válida")
+    if filtro < 0 or filtro > 5
+      assert::fail("TextureHandle.set_filter necesita un filtro entre 0 y 5")
+    unsafe
+      rl::SetTextureFilter(@_state.handle, filtro)
+
+  set_wrap = (modo: int) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.set_wrap necesita una textura válida")
+    if modo < 0 or modo > 3
+      assert::fail("TextureHandle.set_wrap necesita un modo entre 0 y 3")
+    unsafe
+      rl::SetTextureWrap(@_state.handle, modo)
+
+  generate_mipmaps = -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.generate_mipmaps necesita una textura válida")
+    mut local = @_state.handle
+    unsafe
+      rl::GenTextureMipmaps(raw<rl::Texture>(ref(local)))
+
+  mut update_rec_from_image = (marco: ref<FrameGuard>, recorte: rl::Rectangle, imagen: ImageHandle, src_x: int, src_y: int) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.update_rec_from_image necesita una textura válida")
+    imagen.comprobar("TextureHandle.update_rec_from_image")
+    if recorte.width <= float::from(0.0) or recorte.height <= float::from(0.0)
+      assert::fail("TextureHandle.update_rec_from_image necesita un recorte positivo")
+    if src_x < 0 or src_y < 0
+      assert::fail("TextureHandle.update_rec_from_image necesita origen no negativo")
+    if src_x + int::from(recorte.width) > imagen.width() or src_y + int::from(recorte.height) > imagen.height()
+      assert::fail("TextureHandle.update_rec_from_image necesita una región dentro de la imagen")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_update_texture_rec_from_image(@_state.handle, recorte, imagen._state.id, src_x, src_y)
+    if ok == 0
+      assert::fail("TextureHandle.update_rec_from_image no pudo actualizar la textura")
+
 load_texture = (ventana: Window, ruta: string) -> TextureHandle
   if ruta.is_empty()
     assert::fail("load_texture necesita una ruta")
@@ -1160,6 +1736,30 @@ enchanting FontHandle
     unsafe
       rl::DrawTextEx(@_state.handle, texto, posicion, tamano, espaciado, tint)
 
+  glyph_index = (codepoint: int) -> int
+    if not @is_valid()
+      assert::fail("FontHandle.glyph_index necesita una fuente válida")
+    if codepoint < 0
+      assert::fail("FontHandle.glyph_index necesita un codepoint no negativo")
+    unsafe
+      rl::GetGlyphIndex(@_state.handle, codepoint)
+
+  glyph_atlas_rec = (codepoint: int) -> rl::Rectangle
+    if not @is_valid()
+      assert::fail("FontHandle.glyph_atlas_rec necesita una fuente válida")
+    if codepoint < 0
+      assert::fail("FontHandle.glyph_atlas_rec necesita un codepoint no negativo")
+    unsafe
+      rl::GetGlyphAtlasRec(@_state.handle, codepoint)
+
+  export_as_code = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("FontHandle.export_as_code necesita una ruta")
+    if not @is_valid()
+      return false
+    unsafe
+      rl::ExportFontAsCode(@_state.handle, ruta)
+
 default_font = (ventana: Window) -> FontHandle
   tolerada = ventana._state
   fuente = unsafe
@@ -1182,6 +1782,17 @@ load_font_ex = (ventana: Window, ruta: string, tamano: int, caracteres: string) 
   tolerada = ventana._state
   fuente = unsafe
     rlx::rp_load_font_ex_utf8(ruta, tamano, caracteres, #caracteres)
+  FontHandle(shared<FontState>(tolerada, fuente, true))
+
+load_font_from_memory = (ventana: Window, tipo: string, datos: string, tamano: int) -> FontHandle
+  if tipo.is_empty()
+    assert::fail("load_font_from_memory necesita un tipo de fuente")
+  validar_longitud("datos", #datos)
+  if tamano <= 0 or tamano > MAX_FONT_SIZE
+    assert::fail("load_font_from_memory necesita tamaño entre 1 y #{MAX_FONT_SIZE}")
+  tolerada = ventana._state
+  fuente = unsafe
+    rl::LoadFontFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos), tamano, nullptr, 0)
   FontHandle(shared<FontState>(tolerada, fuente, true))
 
 font_from_image = (ventana: Window, imagen: ImageHandle, clave: rl::Color, primer_caracter: int) -> FontHandle
@@ -1396,6 +2007,64 @@ with_shader = (marco: ref<FrameGuard>, shader: ShaderHandle, dibujar: function<(
   modo = ShaderModeGuard(shader._state.handle)
   dibujar(marco)
 
+rune Mode2DGuard
+  private constructor(camara: rl::Camera2D)
+    mut abierto: int = 0
+    unsafe
+      abierto = rlx::rp_mode2d_begin(camara)
+    if abierto == 0
+      assert::fail("with_mode2d necesita un frame activo y no se puede anidar")
+
+  destructor
+    unsafe
+      rlx::rp_mode2d_end()
+
+with_mode2d = (marco: ref<FrameGuard>, camara: rl::Camera2D, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+  if not float::is_finite(camara.offset.x) or not float::is_finite(camara.offset.y)
+    assert::fail("with_mode2d necesita offset finito")
+  if not float::is_finite(camara.target.x) or not float::is_finite(camara.target.y)
+    assert::fail("with_mode2d necesita target finito")
+  if not float::is_finite(camara.rotation) or not float::is_finite(camara.zoom) or camara.zoom <= float::from(0.0)
+    assert::fail("with_mode2d necesita zoom positivo y rotación finita")
+  modo = Mode2DGuard(camara)
+  dibujar(marco)
+
+rune BlendGuard
+  private constructor(modo: int)
+    mut abierto: int = 0
+    unsafe
+      abierto = rlx::rp_blend_begin(modo)
+    if abierto == 0
+      assert::fail("with_blend necesita un frame activo y no se puede anidar")
+
+  destructor
+    unsafe
+      rlx::rp_blend_end()
+
+with_blend = (marco: ref<FrameGuard>, modo: int, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+  if modo < 0 or modo > 5
+    assert::fail("with_blend necesita un modo entre 0 y 5")
+  guarda = BlendGuard(modo)
+  dibujar(marco)
+
+rune ScissorGuard
+  private constructor(x: int, y: int, ancho: int, alto: int)
+    mut abierto: int = 0
+    unsafe
+      abierto = rlx::rp_scissor_begin(x, y, ancho, alto)
+    if abierto == 0
+      assert::fail("with_scissor necesita un frame activo y no se puede anidar")
+
+  destructor
+    unsafe
+      rlx::rp_scissor_end()
+
+with_scissor = (marco: ref<FrameGuard>, x: int, y: int, ancho: int, alto: int, dibujar: function<(ref<FrameGuard>) -> void>) -> void
+  if ancho <= 0 or alto <= 0
+    assert::fail("with_scissor necesita ancho y alto positivos")
+  guarda = ScissorGuard(x, y, ancho, alto)
+  dibujar(marco)
+
 -- ===========================================================================
 -- Mallas y materiales
 -- ===========================================================================
@@ -1433,6 +2102,22 @@ enchanting MeshHandle
       assert::fail("MeshHandle.bounding_box necesita una malla válida")
     unsafe
       rlx::rp_mesh_bounding_box(@_state.handle)
+
+  export_mesh = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("MeshHandle.export_mesh necesita una ruta")
+    if not @is_valid()
+      return false
+    unsafe
+      rl::ExportMesh(@_state.handle, ruta)
+
+  export_mesh_as_code = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("MeshHandle.export_mesh_as_code necesita una ruta")
+    if not @is_valid()
+      return false
+    unsafe
+      rl::ExportMeshAsCode(@_state.handle, ruta)
 
 rune MaterialState
   private _window: shared<WindowState>
@@ -1670,6 +2355,37 @@ gen_mesh_poly = (ventana: Window, lados: int, radio: float) -> MeshHandle
   mut malla = unsafe
     rl::GenMeshPoly(lados, radio)
   mesh_from_generated(ventana, mut malla, "gen_mesh_poly")
+
+gen_mesh_hemisphere = (ventana: Window, radio: float, anillos: int, sectores: int) -> MeshHandle
+  if not float::is_finite(radio) or radio <= float::from(0.0)
+    assert::fail("gen_mesh_hemisphere necesita un radio positivo")
+  if anillos < 4 or sectores < 4 or anillos > 1024 or sectores > 1024
+    assert::fail("gen_mesh_hemisphere necesita anillos y sectores entre 4 y 1024")
+  mut malla = unsafe
+    rl::GenMeshHemiSphere(radio, anillos, sectores)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_hemisphere")
+
+gen_mesh_heightmap = (ventana: Window, mapa: ImageHandle, tamano: rl::Vector3) -> MeshHandle
+  if not mapa.is_valid()
+    assert::fail("gen_mesh_heightmap necesita una imagen válida")
+  if not float::is_finite(tamano.x) or not float::is_finite(tamano.y) or not float::is_finite(tamano.z)
+    assert::fail("gen_mesh_heightmap necesita un tamaño finito")
+  if tamano.x <= float::from(0.0) or tamano.y <= float::from(0.0) or tamano.z <= float::from(0.0)
+    assert::fail("gen_mesh_heightmap necesita tamaño positivo")
+  mut malla = unsafe
+    rl::GenMeshHeightmap(rlx::rp_image_get(mapa._state.id), tamano)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_heightmap")
+
+gen_mesh_cubicmap = (ventana: Window, mapa: ImageHandle, tamano_cubo: rl::Vector3) -> MeshHandle
+  if not mapa.is_valid()
+    assert::fail("gen_mesh_cubicmap necesita una imagen válida")
+  if not float::is_finite(tamano_cubo.x) or not float::is_finite(tamano_cubo.y) or not float::is_finite(tamano_cubo.z)
+    assert::fail("gen_mesh_cubicmap necesita un tamaño finito")
+  if tamano_cubo.x <= float::from(0.0) or tamano_cubo.y <= float::from(0.0) or tamano_cubo.z <= float::from(0.0)
+    assert::fail("gen_mesh_cubicmap necesita tamaño positivo")
+  mut malla = unsafe
+    rl::GenMeshCubicmap(rlx::rp_image_get(mapa._state.id), tamano_cubo)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_cubicmap")
 
 -- ===========================================================================
 -- Modelos
@@ -2072,6 +2788,52 @@ enchanting WaveHandle
     unsafe
       rl::ExportWave(@_state.handle, ruta)
 
+  sample_size = -> uint32_t
+    @_state.handle.sampleSize
+
+  export_as_code = (ruta: string) -> bool
+    if ruta.is_empty()
+      assert::fail("WaveHandle.export_as_code necesita una ruta")
+    if not @is_valid()
+      return false
+    unsafe
+      rl::ExportWaveAsCode(@_state.handle, ruta)
+
+  copy = -> WaveHandle
+    if not @is_valid()
+      assert::fail("WaveHandle.copy necesita una onda válida")
+    copia = unsafe
+      rl::WaveCopy(@_state.handle)
+    WaveHandle(shared<WaveState>(copia))
+
+  cropped = (inicio: int, fin: int) -> WaveHandle
+    if not @is_valid()
+      assert::fail("WaveHandle.cropped necesita una onda válida")
+    if inicio < 0 or fin < inicio or fin > int::from(@frame_count())
+      assert::fail("WaveHandle.cropped necesita 0 <= inicio <= fin <= frame_count")
+    copia = unsafe
+      rl::WaveCopy(@_state.handle)
+    mut local = copia
+    unsafe
+      rl::WaveCrop(raw<rl::Wave>(ref(local)), inicio, fin)
+    WaveHandle(shared<WaveState>(local))
+
+  formatted = (frecuencia: int, bits: int, canales: int) -> WaveHandle
+    if not @is_valid()
+      assert::fail("WaveHandle.formatted necesita una onda válida")
+    if frecuencia <= 0 or frecuencia > 192000
+      assert::fail("WaveHandle.formatted necesita frecuencia entre 1 y 192000")
+    if bits != 8 and bits != 16 and bits != 32
+      assert::fail("WaveHandle.formatted necesita 8, 16 o 32 bits")
+    if canales <= 0 or canales > 8
+      assert::fail("WaveHandle.formatted necesita canales entre 1 y 8")
+    copia = unsafe
+      rl::WaveCopy(@_state.handle)
+    mut local = copia
+    unsafe
+      rl::WaveFormat(raw<rl::Wave>(ref(local)), frecuencia, bits, canales)
+    WaveHandle(shared<WaveState>(local))
+
 load_wave = (ruta: string) -> WaveHandle
   if ruta.is_empty()
     assert::fail("load_wave necesita una ruta")
@@ -2402,6 +3164,242 @@ set_audio_stream_callback = (stream: AudioStreamHandle, fn: AudioSampleCallback)
   if instalado == 0
     assert::fail("set_audio_stream_callback necesita un stream válido y que no haya otro callback activo")
   AudioStreamCallbackGuard(stream._state)
+
+-- ===========================================================================
+-- Utilidades puras: color, tiempo, azar, colisiones y conversiones de cámara
+-- ===========================================================================
+
+fade = (color: rl::Color, alpha: float) -> rl::Color
+  if not float::is_finite(alpha) or alpha < float::from(0.0) or alpha > float::from(1.0)
+    assert::fail("fade necesita alpha entre 0 y 1")
+  unsafe
+    rl::Fade(color, alpha)
+
+color_to_int = (color: rl::Color) -> int
+  unsafe
+    rl::ColorToInt(color)
+
+color_normalize = (color: rl::Color) -> rl::Vector4
+  unsafe
+    rl::ColorNormalize(color)
+
+color_from_hsv = (hue: float, saturacion: float, valor: float) -> rl::Color
+  if not float::is_finite(hue) or not float::is_finite(saturacion) or not float::is_finite(valor)
+    assert::fail("color_from_hsv necesita componentes finitos")
+  if saturacion < float::from(0.0) or saturacion > float::from(1.0) or valor < float::from(0.0) or valor > float::from(1.0)
+    assert::fail("color_from_hsv necesita saturación y valor entre 0 y 1")
+  unsafe
+    rl::ColorFromHSV(hue, saturacion, valor)
+
+color_tint = (color: rl::Color, tinte: rl::Color) -> rl::Color
+  unsafe
+    rl::ColorTint(color, tinte)
+
+color_brightness = (color: rl::Color, factor: float) -> rl::Color
+  if not float::is_finite(factor)
+    assert::fail("color_brightness necesita factor finito")
+  unsafe
+    rl::ColorBrightness(color, factor)
+
+color_contrast = (color: rl::Color, contraste: float) -> rl::Color
+  if not float::is_finite(contraste)
+    assert::fail("color_contrast necesita contraste finito")
+  unsafe
+    rl::ColorContrast(color, contraste)
+
+color_alpha = (color: rl::Color, alpha: float) -> rl::Color
+  if not float::is_finite(alpha) or alpha < float::from(0.0) or alpha > float::from(1.0)
+    assert::fail("color_alpha necesita alpha entre 0 y 1")
+  unsafe
+    rl::ColorAlpha(color, alpha)
+
+color_alpha_blend = (fondo: rl::Color, fuente: rl::Color, tinte: rl::Color) -> rl::Color
+  unsafe
+    rl::ColorAlphaBlend(fondo, fuente, tinte)
+
+color_lerp = (inicio: rl::Color, fin: rl::Color, factor: float) -> rl::Color
+  if not float::is_finite(factor)
+    assert::fail("color_lerp necesita factor finito")
+  unsafe
+    rl::ColorLerp(inicio, fin, factor)
+
+color_from_int = (hex: uint32_t) -> rl::Color
+  unsafe
+    rl::GetColor(hex)
+
+time_now = -> double
+  unsafe
+    rl::GetTime()
+
+wait_time = (segundos: double) -> void
+  if not(segundos == segundos)
+    assert::fail("wait_time necesita segundos finitos")
+  if segundos < 0.0 or segundos > 3600.0
+    assert::fail("wait_time necesita segundos entre 0 y 3600")
+  unsafe
+    rl::WaitTime(segundos)
+
+set_random_seed = (semilla: uint32_t) -> void
+  unsafe
+    rl::SetRandomSeed(semilla)
+
+random_value = (minimo: int, maximo: int) -> int
+  if minimo > maximo
+    assert::fail("random_value necesita minimo <= maximo")
+  unsafe
+    rl::GetRandomValue(minimo, maximo)
+
+-- Colisiones 2D y 3D (por valor, sin punteros crudos).
+check_collision_recs = (a: rl::Rectangle, b: rl::Rectangle) -> bool
+  unsafe
+    rl::CheckCollisionRecs(a, b)
+
+check_collision_circles = (centro_a: rl::Vector2, radio_a: float, centro_b: rl::Vector2, radio_b: float) -> bool
+  if not float::is_finite(radio_a) or not float::is_finite(radio_b) or radio_a < float::from(0.0) or radio_b < float::from(0.0)
+    assert::fail("check_collision_circles necesita radios no negativos")
+  unsafe
+    rl::CheckCollisionCircles(centro_a, radio_a, centro_b, radio_b)
+
+check_collision_circle_rec = (centro: rl::Vector2, radio: float, rec: rl::Rectangle) -> bool
+  if not float::is_finite(radio) or radio < float::from(0.0)
+    assert::fail("check_collision_circle_rec necesita radio no negativo")
+  unsafe
+    rl::CheckCollisionCircleRec(centro, radio, rec)
+
+check_collision_circle_line = (centro: rl::Vector2, radio: float, inicio: rl::Vector2, fin: rl::Vector2) -> bool
+  if not float::is_finite(radio) or radio < float::from(0.0)
+    assert::fail("check_collision_circle_line necesita radio no negativo")
+  unsafe
+    rl::CheckCollisionCircleLine(centro, radio, inicio, fin)
+
+check_collision_point_rec = (punto: rl::Vector2, rec: rl::Rectangle) -> bool
+  unsafe
+    rl::CheckCollisionPointRec(punto, rec)
+
+check_collision_point_circle = (punto: rl::Vector2, centro: rl::Vector2, radio: float) -> bool
+  if not float::is_finite(radio) or radio < float::from(0.0)
+    assert::fail("check_collision_point_circle necesita radio no negativo")
+  unsafe
+    rl::CheckCollisionPointCircle(punto, centro, radio)
+
+check_collision_point_triangle = (punto: rl::Vector2, p1: rl::Vector2, p2: rl::Vector2, p3: rl::Vector2) -> bool
+  unsafe
+    rl::CheckCollisionPointTriangle(punto, p1, p2, p3)
+
+check_collision_point_line = (punto: rl::Vector2, inicio: rl::Vector2, fin: rl::Vector2, umbral: int) -> bool
+  if umbral < 0
+    assert::fail("check_collision_point_line necesita umbral no negativo")
+  unsafe
+    rl::CheckCollisionPointLine(punto, inicio, fin, umbral)
+
+check_collision_lines = (inicio_a: rl::Vector2, fin_a: rl::Vector2, inicio_b: rl::Vector2, fin_b: rl::Vector2) -> rl::Vector2?
+  mut punto = rl::Vector2(float::from(0.0), float::from(0.0))
+  mut cruza: bool = false
+  unsafe
+    cruza = rl::CheckCollisionLines(inicio_a, fin_a, inicio_b, fin_b, raw<rl::Vector2>(ref(punto)))
+  if cruza then punto else none
+
+collision_rec = (a: rl::Rectangle, b: rl::Rectangle) -> rl::Rectangle
+  unsafe
+    rl::GetCollisionRec(a, b)
+
+check_collision_spheres = (centro_a: rl::Vector3, radio_a: float, centro_b: rl::Vector3, radio_b: float) -> bool
+  if not float::is_finite(radio_a) or not float::is_finite(radio_b) or radio_a < float::from(0.0) or radio_b < float::from(0.0)
+    assert::fail("check_collision_spheres necesita radios no negativos")
+  unsafe
+    rl::CheckCollisionSpheres(centro_a, radio_a, centro_b, radio_b)
+
+check_collision_boxes = (a: rl::BoundingBox, b: rl::BoundingBox) -> bool
+  unsafe
+    rl::CheckCollisionBoxes(a, b)
+
+check_collision_box_sphere = (caja: rl::BoundingBox, centro: rl::Vector3, radio: float) -> bool
+  if not float::is_finite(radio) or radio < float::from(0.0)
+    assert::fail("check_collision_box_sphere necesita radio no negativo")
+  unsafe
+    rl::CheckCollisionBoxSphere(caja, centro, radio)
+
+ray_collision_sphere = (rayo: rl::Ray, centro: rl::Vector3, radio: float) -> rl::RayCollision
+  if not float::is_finite(radio) or radio < float::from(0.0)
+    assert::fail("ray_collision_sphere necesita radio no negativo")
+  unsafe
+    rl::GetRayCollisionSphere(rayo, centro, radio)
+
+ray_collision_box = (rayo: rl::Ray, caja: rl::BoundingBox) -> rl::RayCollision
+  unsafe
+    rl::GetRayCollisionBox(rayo, caja)
+
+ray_collision_triangle = (rayo: rl::Ray, p1: rl::Vector3, p2: rl::Vector3, p3: rl::Vector3) -> rl::RayCollision
+  unsafe
+    rl::GetRayCollisionTriangle(rayo, p1, p2, p3)
+
+ray_collision_quad = (rayo: rl::Ray, p1: rl::Vector3, p2: rl::Vector3, p3: rl::Vector3, p4: rl::Vector3) -> rl::RayCollision
+  unsafe
+    rl::GetRayCollisionQuad(rayo, p1, p2, p3, p4)
+
+world_to_screen = (posicion: rl::Vector3, camara: rl::Camera3D) -> rl::Vector2
+  unsafe
+    rl::GetWorldToScreen(posicion, camara)
+
+world_to_screen_ex = (posicion: rl::Vector3, camara: rl::Camera3D, ancho: int, alto: int) -> rl::Vector2
+  if ancho <= 0 or alto <= 0
+    assert::fail("world_to_screen_ex necesita dimensiones positivas")
+  unsafe
+    rl::GetWorldToScreenEx(posicion, camara, ancho, alto)
+
+screen_to_world_ray = (posicion: rl::Vector2, camara: rl::Camera3D) -> rl::Ray
+  unsafe
+    rl::GetScreenToWorldRay(posicion, camara)
+
+screen_to_world_ray_ex = (posicion: rl::Vector2, camara: rl::Camera3D, ancho: int, alto: int) -> rl::Ray
+  if ancho <= 0 or alto <= 0
+    assert::fail("screen_to_world_ray_ex necesita dimensiones positivas")
+  unsafe
+    rl::GetScreenToWorldRayEx(posicion, camara, ancho, alto)
+
+world_to_screen_2d = (posicion: rl::Vector2, camara: rl::Camera2D) -> rl::Vector2
+  unsafe
+    rl::GetWorldToScreen2D(posicion, camara)
+
+screen_to_world_2d = (posicion: rl::Vector2, camara: rl::Camera2D) -> rl::Vector2
+  unsafe
+    rl::GetScreenToWorld2D(posicion, camara)
+
+camera_matrix = (camara: rl::Camera3D) -> rl::Matrix
+  unsafe
+    rl::GetCameraMatrix(camara)
+
+draw_text_pro = (marco: ref<FrameGuard>, fuente: FontHandle, texto: string, posicion: rl::Vector2, origen: rl::Vector2, rotacion: float, tamano: float, espaciado: float, tint: rl::Color = rl::DARKGRAY) -> void
+  if not fuente.is_valid()
+    assert::fail("draw_text_pro necesita una fuente válida")
+  if not float::is_finite(rotacion) or not float::is_finite(tamano) or not float::is_finite(espaciado)
+    assert::fail("draw_text_pro necesita valores finitos")
+  if tamano <= float::from(0.0)
+    assert::fail("draw_text_pro necesita tamaño positivo")
+  unsafe
+    rl::DrawTextPro(fuente._state.handle, texto, posicion, origen, rotacion, tamano, espaciado, tint)
+
+draw_billboard = (marco: ref<FrameGuard>, camara: rl::Camera3D, textura: TextureHandle, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
+  if not textura.is_valid()
+    assert::fail("draw_billboard necesita una textura válida")
+  if not float::is_finite(escala) or escala <= float::from(0.0)
+    assert::fail("draw_billboard necesita escala positiva")
+  unsafe
+    rl::DrawBillboard(camara, textura._state.handle, posicion, escala, tint)
+
+clipboard_image = -> ImageHandle
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_clipboard_get_image()
+  if id == uint64_t::from(0)
+    assert::fail("clipboard_image: el portapapeles no contiene una imagen válida")
+  ImageHandle(shared<ImageState>(id))
+
+set_clipboard_image = (imagen: ImageHandle) -> bool
+  if not imagen.is_valid()
+    assert::fail("set_clipboard_image necesita una imagen válida")
+  unsafe
+    rlx::rp_clipboard_set_image(imagen._state.id) != 0
 
 -- ===========================================================================
 -- Cargas con resultado explícito (estilo PenguScript con Result y ?)

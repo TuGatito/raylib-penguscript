@@ -4,6 +4,30 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.7.0 — 2026-12-17
+
+### Añadido
+
+- `Window`: constructor con `config_flags`/`exit_key` (aplica
+  `SetConfigFlags`/`SetExitKey` antes de abrir), estado/posición/DPI,
+  monitores validados, cursor, ratón (offset/escala/rueda V), gamepad,
+  táctil/gestos y portapapeles de texto/imagen.
+- Guards RAII con comprobación C de anidamiento: `with_mode2d`, `with_blend`
+  (modos `0..5`) y `with_scissor`; nuevas primitivas 2D/3D en `FrameGuard`
+  (gradientes, redondeados, polígonos, elipses, anillos, sectores, cubos,
+  esferas, cilindros, cápsulas, planos, líneas 3D, rayos y bounding boxes).
+- Funciones libres seguras: `draw_text_pro`, `draw_billboard`, colores,
+  tiempo/azar, colisiones 2D/3D/rayos y conversiones de cámara.
+- `TextureHandle`: `set_filter`, `set_wrap`, `generate_mipmaps`,
+  `update_rec_from_image`; `MeshHandle`: exportación y generadores
+  `hemisphere`/`heightmap`/`cubicmap`; `WaveHandle`: `sample_size`,
+  `export_as_code`, `copy`, `cropped`, `formatted`; `FontHandle`:
+  `glyph_index`, `glyph_atlas_rec`, `export_as_code` y
+  `load_font_from_memory`; `load_image_raw`.
+- Pruebas nuevas de utilidades puras, guards anidados (mode2d/blend/scissor),
+  primitivas de dibujo y recursos ampliados; documentación y límites
+  actualizados.
+
 ## 0.6.0 — 2026-12-17
 
 ### Añadido

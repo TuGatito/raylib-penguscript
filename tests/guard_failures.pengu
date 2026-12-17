@@ -54,6 +54,13 @@ main = -> void
     textura = penguray::load_texture(ventana, "__archivo_inexistente__.png")
     imagen = penguray::image_from_texture(ventana, textura)
     io::println("inesperado: #{imagen.is_valid()}")
+  else if escenario == "nested_mode2d"
+    camara_2d = rl::Camera2D(rl::Vector2(float::from(32.0), float::from(32.0)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), float::from(1.0))
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_mode2d(m, camara_2d, (a: ref<penguray::FrameGuard>) -> void penguray::with_mode2d(a, camara_2d, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "nested_blend"
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_blend(m, 1, (a: ref<penguray::FrameGuard>) -> void penguray::with_blend(a, 2, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+  else if escenario == "nested_scissor"
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_scissor(m, 0, 0, 8, 8, (a: ref<penguray::FrameGuard>) -> void penguray::with_scissor(a, 0, 0, 8, 8, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
   else if escenario == "invalid_image_resize"
     mut imagen = penguray::load_image("__archivo_inexistente__.png")
     imagen.resize(8, 8)

@@ -305,10 +305,65 @@ bytes malformados siguen siendo la frontera de confianza no verificada por
 PenguScript; los estilos `.rgs` de propiedades sí se validan antes de aplicar
 propiedades (ver `docs/pengugui.md`).
 
+## Ventana ampliada, guards y dibujo
+
+`Window(ancho, alto, titulo, config_flags = 0, exit_key = -1)` aplica
+`SetConfigFlags`/`SetExitKey` antes de abrir la ventana. Métodos de estado:
+`render_width/height`, `position`, `set_position`, `scale_dpi`,
+`is_fullscreen/hidden/minimized/maximized/focused/resized`,
+`maximize/minimize/restore`, `toggle_borderless` y `set_exit_key`.
+
+- **Monitores:** `monitor_count`, `current_monitor`, `set_monitor`,
+  `monitor_position`, `monitor_width/height`, `monitor_physical_width/height`,
+  `monitor_refresh_rate`, `monitor_name` con índice validado.
+- **Cursor y ratón:** `show/hide/disable/enable_cursor`,
+  `is_cursor_hidden`, `is_cursor_on_screen`, `set_mouse_cursor` (`0..10`),
+  `set_mouse_position`, `set_mouse_offset`, `set_mouse_scale`,
+  `mouse_wheel_v`.
+- **Gamepad:** `gamepad_available`, `gamepad_name`,
+  `gamepad_button_pressed/down/released/up`, `gamepad_button_pressed_any`,
+  `gamepad_axis_count`, `gamepad_axis_movement`, `set_gamepad_mappings`,
+  `set_gamepad_vibration` (gamepad `0..3`, botón `0..30`, eje `0..7`).
+- **Táctil y gestos:** `touch_count`, `touch_position`, `touch_point_id`,
+  `gesture_detected`, `current_gesture`, `gesture_hold_duration`,
+  `gesture_drag_vector/angle`, `gesture_pinch_vector/angle`,
+  `set_gestures_enabled`.
+- **Portapapeles:** `set_clipboard_text`, `clipboard_text`, y las funciones
+  libres `clipboard_image()`, `set_clipboard_image(imagen)`.
+
+Guards RAII nuevos, todos requieren `ref<FrameGuard>` y rechazan anidamiento:
+`with_mode2d(ref(marco), Camera2D, dibujar)`, `with_blend(ref(marco), modo 0..5,
+dibujar)` y `with_scissor(ref(marco), x, y, ancho, alto, dibujar)`.
+
+`FrameGuard` añade primitivas 2D (`draw_fps`, gradientes de rectángulo,
+`draw_rectangle_rounded_lines`, `draw_poly_lines(_ex)`, `draw_ellipse`,
+`draw_ellipse_lines_ex`, `draw_ring`, `draw_ring_lines`,
+`draw_circle_sector`, `draw_circle_sector_lines_ex`) y 3D (`draw_cube(_wires)`,
+`draw_sphere(_wires)`, `draw_cylinder(_ex/_wires_ex)`, `draw_capsule(_wires)`,
+`draw_plane`, `draw_line_3d`, `draw_ray`, `draw_bounding_box`). Las funciones
+libres `draw_text_pro`, `draw_billboard`, `penguray::draw_mesh` y
+`penguray::draw_mesh` complementan el dibujo con recursos.
+
+Utilidades puras sin `unsafe`: colores (`fade`, `color_to_int`,
+`color_normalize`, `color_from_hsv`, `color_tint`, `color_brightness`,
+`color_contrast`, `color_alpha`, `color_alpha_blend`, `color_lerp`,
+`color_from_int`), tiempo/azar (`time_now`, `wait_time`, `set_random_seed`,
+`random_value`), colisiones 2D/3D (`check_collision_*`, `collision_rec`,
+`ray_collision_*`) y conversiones de cámara (`world_to_screen(_ex)`,
+`screen_to_world_ray(_ex)`, `world_to_screen_2d`, `screen_to_world_2d`,
+`camera_matrix`). `TextureHandle` añade `set_filter`, `set_wrap`,
+`generate_mipmaps` y `update_rec_from_image`; `WaveHandle` añade `sample_size`,
+`export_as_code`, `copy`, `cropped` y `formatted`; `FontHandle` añade
+`glyph_index`, `glyph_atlas_rec`, `export_as_code` y `load_font_from_memory`;
+`MeshHandle` añade exportación y `gen_mesh_hemisphere`/`heightmap`/`cubicmap`.
+
 ## Límites
 
-No hay `MaterialHandle`/`MeshHandle` ni wrappers para todas las funciones
-avanzadas (uniformes, materiales, configuración previa a `InitWindow`, etc.).
-Para eso se usa `native/raylib.d` dentro de `unsafe`; la API segura cubre los
-recursos y las operaciones habituales. El paquete está verificado en Linux x64
-LP64; el binding generado no promete otras ABI.
+Los bindings crudos siguen siendo necesarios para funciones muy avanzadas no
+envueltas (callbacks de archivo, procesadores de audio mixtos, animaciones de
+modelos, `rlgl` de bajo nivel, eventos de automatización, VR y utilidades
+`Mem*`). Para eso se usa `native/raylib.d` dentro de `unsafe`; la API segura
+cubre recursos, dibujo, ventana/entrada, imágenes, mallas/materiales/modelos,
+audio, fuentes, shaders, callbacks de traza/muestras y utilidades matemáticas.
+El paquete está verificado en Linux x64 LP64; el binding generado no promete
+otras ABI.
