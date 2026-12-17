@@ -40,59 +40,86 @@ expect_fail_code() {
   fi
 }
 
-expect_fail "handle_privado" 'invoke "../../src/raylib_ext"
+expect_fail "handle_privado" 'invoke "../../src/penguray"
 main = -> void
-  t = raylib_ext::TextureHandle()'
+  t = penguray::TextureHandle()'
 
-expect_fail "frame_privado" 'invoke "../../src/raylib_ext"
+expect_fail "frame_privado" 'invoke "../../src/penguray"
 main = -> void
-  m = raylib_ext::FrameGuard()'
+  m = penguray::FrameGuard()'
 
-expect_fail "raw_eliminado" 'invoke "../../src/raylib_ext"
+expect_fail "raw_eliminado" 'invoke "../../src/penguray"
 invoke "../../native/raylib.d" as rl
 main = -> void
-  v = raylib_ext::Window(64, 64, "x")
-  f = raylib_ext::default_font(v)
+  v = penguray::Window(64, 64, "x")
+  f = penguray::default_font(v)
   x = f.raw()'
 
-expect_fail "textinput_privado" 'invoke "../../src/raygui_ext"
+expect_fail "textinput_privado" 'invoke "../../src/pengugui"
 main = -> void
-  t = raygui_ext::TextInput("x", 8)'
+  t = pengugui::TextInput("x", 8)'
 
-expect_fail "modo_textura_manual" 'invoke "../../src/raylib_ext"
+expect_fail "modo_textura_manual" 'invoke "../../src/penguray"
 invoke "../../native/raylib.d" as rl
 main = -> void
-  v = raylib_ext::Window(64, 64, "x")
-  r = raylib_ext::render_texture(v, 8, 8)
+  v = penguray::Window(64, 64, "x")
+  r = penguray::render_texture(v, 8, 8)
   r.begin()'
 
-expect_fail_code "ventana_no_send" "E0609" 'invoke "../../src/raylib_ext"
+expect_fail_code "ventana_no_send" "E0609" 'invoke "../../src/penguray"
 main = -> void
-  v = raylib_ext::Window(64, 64, "x")
+  v = penguray::Window(64, 64, "x")
   mut t = thread(() -> bool
     v.is_ready()
   )
   t.join()'
 
-expect_fail_code "audio_no_send" "E0609" 'invoke "../../src/raylib_ext"
+expect_fail_code "audio_no_send" "E0609" 'invoke "../../src/penguray"
 main = -> void
-  a = raylib_ext::AudioDevice()
+  a = penguray::AudioDevice()
   mut t = thread(() -> bool
     a.is_ready()
   )
   t.join()'
 
-expect_fail_code "handle_no_send" "E0609" 'invoke "../../src/raylib_ext"
+expect_fail_code "handle_no_send" "E0609" 'invoke "../../src/penguray"
 main = -> void
-  h = raylib_ext::load_image("x")
+  h = penguray::load_image("x")
   mut t = thread(() -> bool
     h.is_valid()
   )
   t.join()'
 
-expect_fail_code "guard_ref_no_captura" "E0607" 'invoke "../../src/raylib_ext"
+expect_fail_code "material_no_send" "E0609" 'invoke "../../src/penguray"
+main = -> void
+  v = penguray::Window(64, 64, "x")
+  m = penguray::material_default(v)
+  mut t = thread(() -> bool
+    m.is_valid()
+  )
+  t.join()'
+
+expect_fail_code "mesh_no_send" "E0609" 'invoke "../../src/penguray"
+main = -> void
+  v = penguray::Window(64, 64, "x")
+  m = penguray::gen_mesh_cube(v, float::from(1.0), float::from(1.0), float::from(1.0))
+  mut t = thread(() -> bool
+    m.is_valid()
+  )
+  t.join()'
+
+expect_fail_code "model_no_send" "E0609" 'invoke "../../src/penguray"
+main = -> void
+  v = penguray::Window(64, 64, "x")
+  m = penguray::model_from_cube(v, float::from(1.0), float::from(1.0), float::from(1.0))
+  mut t = thread(() -> bool
+    m.is_valid()
+  )
+  t.join()'
+
+expect_fail_code "guard_ref_no_captura" "E0607" 'invoke "../../src/penguray"
 invoke "../../native/raylib.d" as rl
-usar = (m: ref<raylib_ext::FrameGuard>) -> void
+usar = (m: ref<penguray::FrameGuard>) -> void
   mut t = thread(() -> void
     m.clear_background(rl::BLACK)
   )
@@ -101,14 +128,14 @@ main = -> void
   pass'
 
 expect_fail "camera_rig_no_send" 'invoke "../../native/raylib.d" as rl
-invoke "../../src/rcamera_ext"
+invoke "../../src/pengucam"
 enviar = <T needs Send>(x: T) -> void
   pass
 main = -> void
-  camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  camara = pengucam::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
   enviar(camara)'
 
-if grep -nE '^[[:space:]]*(mut[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*\(.*(raw<|[^A-Za-z_]unsafe[^A-Za-z_])' src/raylib_ext.pengu src/raygui_ext.pengu src/rcamera_ext.pengu src/raymath_ext.pengu; then
+if grep -nE '^[[:space:]]*(mut[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*\(.*(raw<|[^A-Za-z_]unsafe[^A-Za-z_])' src/penguray.pengu src/pengugui.pengu src/pengucam.pengu src/pengumath.pengu; then
   echo "error: una firma pública de los wrappers expone raw<T> o exige unsafe" >&2
   exit 1
 fi

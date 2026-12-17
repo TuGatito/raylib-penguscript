@@ -7,6 +7,9 @@ realm raylib_pengu_extra
 
 invoke "native/raylib.d"
 
+callback RpTraceCallback = (nivel: int, mensaje: string) -> void
+callback RpAudioSampleCallback = (frame: uint32_t, canal: uint32_t, sample: float) -> float
+
 extern "C"
   rp_window_open = (width: int, height: int, title: string) -> int
   rp_window_close = () -> void
@@ -60,3 +63,47 @@ extern "C"
   rp_gui_load_style = (path: string) -> int
   rp_gui_load_style_default = () -> int
   rp_gui_load_style_from_memory = (data: string, dataLen: size_t) -> int
+  rp_update_texture = (texture: raylib::Texture, image: raylib::Image) -> int
+  rp_mesh_upload = (mesh: raw<raylib::Mesh>, dynamic: int) -> int
+  rp_mesh_generate_tangents = (mesh: raw<raylib::Mesh>) -> void
+  rp_mesh_bounding_box = (mesh: raylib::Mesh) -> raylib::BoundingBox
+  rp_draw_mesh = (mesh: raylib::Mesh, material: raylib::Material, transform: raylib::Matrix) -> void
+  rp_trace_callback_install = (fn: RpTraceCallback) -> int
+  rp_trace_callback_clear = () -> void
+  rp_audio_stream_callback_install = (stream: raylib::AudioStream, fn: RpAudioSampleCallback) -> int
+  rp_audio_stream_callback_clear = (stream: raylib::AudioStream) -> void
+  rp_image_register = (image: raylib::Image) -> uint64_t
+  rp_image_get = (id: uint64_t) -> raylib::Image
+  rp_image_valid = (id: uint64_t) -> int
+  rp_image_width = (id: uint64_t) -> int
+  rp_image_height = (id: uint64_t) -> int
+  rp_image_format = (id: uint64_t) -> int
+  rp_image_duplicate = (id: uint64_t) -> uint64_t
+  rp_image_copy_value = (id: uint64_t) -> raylib::Image
+  rp_image_commit = (id: uint64_t, nueva: raylib::Image) -> int
+  rp_image_release = (id: uint64_t) -> void
+  rp_update_texture_from_image = (texture: raylib::Texture, image_id: uint64_t) -> int
+  rp_material_register = (material: raylib::Material) -> uint64_t
+  rp_material_get = (id: uint64_t) -> raylib::Material
+  rp_material_valid = (id: uint64_t) -> int
+  rp_material_maps_valid = (id: uint64_t) -> int
+  rp_material_set_texture = (id: uint64_t, mapType: int, texture: raylib::Texture) -> void
+  rp_material_set_color = (id: uint64_t, mapType: int, color: raylib::Color) -> void
+  rp_material_get_color = (id: uint64_t, mapType: int) -> raylib::Color
+  rp_material_set_value = (id: uint64_t, mapType: int, value: float) -> void
+  rp_material_get_value = (id: uint64_t, mapType: int) -> float
+  rp_material_set_param = (id: uint64_t, index: int, value: float) -> void
+  rp_material_get_param = (id: uint64_t, index: int) -> float
+  rp_material_release = (id: uint64_t) -> void
+  rp_model_register = (model: raylib::Model) -> uint64_t
+  rp_model_get = (id: uint64_t) -> raylib::Model
+  rp_model_valid = (id: uint64_t) -> int
+  rp_model_mesh_count = (id: uint64_t) -> int
+  rp_model_material_count = (id: uint64_t) -> int
+  rp_model_bounding_box = (id: uint64_t) -> raylib::BoundingBox
+  rp_model_set_texture = (id: uint64_t, materialId: int, mapType: int, texture: raylib::Texture) -> int
+  rp_model_set_color = (id: uint64_t, materialId: int, mapType: int, color: raylib::Color) -> int
+  rp_model_set_value = (id: uint64_t, materialId: int, mapType: int, value: float) -> int
+  rp_model_set_param = (id: uint64_t, materialId: int, index: int, value: float) -> int
+  rp_model_set_mesh_material = (id: uint64_t, meshId: int, materialId: int) -> int
+  rp_model_release = (id: uint64_t) -> void

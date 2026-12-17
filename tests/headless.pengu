@@ -5,13 +5,21 @@
 invoke "std/io"
 invoke "std/test"
 invoke "../native/raylib.d" as rl
-invoke "../src/raygui_ext"
-invoke "../src/rcamera_ext"
-invoke "../src/raymath_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
+invoke "../src/pengucam"
+invoke "../src/pengumath"
+
+static mut trazas_recibidas: int = 0
+
+usando_traza = (nivel: int, mensaje: string) -> void
+  if not mensaje.is_empty()
+    unsafe
+      trazas_recibidas += nivel - nivel + 1
 
 main = -> void
   -- TextInput: buffer acotado, longitud, capacidad y ciclo set/clear.
-  mut nombre = raygui_ext::text_input("pengu", 32)
+  mut nombre = pengugui::text_input("pengu", 32)
   test::is_true(nombre.text() == "pengu", "el texto inicial no coincide")
   test::is_true(nombre.len() == size_t::from(5), "la longitud inicial no coincide")
   test::is_true(nombre.max_len() == 32, "max_len no coincide")
@@ -29,14 +37,14 @@ main = -> void
   test::is_true(nombre.capacity() >= size_t::from(32), "clear redujo la capacidad del buffer")
 
   -- Resultados de raygui: son un bitmask.
-  test::is_true(raygui_ext::is_pressed(raygui_ext::RESULT_PRESSED), "pressed no detectado")
-  test::is_false(raygui_ext::is_pressed(raygui_ext::RESULT_CHANGED), "changed no es pressed")
-  test::is_true(raygui_ext::is_changed(raygui_ext::RESULT_CHANGED), "changed no detectado")
-  test::is_true(raygui_ext::is_tab_close(raygui_ext::RESULT_TAB_CLOSE), "tab-close no detectado")
-  test::is_true(raygui_ext::is_changed(6), "el bitmask combinado no se detecta")
+  test::is_true(pengugui::is_pressed(pengugui::RESULT_PRESSED), "pressed no detectado")
+  test::is_false(pengugui::is_pressed(pengugui::RESULT_CHANGED), "changed no es pressed")
+  test::is_true(pengugui::is_changed(pengugui::RESULT_CHANGED), "changed no detectado")
+  test::is_true(pengugui::is_tab_close(pengugui::RESULT_TAB_CLOSE), "tab-close no detectado")
+  test::is_true(pengugui::is_changed(6), "el bitmask combinado no se detecta")
 
   -- CameraRig: construcción, movimiento y copia por valor.
-  mut camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  mut camara = pengucam::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
 
   test::is_true(camara.fovy() == float::from(45.0), "fovy inicial incorrecto")
   test::is_true(camara.projection() == 0, "la proyección inicial no es perspectiva")
@@ -59,12 +67,58 @@ main = -> void
   test::is_true(vista.m15 == float::from(1.0), "la matriz de vista no es afín")
   test::is_true(proyeccion.m0 > float::from(0.0), "la matriz de proyección no es válida")
 
-  otra = rcamera_ext::camera_look_at(rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+  otra = pengucam::camera_look_at(rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
   test::is_true(otra.fovy() == float::from(45.0), "camera_look_at no usa fovy 45")
   test::is_true(otra.forward().z < float::from(0.0), "camera_look_at no mira hacia el origen")
 
-  -- raymath_ext: operaciones de valor sin unsafe.
-  test::is_true(raymath_ext::Clamp(float::from(5.0), float::from(0.0), float::from(1.0)) == float::from(1.0), "Clamp incorrecto")
-  test::is_true(raymath_ext::Lerp(float::from(0.0), float::from(10.0), float::from(0.5)) == float::from(5.0), "Lerp incorrecto")
+  -- pengumath: operaciones de valor sin unsafe.
+  test::is_true(pengumath::Clamp(float::from(5.0), float::from(0.0), float::from(1.0)) == float::from(1.0), "Clamp incorrecto")
+  test::is_true(pengumath::Lerp(float::from(0.0), float::from(10.0), float::from(0.5)) == float::from(5.0), "Lerp incorrecto")
+
+  -- Imágenes: mutación compartida, copia profunda y generadores.
+  mut imagen = penguray::gen_image_color(4, 4, rl::RED)
+  test::is_true(imagen.is_valid(), "la imagen de color no es válida")
+  test::equal<int>(imagen.width(), 4, "ancho de imagen incorrecto")
+  alias_imagen = imagen
+  imagen.set_pixel(1, 2, rl::GREEN)
+  color = alias_imagen.pixel_color(1, 2)
+  test::is_true(color.g > 200 and color.r < 20, "set_pixel no se reflejó en el alias")
+  copia_imagen = imagen.duplicate()
+  imagen.replace_color(rl::GREEN, rl::BLUE)
+  color_copia = copia_imagen.pixel_color(1, 2)
+  test::is_true(color_copia.g > 200, "duplicate no hizo copia profunda")
+  color_azul = imagen.pixel_color(1, 2)
+  test::is_true(color_azul.b > 200, "replace_color no se aplicó")
+
+  imagen.resize(8, 8)
+  test::equal<int>(imagen.width(), 8, "resize no cambió el ancho")
+  test::equal<int>(alias_imagen.height(), 8, "resize no se reflejó en el alias")
+  imagen.crop(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(4.0), float::from(4.0)))
+  test::equal<int>(imagen.width(), 4, "crop no recortó el ancho")
+  imagen.flip_horizontal()
+  imagen.flip_vertical()
+  imagen.invert()
+  imagen.grayscale()
+
+  gradiente = penguray::gen_image_gradient_linear(8, 8, 90, rl::RED, rl::BLUE)
+  test::is_true(gradiente.is_valid(), "el gradiente lineal no es válido")
+  test::equal<int>(gradiente.width(), 8, "ancho de gradiente incorrecto")
+  mascara = penguray::gen_image_color(4, 4, rl::Color(255, 255, 255, 255))
+  imagen.alpha_mask(mascara)
+  sub_imagen = penguray::image_from_image(gradiente, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(2.0), float::from(2.0)))
+  test::is_true(sub_imagen.is_valid(), "image_from_image no creó una imagen válida")
+  test::equal<int>(sub_imagen.width(), 2, "ancho de subimagen incorrecto")
+  canal = penguray::image_from_channel(gradiente, 0)
+  test::is_true(canal.is_valid(), "image_from_channel no creó una imagen válida")
+
+  -- Callback de traza: solo hay uno activo y se limpia al salir del ámbito.
+  if true
+    guardia_traza = penguray::set_trace_callback(usando_traza)
+    unsafe
+      rl::TraceLog(3, "prueba de callback de traza")
+    mut recibidas: int = 0
+    unsafe
+      recibidas = trazas_recibidas
+    test::is_true(recibidas > 0, "el callback de traza no fue invocado")
 
   io::println("headless: ok")

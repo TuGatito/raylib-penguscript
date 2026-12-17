@@ -2,16 +2,16 @@
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
 
 const ANCHO = 900
 const ALTO = 600
 
 main = -> void
-  ventana = raylib_ext::Window(ANCHO, ALTO, "raylib + PenguScript")
+  ventana = penguray::Window(ANCHO, ALTO, "raylib + PenguScript")
   ventana.set_target_fps(60)
-  mut nombre = raygui_ext::text_input("Hola desde PenguScript", 128)
+  mut nombre = pengugui::text_input("Hola desde PenguScript", 128)
   mut activo = false
   mut frames = 0
 
@@ -22,9 +22,9 @@ main = -> void
     marco = ventana.begin_frame()
     marco.clear_background(rl::RAYWHITE)
     marco.draw_text("raylib #{rl::RAYLIB_VERSION} + raygui", 40, 40, 30, rl::DARKGRAY)
-    if raygui_ext::button(ref(marco), rl::Rectangle(float::from(40.0), float::from(100.0), float::from(220.0), float::from(40.0)), "Boton") == raygui_ext::RESULT_PRESSED
+    if pengugui::button(ref(marco), rl::Rectangle(float::from(40.0), float::from(100.0), float::from(220.0), float::from(40.0)), "Boton") == pengugui::RESULT_PRESSED
       io::println("boton")
-    if raygui_ext::is_changed(raygui_ext::checkbox(ref(marco), rl::Rectangle(float::from(40.0), float::from(160.0), float::from(30.0), float::from(30.0)), "activo", mut activo))
+    if pengugui::is_changed(pengugui::checkbox(ref(marco), rl::Rectangle(float::from(40.0), float::from(160.0), float::from(30.0), float::from(30.0)), "activo", mut activo))
       io::println("checkbox: #{activo}")
-    if nombre.textbox(ref(marco), rl::Rectangle(float::from(40.0), float::from(210.0), float::from(320.0), float::from(40.0))) == raygui_ext::RESULT_CHANGED
+    if nombre.textbox(ref(marco), rl::Rectangle(float::from(40.0), float::from(210.0), float::from(320.0), float::from(40.0))) == pengugui::RESULT_CHANGED
       io::println("texto: #{nombre.text()}")

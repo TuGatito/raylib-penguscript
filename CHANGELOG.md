@@ -4,7 +4,48 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
-## Unreleased
+## 0.6.0 — 2026-12-17
+
+### Añadido
+
+- `penguray`: mutación y procesamiento seguro de imágenes (`crop`, `resize`,
+  `resize_nn`, `resize_canvas`, `format_to`, `to_pot`, `alpha_*`, `blur`,
+  `mipmaps`, `dither`, `flip_*`, `rotate*`, `tint`, `invert`, `grayscale`,
+  `contrast`, `brightness`, `replace_color`), acceso y dibujo de píxeles
+  (`pixel_color`, `set_pixel`, `clear`, `draw_line`, `draw_rectangle`,
+  `draw_circle`, `draw_text`), nuevas fábricas (`image_from_image`,
+  `image_from_channel`, `image_from_text`, `gen_image_gradient_linear`,
+  `gen_image_gradient_radial`, `gen_image_gradient_square`) y
+  `TextureHandle.update_from_image`. Las mutaciones son transaccionales sobre
+  un registro C con mutex: los alias ven el cambio y un fallo de validación
+  conserva la imagen original.
+- `MeshHandle` (`gen_mesh_cube/plane/sphere/cylinder/cone/torus/knot/poly`,
+  bounding box, `draw_mesh`), `MaterialHandle` (`material_default`,
+  `set_texture/color/value/param`, `map_color`, `map_value`, `supports_maps`)
+  y ampliación de `ModelHandle` (`bounding_box`, `model_from_sphere`,
+  `model_from_plane`, `set_mesh_material`, `set_texture`, `set_color`,
+  `set_value`, `set_param`), con validación de índices y retención de texturas.
+- Callbacks seguros con guardas RAII: `set_trace_callback` (formatea el
+  `va_list` real en un shim C acotado) y `set_audio_stream_callback` (procesa
+  muestras normalizadas en el hilo de audio con un único callback activo a la
+  vez). Los callbacks solo pueden ser funciones de nivel superior con la firma
+  exacta; un pánico en el callback aborta el proceso porque no se puede
+  desenredar a través de C.
+- Pruebas nuevas: imagen compartida/mutada y callback de traza en
+  `tests/headless.pengu`, mallas/materiales/modelos/actualización de textura en
+  `tests/graphics.pengu`, compilación de callbacks en `tests/callbacks.pengu`,
+  escenario de imagen inválida en `tests/guard_failures.pengu` y contratos
+  non-`Send` para materiales, mallas y modelos.
+
+### Cambiado
+
+- Los módulos públicos seguros se renombraron: `raylib_ext` → `penguray`,
+  `raygui_ext` → `pengugui`, `rcamera_ext` → `pengucam`, `raymath_ext` →
+  `pengumath`. El paquete y el repositorio siguen llamándose
+  `raylib-penguscript`; los bindings crudos de `native/` no cambian.
+- Documentación y ejemplos actualizados a los nuevos módulos, con secciones
+  nuevas de imágenes, mallas/materiales/modelos y callbacks en README y
+  `docs/penguray.md`.
 
 ### Documentación
 
@@ -12,6 +53,12 @@ usa [versionado semántico](https://semver.org/lang/es/).
   dependencia sin `std/`: `raylib_penguscript/...` (alias por defecto) o
   `raylib/...` con `--name raylib`. `std/` queda reservado para la biblioteca
   estándar del compilador.
+
+### Verificado
+
+- `scripts/verify.sh` completo con formato, diagnósticos, auditoría, bindgen,
+  cobertura, contratos, headless, handles inválidos, graphics y contratos de
+  runtime.
 
 ## 0.5.0
 
@@ -37,7 +84,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Añadido
 
-- `src/raymath_ext.pengu`: wrappers seguros de las 146 funciones de `raymath`,
+- `src/pengumath.pengu`: wrappers seguros de las 146 funciones de `raymath`,
   sin `raw<T>` ni `unsafe`; las tres funciones con parámetros de salida
   devuelven runes (`OrthoNormalized`, `AxisAngle`, `MatrixDecomposition`).
 - `Window`: helpers seguros de tamaño/título/opacidad/foco y entrada de
@@ -50,7 +97,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   fuentes, shaders, modelos, ondas, sonidos, música y audio streams.
 - `tests/invalid_handles.pengu`, fixtures adversariales de estilos `.rgs` en
   `tests/fixtures/` y nuevos escenarios de runtime para handles inválidos.
-- Documentación actualizada (`docs/raymath_ext.md`, guías de capas y README).
+- Documentación actualizada (`docs/pengumath.md`, guías de capas y README).
 
 ### Verificado
 
@@ -64,7 +111,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Correcciones
 
-- `raygui_ext::load_style_from_memory` distingue ahora un búfer inválido
+- `pengugui::load_style_from_memory` distingue ahora un búfer inválido
   (`false`, incluida una firma incorrecta de 12 o más bytes) de una carga
   prohibida por `with_font` activo (pánico). El shim C devuelve `1` cargado,
   `0` argumento/búfer inválido y `-1` prohibido con fuente GUI activa para
@@ -79,7 +126,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   cruzadas por la capa nativa (`Camera3D`, `Camera2D`, `Shader`, `Mesh`,
   `Material`, `Model`, `ModelAnimation`, `Ray`, `RayCollision`, `BoundingBox`,
   `Wave`, `Sound`, `Music`, `Matrix`, `Rectangle`, `GuiStyleProp`, entre otras).
-- `rcamera_ext` delega las operaciones de `Camera3D` en funciones del shim C
+- `pengucam` delega las operaciones de `Camera3D` en funciones del shim C
   que reciben y devuelven la cámara por valor; ya no usa `raw<Camera3D>` ni
   importa `native/rcamera.d`.
 - Documentación corregida: `CameraRig` no es `Send` con el checker actual
@@ -148,7 +195,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   `rp_window_close` limpia flags defensivamente.
 - La lista de copias propias de música en memoria y el tooltip copiado se
   protegen con `pthread_mutex_t`; el shim enlaza `pthread`.
-- `raylib_ext` ya no importa `native/raygui.d`; la fuente GUI se instala y
+- `penguray` ya no importa `native/raygui.d`; la fuente GUI se instala y
   restaura exclusivamente a través del shim con control de contexto.
 - Documentación actualizada: versiones/commits, límites de anidamiento,
   rechazo de estilos con `with_font` activo y validación de Perlin.
@@ -189,11 +236,11 @@ usa [versionado semántico](https://semver.org/lang/es/).
   `Window.begin_frame()`/`FrameGuard`, `with_frame`, `RenderTextureHandle.with`,
   `CameraRig.with`, `with_shader` y `with_font`, todos RAII.
 - Todas las operaciones de raygui reciben `ref<FrameGuard>` como primer
-  argumento; `set_font`/`get_font` se sustituyen por `raylib_ext::with_font`.
-  `raygui_ext::load_style_from_memory` devuelve `bool` y rechaza buffers cortos
+  argumento; `set_font`/`get_font` se sustituyen por `penguray::with_font`.
+  `pengugui::load_style_from_memory` devuelve `bool` y rechaza buffers cortos
   o sin firma `rGS `.
 - `ImageHandle.to_texture` desaparece; se usa
-  `raylib_ext::texture_from_image(ventana, imagen)`.
+  `penguray::texture_from_image(ventana, imagen)`.
 
 ### Seguridad y correcciones
 
@@ -222,7 +269,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 ### Añadido
 
 - `Window.with_frame`, `FrameGuard` con `clear_background`/`draw_text`/
-  `draw_grid`, `raylib_ext::draw_text_ex`, `with_shader`, `with_font`,
+  `draw_grid`, `penguray::draw_text_ex`, `with_shader`, `with_font`,
   `image_from_memory` y `model_from_cube`.
 - `scripts/check-contracts.sh` (pruebas de compilación que deben fallar:
   constructores privados, ausencia de `.raw()`/`begin()` manual) integrado en
@@ -238,14 +285,14 @@ usa [versionado semántico](https://semver.org/lang/es/).
 ### Cambios incompatibles
 
 - Actualizado a PenguScript 0.4.0: las llamadas `extern` de los wrappers viven
-  dentro de `unsafe`; la API pública de `raylib_ext`, `raygui_ext` y
-  `rcamera_ext` no exige `unsafe` ni expone parámetros `raw<T>`.
-- `raylib_ext::load_font_ex(ruta, tamano, caracteres: string)` recibe los
+  dentro de `unsafe`; la API pública de `penguray`, `pengugui` y
+  `pengucam` no exige `unsafe` ni expone parámetros `raw<T>`.
+- `penguray::load_font_ex(ruta, tamano, caracteres: string)` recibe los
   caracteres como texto UTF-8; `wave_from_memory(tipo, datos: string)` y
   `music_from_memory(tipo, datos: string)` derivan el tamaño del string;
   `AudioStreamHandle.update(datos: string, frames)` valida sus argumentos y
-  `raygui_ext::load_style_from_memory(datos: string)` hace lo mismo.
-- `raygui_ext::TextInput` valida `max_len > 0` y que el texto inicial y `set`
+  `pengugui::load_style_from_memory(datos: string)` hace lo mismo.
+- `pengugui::TextInput` valida `max_len > 0` y que el texto inicial y `set`
   quepan en el límite (incluido el NUL).
 
 ### Añadido
@@ -259,7 +306,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   vendorizados y hashes.
 - Shim C `native/src/raylib_pengu_extra.c` y `native/raylib_pengu_extra.d.pengu`
   para operaciones con buffers internos y controles de texto de raygui.
-- Atajos seguros de dibujo en `raylib_ext`: `clear_background`, `draw_text`,
+- Atajos seguros de dibujo en `penguray`: `clear_background`, `draw_text`,
   `draw_text_ex`, `draw_grid`, `gen_mesh_cube`, `begin_shader_mode` y
   `end_shader_mode`.
 - Ejemplos y tests adaptados a la API segura de PenguScript 0.4.0; README y
@@ -278,7 +325,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Añadido
 
-- Fase 0 de la capa extendida `raylib_ext`: prueba de concepto de recursos con
+- Fase 0 de la capa extendida `penguray`: prueba de concepto de recursos con
   ciclo de vida automático. `Window`, `TextureHandle` y `FontHandle` guardan su
   estado tras `shared`; las copias comparten el recurso y el último wrapper vivo
   lo libera.
@@ -295,7 +342,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   Verifica que todos los recursos se descargan una sola vez y en orden.
 - `TextureHandle.raw()`/`FontHandle.raw()` como escape hatch a la API cruda, y
   `default_font()` para la fuente por defecto, que no se descarga.
-- Fase 2: capa `raygui_ext` sobre raygui. `TextInput` encapsula un
+- Fase 2: capa `pengugui` sobre raygui. `TextInput` encapsula un
   `ffi::CString` y su capacidad, con `textbox`, `textbox_readonly`,
   `value_box_float`, `input_box`, `text`, `set`, `clear`, `len`, `capacity`,
   `max_len` e `is_empty`.
@@ -311,7 +358,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `examples/phase2.pengu`: panel con botón, checkbox, toggle, slider, barra de
   progreso, value box, spinner, `TextInput`, selector de color, value box float
   e icono; además prueba `set`/`clear`/`len` del buffer fuera de la ventana.
-- Fase 3: capa `rcamera_ext` con `CameraRig`, una cámara 3D por valor. Expone
+- Fase 3: capa `pengucam` con `CameraRig`, una cámara 3D por valor. Expone
   `camera`/`camera_look_at`, acceso y edición de campos, `forward`,
   `up_vector`, `right`, `move_forward`, `move_up`, `move_right`,
   `move_to_target`, `yaw`, `pitch`, `roll`, `view_matrix`,
@@ -329,7 +376,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
   modelo, dibuja durante 20 frames y cierra la ventana.
 - `scripts/verify.sh`: ejecuta formato, diagnósticos y tests; los gráficos solo
   con `DISPLAY` y se pueden omitir con `PENGU_SKIP_GRAPHICS=1`.
-- `docs/raylib_ext.md`, `docs/raygui_ext.md`, `docs/rcamera_ext.md` y
+- `docs/penguray.md`, `docs/pengugui.md`, `docs/pengucam.md` y
   `docs/verificacion.md`, enlazados desde el README.
 
 ### Verificado
@@ -367,7 +414,7 @@ usa [versionado semántico](https://semver.org/lang/es/).
 - `TextInput.textbox` copia el buffer al local mutable que exige la firma C y
   lo vuelve a guardar después; `max_len` incluye el terminador NUL. Los
   controles con `mut` crean el puntero crudo solo durante la llamada.
-- `raygui_ext` no reexporta los enums de raygui: para estilos tipados hay que
+- `pengugui` no reexporta los enums de raygui: para estilos tipados hay que
   invocar también `native/raygui.d` y usar `raygui::GuiControl`,
   `GuiDefaultProperty`, etc.
 - La cámara se llama `CameraRig` y no `Camera` porque el compilador reduce los

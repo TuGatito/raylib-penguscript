@@ -1,6 +1,6 @@
-# `raylib_ext`: recursos con contexto y guards RAII
+# `penguray`: recursos con contexto y guards RAII
 
-`src/raylib_ext.pengu` envuelve los recursos de raylib que requieren
+`src/penguray.pengu` envuelve los recursos de raylib que requieren
 `Unload*`/`Close*`, valida las precondiciones y ata su vida a la ventana o al
 dispositivo de audio que los creó. La API pública no expone `raw<T>`, no exige
 `unsafe` y no ofrece `.raw()`; para funciones no envueltas se usa la API cruda
@@ -10,12 +10,12 @@ de `native/raylib.d` dentro de `unsafe`.
 
 ~~~pengu
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
+invoke "../src/penguray"
 ~~~
 
 En un proyecto consumidor se usa la ruta instalada:
 `invoke "raylib_penguscript/native/raylib.d" as rl` y
-`invoke "raylib_penguscript/src/raylib_ext"`.
+`invoke "raylib_penguscript/src/penguray"`.
 
 ## Contexto, ownership e hilos
 
@@ -69,30 +69,61 @@ y mantiene flags atómicos de cada modo para que los guards no se puedan anidar
 ni usar con la ventana cerrada.
 
 `RenderTextureHandle.with(ref(marco), dibujar)`, `CameraRig.with(...)`,
-`raylib_ext::with_shader(...)` y `raylib_ext::with_font(...)` usan guardas
+`penguray::with_shader(...)` y `penguray::with_font(...)` usan guardas
 locales RAII: llaman a `EndTextureMode`, `EndMode3D`, `EndShaderMode` o
 restauran la fuente por defecto aunque el callback salga por un pánico. No se
 pueden anidar dos guards del mismo tipo: el segundo intento falla antes de
 llamar a raylib. Mientras `with_font` está activo no se puede cargar ni
-restablecer un estilo de raygui (`raygui_ext::load_style*` lanza un pánico),
+restablecer un estilo de raygui (`pengugui::load_style*` lanza un pánico),
 porque raygui descargaría la textura de la fuente prestada.
 
 ## Imágenes
 
 `ImageHandle` es memoria CPU; no necesita `Window` para crearse o destruirse.
-Métodos: `is_valid`, `width`, `height`, `format`, `duplicate`,
-`save(ruta) -> bool`, `save_as_code(ruta) -> bool`. No tiene `.raw()`.
+Cada handle comparte un estado inmutable en PenguScript con un identificador
+opaco; el `struct Image` mutable vive en un registro C con mutex. Las
+operaciones `mut` trabajan sobre una copia profunda (`ImageCopy`) y confirman
+con `rp_image_commit`: si la validación falla, la imagen original permanece
+intacta y los alias (`alias = imagen`) ven el cambio tras confirmar.
+`duplicate()` crea una copia profunda independiente.
+
+Consulta y archivo: `is_valid`, `width`, `height`, `format`, `duplicate`,
+`save(ruta) -> bool`, `save_as_code(ruta) -> bool`, `pixel_color(x, y)`,
+`set_pixel(x, y, color)`. No tiene `.raw()`.
+
+Operaciones `mut` de geometría y formato: `format_to(formato)` (`1..25`),
+`to_pot(relleno)`, `crop(recorte)` (recorte finito, positivo y dentro de la
+imagen), `resize(ancho, alto)`, `resize_nn(ancho, alto)`,
+`resize_canvas(ancho, alto, offset_x, offset_y, relleno)`, `mipmaps()`,
+`dither(r, g, b, a)` (`1..8`), `blur(tamano)` (`1..256`).
+
+Transformaciones y color: `alpha_crop(umbral)`, `alpha_clear(color, umbral)`,
+`alpha_mask(mascara)` (mismo tamaño), `alpha_premultiply()`,
+`flip_horizontal()`, `flip_vertical()`, `rotate(grados)` (`0..359`),
+`rotate_cw()`, `rotate_ccw()`, `tint(color)`, `invert()`, `grayscale()`,
+`contrast(valor)` (`-255..255`), `brightness(valor)` (`-255..255`),
+`replace_color(color, reemplazo)`.
+
+Dibujo sobre la imagen (sin ventana ni frame): `clear(color)`,
+`draw_line(x0, y0, x1, y1, color)`,
+`draw_rectangle(x, y, ancho, alto, color)` (rectángulo positivo dentro de la
+imagen), `draw_circle(cx, cy, radio, color)`, `draw_text(texto, x, y, tamano,
+color)` (`tamano` `1..4096`).
 
 Fábricas: `load_image(ruta)`, `image_from_memory(tipo, datos: string)`,
 `image_from_texture(ventana, textura)`, `image_from_screen(ventana)`,
-`gen_image_color`, `gen_image_checked`, `gen_image_white_noise`,
-`gen_image_perlin_noise`, `gen_image_cellular`, `gen_image_text`.
+`image_from_image(imagen, recorte)`, `image_from_channel(imagen, canal)`
+(`0..3`), `image_from_text(texto, tamano, color)`, `gen_image_color`,
+`gen_image_checked`, `gen_image_white_noise`, `gen_image_perlin_noise`,
+`gen_image_cellular`, `gen_image_text`, `gen_image_gradient_linear(ancho, alto,
+direccion, inicio, fin)` (`direccion` `0..359`),
+`gen_image_gradient_radial(ancho, alto, densidad, interior, exterior)` y
+`gen_image_gradient_square(...)` (`densidad` `0..1`).
 
 Las dimensiones deben estar entre `1` y `16384`; en `gen_image_checked`,
 `checks_x`/`checks_y > 0`; en `gen_image_white_noise`, `factor` en `0..1`; en
 `gen_image_perlin_noise`, `escala > 0`; en `gen_image_cellular`,
-`tamano_celda > 0`. Los datos de imagen en memoria se pasan como `string` y se
-valida que no estén vacíos ni excedan `int`.
+`tamano_celda > 0`.
 
 ## Texturas y render textures
 
@@ -101,6 +132,10 @@ valida que no estén vacíos ni excedan `int`.
 `ref<FrameGuard>`). Fábricas: `texture_from_image(ventana, imagen)` y
 `load_texture(ventana, ruta)`.
 
+`TextureHandle.update_from_image(ref<marco>, imagen)` actualiza los píxeles de
+una textura desde una imagen válida del mismo tamaño; requiere un frame activo
+y falla antes de llamar a OpenGL si las dimensiones no coinciden.
+
 `RenderTextureHandle`: `is_valid`, `width`, `height`,
 `with(ref<marco>, dibujar)`, `draw(ref<marco>, x, y, tint)`.
 Fábricas: `render_texture(ventana, ancho, alto)` y
@@ -108,11 +143,11 @@ Fábricas: `render_texture(ventana, ancho, alto)` y
 `PixelFormat` `1..25`.
 
 ~~~pengu
-render = raylib_ext::render_texture(ventana, 320, 180)
-dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+render = penguray::render_texture(ventana, 320, 180)
+dibujar = (m: ref<penguray::FrameGuard>) -> void
   m.clear_background(rl::DARKBLUE)
   textura.draw(m, 20, 20)
-raylib_ext::with_frame((m: ref<raylib_ext::FrameGuard>) -> void
+penguray::with_frame((m: ref<penguray::FrameGuard>) -> void
   render.with(m, dibujar)
   render.draw(m, 40, 410))
 ~~~
@@ -142,14 +177,86 @@ validada). Fábricas: `load_shader(ventana, vs, fs)`,
 `shader_from_memory(ventana, codigo_vs, codigo_fs)`. Modo seguro:
 `with_shader(ref<marco>, shader, dibujar)` con guarda RAII.
 
-## Modelos
+## Mallas, materiales y modelos
 
-`ModelHandle`: `is_valid`, `mesh_count`, `material_count`, `draw`,
-`draw_ex`, `draw_wires`, `draw_wires_ex` (reciben `ref<FrameGuard>`).
-Fábricas: `load_model(ventana, ruta)` y
-`model_from_cube(ventana, ancho, alto, fondo)`. Esta última genera la malla y
-crea el modelo en la misma operación, sin exponer un `Mesh` crudo con
-ownership ambiguo; el modelo libera la malla al destruirse.
+`MeshHandle` (atado a la ventana): `is_valid`, `vertex_count`,
+`triangle_count`, `bounding_box()`. Fábricas: `gen_mesh_cube`,
+`gen_mesh_plane`, `gen_mesh_sphere`, `gen_mesh_cylinder`, `gen_mesh_cone`,
+`gen_mesh_torus`, `gen_mesh_knot`, `gen_mesh_poly`; todas validan dimensiones
+positivas, segmentos y finitud antes de generar. raylib 6.5 sube la malla a
+GPU dentro de los generadores; el shim comprueba el `vaoId` y libera con
+`UnloadMesh` en el destructor. El dibujo independiente es
+`draw_mesh(ref<marco>, malla, material, transformacion)` (o
+`pengumath::MatrixIdentity()`).
+
+`MaterialHandle` (atado a la ventana): `is_valid`, `supports_maps`,
+`set_texture(map_type, textura)`, `set_color(map_type, color)`,
+`map_color(map_type)`, `set_value(map_type, valor)`, `map_value(map_type)`,
+`set_param(indice, valor)`, `param(indice)` (mapas `0..10` vía
+`MATERIAL_MAP_ALBEDO`, `MATERIAL_MAP_METALNESS`, `MATERIAL_MAP_NORMAL`,
+`MATERIAL_MAP_ROUGHNESS`, `MATERIAL_MAP_OCCLUSION`, `MATERIAL_MAP_EMISSION`,
+`MATERIAL_MAP_HEIGHT`, `MATERIAL_MAP_CUBEMAP`, `MATERIAL_MAP_IRRADIANCE`,
+`MATERIAL_MAP_PREFILTER`, `MATERIAL_MAP_BRDF`; parámetros `0..3`). El estado
+del material vive en un registro C con mutex; las texturas asignadas se
+conservan con copias del `TextureHandle` dentro del material para impedir que
+se liberen mientras el material las referencia. Fábrica:
+`material_default(ventana)`.
+
+`ModelHandle` (atado a la ventana): `is_valid`, `mesh_count`,
+`material_count`, `bounding_box()`, `draw`, `draw_ex`, `draw_wires`,
+`draw_wires_ex` (reciben `ref<FrameGuard>`), más operaciones mutables
+`set_mesh_material(malla, material)`, `set_texture(material, map_type,
+textura)`, `set_color(material, map_type, color)`, `set_value(material,
+map_type, valor)`, `set_param(material, indice, valor)`. Todas validan índices
+y conservan las texturas asignadas al modelo. Fábricas: `load_model(ventana,
+ruta)`, `model_from_cube(ventana, ancho, alto, fondo)`,
+`model_from_sphere(ventana, radio, anillos, sectores)` y
+`model_from_plane(ventana, ancho, largo, resolucion_x, resolucion_z)`.
+
+```pengu
+mut material = penguray::material_default(ventana)
+material.set_texture(penguray::MATERIAL_MAP_ALBEDO, textura)
+malla = penguray::gen_mesh_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
+penguray::draw_mesh(ref(marco), malla, material, pengumath::MatrixIdentity())
+```
+
+## Callbacks
+
+Los callbacks seguros se instalan con guardas RAII. PenguScript solo permite
+pasar como callback una función de nivel superior (o un `const` de nivel
+superior) con la firma exacta; no hay closures con capturas.
+
+- `penguray::set_trace_callback(fn: TraceCallback) -> TraceGuard` instala un
+  receptor de `TraceLog`. El shim C recibe el `va_list` real de raylib, lo
+  formatea con `vsnprintf` en un búfer de 1024 bytes y entrega `(nivel,
+  mensaje)` como tipos seguros. Solo puede haber un `TraceGuard` activo; el
+  destructor restaura el callback nulo. Puede invocarse desde el hilo que emite
+  el log (incluido el hilo de audio). Un pánico dentro del callback imprime el
+  pánico y aborta el proceso.
+- `penguray::set_audio_stream_callback(stream, fn: AudioSampleCallback) ->
+  AudioStreamCallbackGuard` procesa muestras de un `AudioStreamHandle` con
+  `fn(frame: uint32_t, canal: uint32_t, muestra: float) -> float`. El shim
+  convierte el búfer nativo (8/16/32 bits, `1..8` canales) a muestras
+  normalizadas `[-1, 1]`, llama al callback escalar y escribe de vuelta
+  recortando a `[-1, 1]`. Se ejecuta en el hilo de audio: no llames a la API
+  gráfica, a funciones bloqueantes ni a otro callback de audio desde él. Solo
+  puede haber un callback de stream activo a la vez; el guard retiene una copia
+  del stream y limpia el callback en su destructor.
+
+```pengu
+seguir = (nivel: int, mensaje: string) -> void
+  if not mensaje.is_empty()
+    io::println("[#{nivel}] #{mensaje}")
+
+main = -> void
+  guardia = penguray::set_trace_callback(seguir)
+  // ... el callback se desinstala al salir del ámbito
+```
+
+No se envuelven todavía los callbacks de carga/guardado de archivos
+(`SetLoadFileDataCallback`, etc.) ni los procesadores mixtos
+(`AttachAudioMixedProcessor`): siguen disponibles en los bindings crudos con
+`unsafe` y punteros gestionados por el usuario.
 
 ## Audio
 
@@ -196,7 +303,7 @@ fuente está acotado a `1..4096`. Los decodificadores de imágenes/audio/fuentes
 y el parser de estilos de raylib/raygui son código nativo de terceros: los
 bytes malformados siguen siendo la frontera de confianza no verificada por
 PenguScript; los estilos `.rgs` de propiedades sí se validan antes de aplicar
-propiedades (ver `docs/raygui_ext.md`).
+propiedades (ver `docs/pengugui.md`).
 
 ## Límites
 

@@ -46,9 +46,10 @@ expect_panic "nested_texture" "RenderTextureHandle.with necesita un frame activo
 expect_panic "nested_camera" "CameraRig.with necesita un frame activo"
 expect_panic "nested_shader" "with_shader necesita un frame activo"
 expect_panic "nested_font" "with_font necesita un frame activo"
-expect_panic "style_with_font" "raygui_ext::load_style_default no puede cambiar el estilo con with_font activo"
+expect_panic "style_with_font" "pengugui::load_style_default no puede cambiar el estilo con with_font activo"
 expect_panic "invalid_image_duplicate" "ImageHandle.duplicate necesita una imagen válida"
 expect_panic "invalid_font_from_image" "font_from_image necesita una imagen válida"
 expect_panic "invalid_image_from_texture" "image_from_texture necesita una textura válida"
+expect_panic "invalid_image_resize" "ImageHandle.resize necesita una imagen válida"
 
 echo "contratos de runtime: ok"

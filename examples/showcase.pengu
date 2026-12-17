@@ -2,20 +2,20 @@
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
-invoke "../src/rcamera_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
+invoke "../src/pengucam"
 
 main = -> void
-  ventana = raylib_ext::Window(1000, 620, "raylib-penguscript: showcase")
+  ventana = penguray::Window(1000, 620, "raylib-penguscript: showcase")
   ventana.set_target_fps(60)
 
-  imagen = raylib_ext::gen_image_checked(96, 96, 12, 12, rl::SKYBLUE, rl::DARKBLUE)
-  textura = raylib_ext::texture_from_image(ventana, imagen)
-  render = raylib_ext::render_texture(ventana, 300, 180)
-  modelo = raylib_ext::model_from_cube(ventana, float::from(1.6), float::from(1.6), float::from(1.6))
-  mut camara = rcamera_ext::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
-  mut nombre = raygui_ext::text_input("PenguScript", 128)
+  imagen = penguray::gen_image_checked(96, 96, 12, 12, rl::SKYBLUE, rl::DARKBLUE)
+  textura = penguray::texture_from_image(ventana, imagen)
+  render = penguray::render_texture(ventana, 300, 180)
+  modelo = penguray::model_from_cube(ventana, float::from(1.6), float::from(1.6), float::from(1.6))
+  mut camara = pengucam::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  mut nombre = pengugui::text_input("PenguScript", 128)
   mut rotar = true
   mut velocidad = float::from(0.4)
   mut frames = 0
@@ -30,16 +30,16 @@ main = -> void
 
     marco = ventana.begin_frame()
     marco.clear_background(rl::RAYWHITE)
-    raygui_ext::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SIZE, 18)
-    raygui_ext::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SPACING, 1)
+    pengugui::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SIZE, 18)
+    pengugui::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SPACING, 1)
 
-    dibujar_render = (m: ref<raylib_ext::FrameGuard>) -> void
+    dibujar_render = (m: ref<penguray::FrameGuard>) -> void
       m.clear_background(rl::DARKBLUE)
       textura.draw(m, 20, 20, rl::WHITE)
       m.draw_text("render texture", 20, 135, 20, rl::RAYWHITE)
     render.with(ref(marco), dibujar_render)
 
-    dibujar_escena = (m: ref<raylib_ext::FrameGuard>) -> void
+    dibujar_escena = (m: ref<penguray::FrameGuard>) -> void
       modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::SKYBLUE)
       m.draw_grid(20, float::from(1.0))
     camara.with(ref(marco), dibujar_escena)
@@ -49,17 +49,17 @@ main = -> void
     render.draw(ref(marco), 40, 410, rl::WHITE)
     marco.draw_text("render texture con bloque with", 40, 594, 16, rl::DARKGRAY)
 
-    raygui_ext::panel(ref(marco), rl::Rectangle(float::from(620.0), float::from(40.0), float::from(340.0), float::from(540.0)), "Controles")
+    pengugui::panel(ref(marco), rl::Rectangle(float::from(620.0), float::from(40.0), float::from(340.0), float::from(540.0)), "Controles")
     marco.draw_text("Texto", 645, 85, 18, rl::DARKGRAY)
-    if nombre.textbox(ref(marco), rl::Rectangle(float::from(645.0), float::from(110.0), float::from(280.0), float::from(36.0))) == raygui_ext::RESULT_CHANGED
+    if nombre.textbox(ref(marco), rl::Rectangle(float::from(645.0), float::from(110.0), float::from(280.0), float::from(36.0))) == pengugui::RESULT_CHANGED
       io::println("texto: #{nombre.text()}")
-    if raygui_ext::is_changed(raygui_ext::checkbox(ref(marco), rl::Rectangle(float::from(645.0), float::from(165.0), float::from(30.0), float::from(30.0)), "Rotar cámara", mut rotar))
+    if pengugui::is_changed(pengugui::checkbox(ref(marco), rl::Rectangle(float::from(645.0), float::from(165.0), float::from(30.0), float::from(30.0)), "Rotar cámara", mut rotar))
       io::println("rotar: #{rotar}")
-    raygui_ext::slider(ref(marco), rl::Rectangle(float::from(645.0), float::from(215.0), float::from(280.0), float::from(30.0)), "0", "1", mut velocidad, float::from(0.0), float::from(1.0))
-    raygui_ext::progress_bar(ref(marco), rl::Rectangle(float::from(645.0), float::from(255.0), float::from(280.0), float::from(24.0)), "", "#{velocidad}", velocidad, float::from(0.0), float::from(1.0))
+    pengugui::slider(ref(marco), rl::Rectangle(float::from(645.0), float::from(215.0), float::from(280.0), float::from(30.0)), "0", "1", mut velocidad, float::from(0.0), float::from(1.0))
+    pengugui::progress_bar(ref(marco), rl::Rectangle(float::from(645.0), float::from(255.0), float::from(280.0), float::from(24.0)), "", "#{velocidad}", velocidad, float::from(0.0), float::from(1.0))
     marco.draw_text("Velocidad", 645, 283, 16, rl::GRAY)
-    if raygui_ext::button(ref(marco), rl::Rectangle(float::from(645.0), float::from(305.0), float::from(160.0), float::from(36.0)), "Reiniciar") == raygui_ext::RESULT_PRESSED
-      camara = rcamera_ext::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+    if pengugui::button(ref(marco), rl::Rectangle(float::from(645.0), float::from(305.0), float::from(160.0), float::from(36.0)), "Reiniciar") == pengugui::RESULT_PRESSED
+      camara = pengucam::camera(rl::Vector3(float::from(4.0), float::from(3.2), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
       velocidad = float::from(0.4)
       rotar = true
       nombre.set("PenguScript")
@@ -69,7 +69,7 @@ main = -> void
     marco.draw_text("Forward: #{camara.forward().x}, #{camara.forward().z}", 645, 400, 18, rl::GRAY)
     marco.draw_text("Posición: #{camara.position().x}, #{camara.position().z}", 645, 430, 18, rl::GRAY)
     marco.draw_text("frames: #{frames}", 645, 460, 18, rl::GRAY)
-    raygui_ext::draw_icon(ref(marco), gui::GuiIconName::ICON_INFO, 645, 500, 2, rl::BLUE)
+    pengugui::draw_icon(ref(marco), gui::GuiIconName::ICON_INFO, 645, 500, 2, rl::BLUE)
     marco.draw_text("raylib + raygui + rcamera", 670, 502, 18, rl::DARKGRAY)
 
     if frames == 60

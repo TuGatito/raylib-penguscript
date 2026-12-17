@@ -8,7 +8,8 @@
 Official [raylib](https://www.raylib.com/) bindings for
 [PenguScript](https://github.com/TuGatito/PenguScript), generated with
 `pengu bindgen` and complemented by a safe, RAII-based wrapper layer for
-windows, GPU resources, audio, cameras, and raygui controls.
+windows, images, meshes, materials, models, textures, audio, callbacks,
+cameras, math, and raygui controls.
 
 > [!IMPORTANT]
 > **Use the safe wrappers whenever possible.** They keep `raw<T>` and `unsafe`
@@ -48,21 +49,30 @@ The package has two layers:
    They preserve C names and types, expose `raw<T>` where C uses pointers, and
    require `unsafe` for every `extern` call. Callbacks and buffers are
    intentionally low-level.
-2. **Safe wrappers (`src/*_ext.pengu`)** — recommended API:
-   - `src/raylib_ext.pengu`: single `Window` and `AudioDevice`, automatically
-     released resources tied to their context, validated factories, and RAII
-     guards (`FrameGuard`, `with_frame`, `with_shader`, `with_font`, ...).
-   - `src/raygui_ext.pengu`: bounded `TextInput`, controls with `mut`
+2. **Safe wrappers (`src/penguray.pengu`, `src/pengugui.pengu`,
+   `src/pengucam.pengu`, `src/pengumath.pengu`)** — recommended API:
+   - `src/penguray.pengu`: single `Window` and `AudioDevice`, automatically
+     released resources tied to their context, validated factories, RAII guards
+     (`FrameGuard`, `with_frame`, `with_shader`, `with_font`, ...), transactional
+     image mutation, mesh/material/model handles, and safe C callbacks.
+   - `src/pengugui.pengu`: bounded `TextInput`, controls with `mut`
      parameters, styles, icons, and copied tooltips. Every GUI operation requires
      a `ref<FrameGuard>`.
-   - `src/rcamera_ext.pengu`: `CameraRig`, a value-type camera with a RAII 3D
+   - `src/pengucam.pengu`: `CameraRig`, a value-type camera with a RAII 3D
      mode guard (`with`).
-   - `src/raymath_ext.pengu`: safe value-based wrappers for all 146 `raymath`
+   - `src/pengumath.pengu`: safe value-based wrappers for all 146 `raymath`
      functions, including value-returning forms for the three pointer-output
      helpers.
 
 The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
 `.raw()` escape hatch, and only creates resources through validated factories.
+
+> [!NOTE]
+> Since **0.6.0** the safe public modules are named `penguray`, `pengugui`,
+> `pengucam` and `pengumath` (previously `raylib_ext`, `raygui_ext`,
+> `rcamera_ext` and `raymath_ext`). Update `invoke` paths accordingly. The
+> package name remains `raylib-penguscript`, so the default dependency alias is
+> still `raylib_penguscript` (or whatever you chose with `--name`).
 
 ## Requirements
 
@@ -80,7 +90,7 @@ Create a project and add the package from GitHub:
 ```sh
 pengu new app
 cd app
-pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.5.0"
+pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.6.0"
 pengu install --frozen
 pengu audit
 ```
@@ -90,23 +100,23 @@ are:
 
 ```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
-invoke "raylib_penguscript/src/raylib_ext"
-invoke "raylib_penguscript/src/raygui_ext"
-invoke "raylib_penguscript/src/rcamera_ext"
-invoke "raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/src/penguray"
+invoke "raylib_penguscript/src/pengugui"
+invoke "raylib_penguscript/src/pengucam"
+invoke "raylib_penguscript/src/pengumath"
 ```
 
 You can choose a shorter alias with `--name`:
 
 ```sh
-pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.5.0"
+pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.6.0"
 ```
 
 Then import from `raylib/...`:
 
 ```pengu
 invoke "raylib/native/raylib.d" as rl
-invoke "raylib/src/raylib_ext"
+invoke "raylib/src/penguray"
 ```
 
 `pengu add` only resolves Git metadata and updates `pengu.toml`/`pengu.lock`;
@@ -125,15 +135,15 @@ consumer project compiles the vendored raylib/raygui sources with
 
 ```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
-invoke "raylib_penguscript/src/raylib_ext"
+invoke "raylib_penguscript/src/penguray"
 
 main = -> void
-  window = raylib_ext::Window(800, 450, "hello raylib")
+  window = penguray::Window(800, 450, "hello raylib")
   window.set_target_fps(60)
 
-  image = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
-  texture = raylib_ext::texture_from_image(window, image)
-  font = raylib_ext::default_font(window)
+  image = penguray::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  texture = penguray::texture_from_image(window, image)
+  font = penguray::default_font(window)
 
   while not window.should_close()
     frame = window.begin_frame()
@@ -158,17 +168,17 @@ automatically in the right order. `frame.clear_background`, `texture.draw`, and
 
 ```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
-invoke "raylib_penguscript/src/raylib_ext"
-invoke "raylib_penguscript/src/raygui_ext"
+invoke "raylib_penguscript/src/penguray"
+invoke "raylib_penguscript/src/pengugui"
 
 main = -> void
-  window = raylib_ext::Window(640, 360, "raygui")
-  mut name = raygui_ext::text_input("PenguScript", 128)
+  window = penguray::Window(640, 360, "raygui")
+  mut name = pengugui::text_input("PenguScript", 128)
 
   while not window.should_close()
     frame = window.begin_frame()
     frame.clear_background(rl::RAYWHITE)
-    raygui_ext::label(
+    pengugui::label(
       ref(frame),
       rl::Rectangle(float::from(20.0), float::from(20.0), float::from(200.0), float::from(24.0)),
       "Name"
@@ -185,11 +195,11 @@ The safe layers also cover common game-building operations:
 
 ```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
-invoke "raylib_penguscript/src/raylib_ext"
-invoke "raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/src/penguray"
+invoke "raylib_penguscript/src/pengumath"
 
 main = -> void
-  window = raylib_ext::Window(800, 450, "safe game")
+  window = penguray::Window(800, 450, "safe game")
   window.set_target_fps(60)
 
   while not window.should_close()
@@ -206,12 +216,44 @@ main = -> void
   circles, triangles, and polygons) with validated finite geometry.
 - `ShaderHandle` exposes typed uniform setters (`set_float`, `set_int`,
   `set_vec2/3/4`, `set_matrix`, `set_texture`).
-- `raymath_ext` wraps all `raymath` functions as pure values; the three
+- `pengumath` wraps all `raymath` functions as pure values; the three
   pointer-output helpers return result runes (`OrthoNormalized`, `AxisAngle`,
   `MatrixDecomposition`).
 - `try_load_*` factories return `Result<T, string>` for explicit error handling
   with PenguScript `Result` and `?`, while the original loaders keep returning
   invalid handles for compatibility.
+
+### Images, meshes, materials, and callbacks
+
+```pengu
+invoke "std/io"
+invoke "raylib_penguscript/native/raylib.d" as rl
+invoke "raylib_penguscript/src/penguray"
+
+seguir_traza = (nivel: int, mensaje: string) -> void
+  if not mensaje.is_empty()
+    io::println("log #{nivel}: #{mensaje}")
+
+main = -> void
+  window = penguray::Window(640, 360, "assets")
+  mut image = penguray::gen_image_gradient_linear(64, 64, 90, rl::RED, rl::BLUE)
+  image.resize(128, 128)
+  image.flip_horizontal()
+  image.set_pixel(0, 0, rl::WHITE)
+
+  texture = penguray::texture_from_image(window, image)
+  mut material = penguray::material_default(window)
+  material.set_texture(penguray::MATERIAL_MAP_ALBEDO, texture)
+  mesh = penguray::gen_mesh_cube(window, float::from(1.0), float::from(1.0), float::from(1.0))
+  model = penguray::model_from_sphere(window, float::from(0.5), 12, 12)
+  model.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, texture)
+
+  trace = penguray::set_trace_callback(seguir_traza)
+  // `trace` uninstalls the callback when it goes out of scope.
+```
+
+See `docs/penguray.md` for the complete image operation list, material/model
+methods and callback threading rules.
 
 ## Using the raw bindings
 
@@ -252,7 +294,7 @@ than spreading `unsafe` through application code.
 
 ## Safe wrappers vs raw bindings
 
-| Concern | Safe wrappers (`src/*_ext`) | Raw bindings (`native/*.d.pengu`) |
+| Concern | Safe wrappers (`src/penguray`, ...) | Raw bindings (`native/*.d.pengu`) |
 |---------|------------------------------|------------------------------------|
 | Package kind | Works in `kind = "pengu"` | Requires `kind = "cpp"` or `"hybrid"` |
 | Calling convention | No `unsafe`, no `raw<T>` | `unsafe` required for every `extern` call |
@@ -262,13 +304,13 @@ than spreading `unsafe` through application code.
 | Argument validation | Dimensions, ranges, paths, buffers, UTF-8 | Raw C contract |
 | raygui buffers | Bounded `TextInput`, NUL guaranteed | `raw<char>` and capacities |
 | Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
-| Math | `raymath_ext` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
-| Game helpers | Window/input, common 2D drawing, shader uniforms, `try_load_*` with `Result` | Manual C calls |
-| Function coverage | Resources, GUI, camera, math, common window/input/drawing/uniforms | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+| Math | `pengumath` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
+| Game helpers | Window/input, common 2D drawing, shader uniforms, images, meshes/materials/models, trace/audio callbacks, `try_load_*` with `Result` | Manual C calls |
+| Function coverage | Resources, images and pixel/processing ops, mesh/material/model handles, GUI, camera, math, trace and audio-stream callbacks | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
 
 **Recommendation:** start with the safe wrappers. Drop to raw bindings only for
-advanced functions not covered yet (custom materials, callbacks, image
-mutation, low-level rlgl, etc.), and wrap those calls in your own safe helpers
+advanced functions not covered yet (file callbacks, mixed audio processors,
+low-level rlgl, animations, etc.), and wrap those calls in your own safe helpers
 where possible.
 
 ## Safety model
@@ -308,14 +350,31 @@ where possible.
   byte length. `load_audio_stream` validates sample rate, bit depth, and
   channels.
 - **Native boundary:** the C shim has LP64 ABI `_Static_assert`s for the
-  structures crossing the boundary, and `rcamera_ext` delegates camera pointer
+  structures crossing the boundary, and `pengucam` delegates camera pointer
   operations to C value-based helpers. The raw bindings are still the native
   trust boundary: malformed image/audio/font/style data is parsed by upstream
   raylib/raygui code.
-- **Limits:** not every raylib function is wrapped (advanced materials,
-  callbacks, image mutation, low-level rlgl, etc.); use the raw bindings with
-  explicit `unsafe` for those. The package is verified on Linux x64 LP64 and
-  does not claim Android/wasm support.
+- **Images:** mutation methods (`resize`, `crop`, `flip_*`, `format_to`,
+  `tint`, `replace_color`, pixel access, software drawing, ...) operate on a
+  deep copy owned by a C-side image registry and commit atomically, so shared
+  aliases observe the change and a validation failure leaves the original
+  intact. `TextureHandle.update_from_image` requires a frame and matching size.
+- **Meshes, materials, and models:** generated meshes upload to the window
+  context and are released by RAII; materials keep strong copies of textures
+  assigned through the safe API; model index operations validate mesh/material
+  indices and preserve textures referenced by the model.
+- **Callbacks:** `set_trace_callback` and `set_audio_stream_callback` install
+  only top-level callbacks with the documented signatures and return RAII
+  guards that uninstall on drop. Only one trace callback and one audio-stream
+  callback may be active at a time. Audio callbacks run on the audio thread and
+  receive normalized `[-1, 1]` scalar samples; a panic inside a callback aborts
+  the process because unwinding through C is undefined. Callback setters take a
+  named `penguray::TraceCallback`/`AudioSampleCallback`; pass a top-level
+  function directly (or a top-level `const` of that callback type).
+- **Limits:** not every raylib function is wrapped (file data/text callbacks,
+  mixed audio processors, low-level rlgl, model animations, etc.); use the raw
+  bindings with explicit `unsafe` for those. The package is verified on Linux
+  x64 LP64 and does not claim Android/wasm support.
 
 ## Documentation
 
@@ -323,10 +382,10 @@ The detailed guides are currently written in Spanish:
 
 | Guide | Contents |
 |-------|----------|
-| [docs/raylib_ext.md](docs/raylib_ext.md) | Context, ownership, guards, resources, and limits of `raylib_ext` |
-| [docs/raygui_ext.md](docs/raygui_ext.md) | `TextInput`, controls, styles, tooltips, and threading |
-| [docs/rcamera_ext.md](docs/rcamera_ext.md) | `CameraRig`, RAII 3D mode, and limits |
-| [docs/raymath_ext.md](docs/raymath_ext.md) | Safe `raymath` value wrappers and result runes |
+| [docs/penguray.md](docs/penguray.md) | Context, ownership, guards, resources, and limits of `penguray` |
+| [docs/pengugui.md](docs/pengugui.md) | `TextInput`, controls, styles, tooltips, and threading |
+| [docs/pengucam.md](docs/pengucam.md) | `CameraRig`, RAII 3D mode, and limits |
+| [docs/pengumath.md](docs/pengumath.md) | Safe `raymath` value wrappers and result runes |
 | [docs/verificacion.md](docs/verificacion.md) | Tests, contracts, audit, bindgen checks, and troubleshooting |
 
 ## Development and verification
@@ -391,10 +450,10 @@ vendor/raygui/                raygui 5.1-dev header (592ca127)
 native/*.d.pengu              generated bindings (5) + safe C shim declarations
 native/src/                   raylib/raygui compilation units and C shim
 src/lib.pengu                 module that invokes the five raw realms
-src/raylib_ext.pengu          safe resources, window/audio, guards
-src/raygui_ext.pengu          safe raygui controls, TextInput, styles
-src/rcamera_ext.pengu         CameraRig and RAII 3D mode
-src/raymath_ext.pengu         safe value wrappers for all raymath functions
+src/penguray.pengu          safe resources, window/audio, guards
+src/pengugui.pengu          safe raygui controls, TextInput, styles
+src/pengucam.pengu         CameraRig and RAII 3D mode
+src/pengumath.pengu         safe value wrappers for all raymath functions
 examples/                     smoke, window, phase0-3, and showcase
 tests/                        headless, invalid-handle, graphics, guard, and style fixtures
 docs/                         layer guides and verification notes

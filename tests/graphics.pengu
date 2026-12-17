@@ -6,43 +6,67 @@
 invoke "std/io"
 invoke "std/test"
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
+invoke "../src/pengumath"
 
 shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
 
 shader_fs = "#version 330\nin vec2 fragTexCoord;\nin vec4 fragColor;\nuniform sampler2D texture0;\nuniform vec4 colDiffuse;\nuniform float uAlpha;\nout vec4 finalColor;\nvoid main()\n{\n    vec4 texelColor = texture(texture0, fragTexCoord);\n    finalColor = texelColor*colDiffuse*fragColor*uAlpha;\n}"
 
 main = -> void
-  ventana = raylib_ext::Window(480, 320, "raylib-penguscript: graphics")
+  ventana = penguray::Window(480, 320, "raylib-penguscript: graphics")
   ventana.set_target_fps(60)
   test::is_true(ventana.width() == 480 and ventana.height() == 320, "dimensiones de ventana incorrectas")
   test::is_true(ventana.fps() >= 0, "fps de ventana inválido")
 
-  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  imagen = penguray::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
   test::is_true(imagen.is_valid(), "la imagen generada no es válida")
   test::equal<int>(imagen.width(), 64, "ancho de imagen incorrecto")
   test::equal<int>(imagen.height(), 64, "alto de imagen incorrecto")
 
-  textura = raylib_ext::texture_from_image(ventana, imagen)
+  mut textura = penguray::texture_from_image(ventana, imagen)
   test::is_true(textura.is_valid(), "la textura no es válida")
   test::equal<int>(textura.width(), 64, "ancho de textura incorrecto")
   test::equal<int>(textura.height(), 64, "alto de textura incorrecto")
 
-  render = raylib_ext::render_texture(ventana, 160, 100)
+  render = penguray::render_texture(ventana, 160, 100)
   test::is_true(render.is_valid(), "la render texture no es válida")
   test::equal<int>(render.width(), 160, "ancho de render texture incorrecto")
   test::equal<int>(render.height(), 100, "alto de render texture incorrecto")
 
-  fuente = raylib_ext::default_font(ventana)
+  fuente = penguray::default_font(ventana)
   test::is_true(fuente.is_valid(), "la fuente por defecto no es válida")
   test::is_true(fuente.glyph_count() > 0, "la fuente por defecto no tiene glifos")
 
-  modelo = raylib_ext::model_from_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
+  mut modelo = penguray::model_from_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
   test::is_true(modelo.is_valid(), "el modelo generado no es válido")
   test::is_true(modelo.mesh_count() > 0, "el modelo no tiene mallas")
+  modelo.set_color(0, penguray::MATERIAL_MAP_ALBEDO, rl::WHITE)
+  modelo.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, textura)
+  modelo.set_mesh_material(0, 0)
+  test::is_true(modelo.material_count() > 0, "el modelo no tiene materiales")
+  caja_modelo = modelo.bounding_box()
+  test::is_true(caja_modelo.max.x > caja_modelo.min.x, "la caja del modelo es inválida")
 
-  shader = raylib_ext::shader_from_memory(ventana, shader_vs, shader_fs)
+  mut material = penguray::material_default(ventana)
+  test::is_true(material.is_valid(), "el material por defecto no es válido")
+  test::is_true(material.supports_maps(), "el material por defecto no tiene mapas")
+  material.set_color(penguray::MATERIAL_MAP_ALBEDO, rl::WHITE)
+  material.set_texture(penguray::MATERIAL_MAP_ALBEDO, textura)
+  material.set_param(0, float::from(1.0))
+  test::is_true(material.map_color(penguray::MATERIAL_MAP_ALBEDO).r > 200, "color de material incorrecto")
+  test::is_true(material.param(0) == float::from(1.0), "parámetro de material incorrecto")
+  malla = penguray::gen_mesh_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
+  test::is_true(malla.is_valid(), "la malla generada no es válida")
+  test::is_true(malla.vertex_count() > 0, "la malla no tiene vértices")
+  caja_malla = malla.bounding_box()
+  test::is_true(caja_malla.max.y > caja_malla.min.y, "la caja de la malla es inválida")
+
+  modelo_esfera = penguray::model_from_sphere(ventana, float::from(0.5), 8, 8)
+  test::is_true(modelo_esfera.is_valid(), "el modelo esférico no es válido")
+
+  shader = penguray::shader_from_memory(ventana, shader_vs, shader_fs)
   test::is_true(shader.is_valid(), "el shader no es válido")
   loc_alpha = shader.location("uAlpha")
   test::is_true(loc_alpha >= 0, "uniform uAlpha no encontrado")
@@ -57,30 +81,36 @@ main = -> void
       break
 
     marco = ventana.begin_frame()
-    test::is_false(raygui_ext::load_style_from_memory(ref(marco), ""), "estilo vacío debería rechazarse")
-    test::is_false(raygui_ext::load_style_from_memory(ref(marco), "rGS "), "estilo corto debería rechazarse")
-    test::is_false(raygui_ext::load_style_from_memory(ref(marco), "0123456789ab"), "firma inválida debería rechazarse")
-    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_bad_count.rgs"), "propertyCount enorme debería rechazarse")
-    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_bad_control.rgs"), "controlId fuera de rango debería rechazarse")
-    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_font.rgs"), "fuente personalizada debería rechazarse")
-    test::is_false(raygui_ext::load_style(ref(marco), "tests/fixtures/style_text_font.rgs"), "fuente en estilo de texto debería rechazarse")
-    test::is_true(raygui_ext::load_style(ref(marco), "tests/fixtures/style_valid.rgs"), "estilo binario de propiedades válido debería cargarse")
-    test::is_true(raygui_ext::load_style(ref(marco), "tests/fixtures/style_text_valid.rgs"), "estilo de texto de propiedades válido debería cargarse")
-    raygui_ext::load_style_default(ref(marco))
-    raygui_ext::set_tooltip(ref(marco), "tooltip dinámico #{frames}")
-    pintar_render = (m: ref<raylib_ext::FrameGuard>) -> void
+    test::is_false(pengugui::load_style_from_memory(ref(marco), ""), "estilo vacío debería rechazarse")
+    test::is_false(pengugui::load_style_from_memory(ref(marco), "rGS "), "estilo corto debería rechazarse")
+    test::is_false(pengugui::load_style_from_memory(ref(marco), "0123456789ab"), "firma inválida debería rechazarse")
+    test::is_false(pengugui::load_style(ref(marco), "tests/fixtures/style_bad_count.rgs"), "propertyCount enorme debería rechazarse")
+    test::is_false(pengugui::load_style(ref(marco), "tests/fixtures/style_bad_control.rgs"), "controlId fuera de rango debería rechazarse")
+    test::is_false(pengugui::load_style(ref(marco), "tests/fixtures/style_font.rgs"), "fuente personalizada debería rechazarse")
+    test::is_false(pengugui::load_style(ref(marco), "tests/fixtures/style_text_font.rgs"), "fuente en estilo de texto debería rechazarse")
+    test::is_true(pengugui::load_style(ref(marco), "tests/fixtures/style_valid.rgs"), "estilo binario de propiedades válido debería cargarse")
+    test::is_true(pengugui::load_style(ref(marco), "tests/fixtures/style_text_valid.rgs"), "estilo de texto de propiedades válido debería cargarse")
+    pengugui::load_style_default(ref(marco))
+    pengugui::set_tooltip(ref(marco), "tooltip dinámico #{frames}")
+    pintar_render = (m: ref<penguray::FrameGuard>) -> void
       m.clear_background(rl::DARKBLUE)
       textura.draw(m, 48, 18, rl::WHITE)
     render.with(ref(marco), pintar_render)
 
     marco.clear_background(rl::RAYWHITE)
+    if frames == 1
+      imagen_actualizada = penguray::gen_image_color(64, 64, rl::GREEN)
+      textura.update_from_image(ref(marco), imagen_actualizada)
+      modelo.draw(ref(marco), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+      modelo_esfera.draw(ref(marco), rl::Vector3(float::from(1.5), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+      penguray::draw_mesh(ref(marco), malla, material, pengumath::MatrixIdentity())
     marco.draw_rectangle(rl::Rectangle(float::from(10.0), float::from(10.0), float::from(20.0), float::from(20.0)), rl::RED)
     marco.draw_circle(rl::Vector2(float::from(30.0), float::from(30.0)), float::from(8.0), rl::BLUE)
     marco.draw_line(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(40.0), float::from(40.0)), rl::GREEN)
     textura.draw(ref(marco), 40, 40, rl::WHITE)
     render.draw(ref(marco), 140, 40, rl::WHITE)
-    dibujar_texto = (m: ref<raylib_ext::FrameGuard>) -> void
+    dibujar_texto = (m: ref<penguray::FrameGuard>) -> void
       fuente.draw(m, "graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
-    raylib_ext::with_font(ref(marco), fuente, dibujar_texto)
+    penguray::with_font(ref(marco), fuente, dibujar_texto)
 
   io::println("graphics: ok (#{frames} frames)")

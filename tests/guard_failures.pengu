@@ -7,9 +7,9 @@
 invoke "std/io"
 invoke "std/os"
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
-invoke "../src/rcamera_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
+invoke "../src/pengucam"
 
 shader_vs = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nuniform mat4 mvp;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
 
@@ -20,7 +20,7 @@ main = -> void
   if escenario.is_empty()
     return
 
-  ventana = raylib_ext::Window(64, 64, "raylib-penguscript: guard contract")
+  ventana = penguray::Window(64, 64, "raylib-penguscript: guard contract")
 
   if escenario == "nested_frame"
     primero = ventana.begin_frame()
@@ -28,31 +28,35 @@ main = -> void
     primero.clear_background(rl::BLACK)
     segundo.clear_background(rl::BLACK)
   else if escenario == "nested_texture"
-    render = raylib_ext::render_texture(ventana, 8, 8)
-    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void render.with(m, (a: ref<raylib_ext::FrameGuard>) -> void render.with(a, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+    render = penguray::render_texture(ventana, 8, 8)
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void render.with(m, (a: ref<penguray::FrameGuard>) -> void render.with(a, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
   else if escenario == "nested_camera"
-    camara = rcamera_ext::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
-    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void camara.with(m, (a: ref<raylib_ext::FrameGuard>) -> void camara.with(a, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+    camara = pengucam::camera(rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void camara.with(m, (a: ref<penguray::FrameGuard>) -> void camara.with(a, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
   else if escenario == "nested_shader"
-    shader = raylib_ext::shader_from_memory(ventana, shader_vs, shader_fs)
-    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_shader(m, shader, (a: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_shader(a, shader, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+    shader = penguray::shader_from_memory(ventana, shader_vs, shader_fs)
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_shader(m, shader, (a: ref<penguray::FrameGuard>) -> void penguray::with_shader(a, shader, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
   else if escenario == "nested_font"
-    fuente = raylib_ext::default_font(ventana)
-    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(m, fuente, (a: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(a, fuente, (b: ref<raylib_ext::FrameGuard>) -> void b.clear_background(rl::BLACK))))
+    fuente = penguray::default_font(ventana)
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_font(m, fuente, (a: ref<penguray::FrameGuard>) -> void penguray::with_font(a, fuente, (b: ref<penguray::FrameGuard>) -> void b.clear_background(rl::BLACK))))
   else if escenario == "style_with_font"
-    fuente = raylib_ext::default_font(ventana)
-    ventana.with_frame((m: ref<raylib_ext::FrameGuard>) -> void raylib_ext::with_font(m, fuente, (a: ref<raylib_ext::FrameGuard>) -> void raygui_ext::load_style_default(a)))
+    fuente = penguray::default_font(ventana)
+    ventana.with_frame((m: ref<penguray::FrameGuard>) -> void penguray::with_font(m, fuente, (a: ref<penguray::FrameGuard>) -> void pengugui::load_style_default(a)))
   else if escenario == "invalid_image_duplicate"
-    imagen = raylib_ext::load_image("__archivo_inexistente__.png")
+    mut imagen = penguray::load_image("__archivo_inexistente__.png")
     copia = imagen.duplicate()
     io::println("inesperado: #{copia.is_valid()}")
   else if escenario == "invalid_font_from_image"
-    imagen = raylib_ext::load_image("__archivo_inexistente__.png")
-    fuente = raylib_ext::font_from_image(ventana, imagen, rl::WHITE, 32)
+    mut imagen = penguray::load_image("__archivo_inexistente__.png")
+    fuente = penguray::font_from_image(ventana, imagen, rl::WHITE, 32)
     io::println("inesperado: #{fuente.is_valid()}")
   else if escenario == "invalid_image_from_texture"
-    textura = raylib_ext::load_texture(ventana, "__archivo_inexistente__.png")
-    imagen = raylib_ext::image_from_texture(ventana, textura)
+    textura = penguray::load_texture(ventana, "__archivo_inexistente__.png")
+    imagen = penguray::image_from_texture(ventana, textura)
     io::println("inesperado: #{imagen.is_valid()}")
+  else if escenario == "invalid_image_resize"
+    mut imagen = penguray::load_image("__archivo_inexistente__.png")
+    imagen.resize(8, 8)
+    io::println("inesperado: #{imagen.width()}")
   else
     io::println("escenario desconocido: #{escenario}")

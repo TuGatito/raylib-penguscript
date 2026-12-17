@@ -1,23 +1,23 @@
 -- Fase 0: recursos compartidos, RAII y orden de liberación.
 invoke "std/io"
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
+invoke "../src/penguray"
 
 main = -> void
-  ventana = raylib_ext::Window(640, 400, "Fase 0: wrappers raylib")
+  ventana = penguray::Window(640, 400, "Fase 0: wrappers raylib")
   ventana.set_target_fps(60)
 
   -- Copiar la ventana comparte su estado; al morir la copia la ventana sigue.
   do
     copia_ventana = ventana
 
-  imagen = raylib_ext::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
-  textura = raylib_ext::texture_from_image(ventana, imagen)
+  imagen = penguray::gen_image_checked(64, 64, 8, 8, rl::RED, rl::BLUE)
+  textura = penguray::texture_from_image(ventana, imagen)
   io::println("textura: #{textura.id()}")
 
-  fuente = raylib_ext::default_font(ventana)
+  fuente = penguray::default_font(ventana)
   do
-    fuente_temporal = raylib_ext::default_font(ventana)
+    fuente_temporal = penguray::default_font(ventana)
   io::println("fuente por defecto: #{fuente.glyph_count()} glifos")
 
   mut frames = 0
@@ -38,7 +38,7 @@ main = -> void
     textura.draw(ref(marco), 240, 60, rl::WHITE)
 
     fuente.draw(ref(marco), "Fase 0: recurso compartido", rl::Vector2(float::from(40.0), float::from(160.0)), float::from(24.0), float::from(2.0), rl::DARKGRAY)
-    raylib_ext::draw_text_ex(ref(marco), fuente, "fuente por defecto intacta", rl::Vector2(float::from(40.0), float::from(210.0)), float::from(20.0), float::from(2.0), rl::DARKGRAY)
+    penguray::draw_text_ex(ref(marco), fuente, "fuente por defecto intacta", rl::Vector2(float::from(40.0), float::from(210.0)), float::from(20.0), float::from(2.0), rl::DARKGRAY)
 
     if frames == 30
       ventana.take_screenshot("/tmp/pengu-raylib-phase0.png")

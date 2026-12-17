@@ -1,0 +1,25 @@
+-- Pruebas de compilación de callbacks seguros (traza y muestras de audio).
+--
+-- No abre ventana ni audio: verifica que las firmas de callback de nivel
+-- superior encajan con la API pública y que el guard RAII se puede construir.
+
+invoke "std/io"
+invoke "../src/penguray"
+
+usando_traza = (nivel: int, mensaje: string) -> void
+  if nivel < 0 and mensaje.is_empty()
+    io::println("callback de traza inválido")
+
+procesar_muestra = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+  if frame == uint32_t::from(0) and canal == uint32_t::from(0)
+    muestra * float::from(0.5)
+  else
+    muestra
+
+main = -> void
+  if false
+    guardia = penguray::set_trace_callback(usando_traza)
+    dispositivo = penguray::AudioDevice()
+    stream = penguray::load_audio_stream(dispositivo, uint32_t::from(44100), uint32_t::from(16), uint32_t::from(2))
+    guardia_audio = penguray::set_audio_stream_callback(stream, procesar_muestra)
+  io::println("callbacks: ok")

@@ -1,6 +1,6 @@
-# `rcamera_ext`: cámara 3D segura
+# `pengucam`: cámara 3D segura
 
-`src/rcamera_ext.pengu` envuelve las operaciones de cámara en un rune por
+`src/pengucam.pengu` envuelve las operaciones de cámara en un rune por
 valor, `CameraRig`. Las operaciones que en `native/rcamera.d.pengu` reciben
 `raw<Camera3D>` se delegan al shim C con funciones que toman y devuelven
 `Camera3D` por valor, de modo que la capa de PenguScript no crea punteros ni
@@ -12,7 +12,7 @@ que `CameraRig` no cruza hilos; úsalo en el hilo que lo crea.
 ## Crear una cámara
 
 ~~~pengu
-mut camara = rcamera_ext::camera(
+mut camara = pengucam::camera(
   rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)),
   rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)),
   rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)),
@@ -29,7 +29,7 @@ no finitos. `camera_look_at(posicion, objetivo)` usa `up = (0, 1, 0)`,
 ## Copias
 
 ~~~pengu
-mut original = rcamera_ext::camera_look_at(pos, objetivo)
+mut original = pengucam::camera_look_at(pos, objetivo)
 mut copia = original
 copia.move_forward(float::from(2.0), true)
 -- `original` conserva su posición
@@ -79,7 +79,7 @@ termine por un pánico. Si no hay un frame activo o ya hay otro modo 3D abierto,
 `with` falla con un pánico antes de llamar a raylib:
 
 ~~~pengu
-dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+dibujar = (m: ref<penguray::FrameGuard>) -> void
   modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
   m.draw_grid(20, float::from(1.0))
 
@@ -92,20 +92,20 @@ camara.with(ref(marco), dibujar)
 ~~~pengu
 invoke "std/io"
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
-invoke "../src/rcamera_ext"
+invoke "../src/penguray"
+invoke "../src/pengucam"
 
 main = -> void
-  ventana = raylib_ext::Window(640, 360, "rcamera_ext")
-  modelo = raylib_ext::model_from_cube(
+  ventana = penguray::Window(640, 360, "pengucam")
+  modelo = penguray::model_from_cube(
     ventana, float::from(1.0), float::from(1.0), float::from(1.0)
   )
-  mut camara = rcamera_ext::camera_look_at(
+  mut camara = pengucam::camera_look_at(
     rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0)),
     rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
   )
 
-  dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+  dibujar = (m: ref<penguray::FrameGuard>) -> void
     modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
     m.draw_grid(20, float::from(1.0))
 

@@ -1,8 +1,8 @@
-# `raygui_ext`: controles, buffers y estado con `FrameGuard`
+# `pengugui`: controles, buffers y estado con `FrameGuard`
 
-`src/raygui_ext.pengu` envuelve raygui sobre `native/raygui.d.pengu` y
+`src/pengugui.pengu` envuelve raygui sobre `native/raygui.d.pengu` y
 `native/raylib_pengu_extra.d.pengu`. Todas las funciones que dibujan, leen
-estado global o modifican raygui reciben `marco: ref<raylib_ext::FrameGuard>`
+estado global o modifican raygui reciben `marco: ref<penguray::FrameGuard>`
 como primer argumento: no se puede llamar a raygui fuera de un frame activo ni
 desde un hilo sin acceso a la ventana. La API pública no expone `raw<T>`, no
 exige `unsafe` y no tiene `set_font`/`get_font` que devuelvan fuentes crudas.
@@ -13,12 +13,12 @@ exige `unsafe` y no tiene `set_font`/`get_font` que devuelvan fuentes crudas.
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
 ~~~
 
 `gui` solo hace falta para enums (`GuiDefaultProperty`, `GuiIconName`, etc.);
-`raygui_ext` no los reexporta.
+`pengugui` no los reexporta.
 
 ## `TextInput`
 
@@ -36,11 +36,11 @@ tamaño lógico del vector; `capacity()` se mantiene >= `max_len` tras
 Métodos que requieren `ref<FrameGuard>`:
 
 ~~~pengu
-mut nombre = raygui_ext::text_input("PenguScript", 128)
+mut nombre = pengugui::text_input("PenguScript", 128)
 marco = ventana.begin_frame()
 if nombre.textbox(ref(marco), rl::Rectangle(
   float::from(20.0), float::from(20.0), float::from(280.0), float::from(32.0)
-)) == raygui_ext::RESULT_CHANGED
+)) == pengugui::RESULT_CHANGED
   io::println("texto: #{nombre.text()}")
 ~~~
 
@@ -102,10 +102,10 @@ Con `ref<FrameGuard>` como primer argumento:
 `rp_gui_set_tooltip` copia el texto a memoria propia y libera la copia anterior,
 porque raygui retiene el puntero hasta el siguiente tooltip.
 
-Para usar una fuente de `raylib_ext` durante un callback de raygui se usa
-`raylib_ext::with_font(ref<marco>, fuente, dibujar)`, definido en
-`raylib_ext`, que mantiene vivo el `FontHandle` y restaura la fuente por
-defecto al salir. `raygui_ext` ya no acepta `rl::Font` crudo ni expone
+Para usar una fuente de `penguray` durante un callback de raygui se usa
+`penguray::with_font(ref<marco>, fuente, dibujar)`, definido en
+`penguray`, que mantiene vivo el `FontHandle` y restaura la fuente por
+defecto al salir. `pengugui` ya no acepta `rl::Font` crudo ni expone
 `get_font()`. Mientras la guarda de fuente está activa, `load_style`,
 `load_style_default` y `load_style_from_memory` fallan con un pánico antes de
 llamar a raygui: cargar un estilo descargaría la textura de la fuente prestada
@@ -118,7 +118,7 @@ de aplicar propiedades: firma, versión, número de propiedades, longitud,
 fuente personalizada. Las propiedades se aplican directamente con
 `GuiSetStyle` validadas, sin pasar por el parser nativo de raygui (que en 5.1
 no comprueba límites). Los estilos con fuente personalizada se rechazan
-(`false`); para fuentes se usa `raylib_ext::with_font`. Un búfer o archivo
+(`false`); para fuentes se usa `penguray::with_font`. Un búfer o archivo
 inválido devuelve `false`; solo se lanza un pánico si la carga se prohíbe
 porque `with_font` está activo. El shim C distingue `1` (cargado), `0`
 (inválido/no soportado) y `-1` (prohibido con `with_font` activo).

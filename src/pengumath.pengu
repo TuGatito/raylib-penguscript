@@ -5,7 +5,7 @@
 -- parámetros de salida se convierten en runes de resultado o en valores
 -- devueltos por el shim C.
 
-realm raymath_ext
+realm pengumath
 
 invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm

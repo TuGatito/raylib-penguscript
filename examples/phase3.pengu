@@ -1,16 +1,16 @@
 -- Fase 3: cámara 3D segura sobre rcamera con guardas RAII.
 invoke "std/io"
 invoke "../native/raylib.d" as rl
-invoke "../src/raylib_ext"
-invoke "../src/rcamera_ext"
+invoke "../src/penguray"
+invoke "../src/pengucam"
 
 main = -> void
-  ventana = raylib_ext::Window(900, 560, "Fase 3: rcamera")
+  ventana = penguray::Window(900, 560, "Fase 3: rcamera")
   ventana.set_target_fps(60)
-  modelo = raylib_ext::model_from_cube(ventana, float::from(1.5), float::from(1.5), float::from(1.5))
+  modelo = penguray::model_from_cube(ventana, float::from(1.5), float::from(1.5), float::from(1.5))
   io::println("modelo válido: #{modelo.is_valid()}")
 
-  mut camara = rcamera_ext::camera(rl::Vector3(float::from(3.5), float::from(2.5), float::from(3.5)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  mut camara = pengucam::camera(rl::Vector3(float::from(3.5), float::from(2.5), float::from(3.5)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
   mut copia = camara
   copia.move_forward(float::from(0.75), true)
   copia.move_up(float::from(0.25))
@@ -46,7 +46,7 @@ main = -> void
     camara.yaw(float::from(0.35), true)
     marco = ventana.begin_frame()
     marco.clear_background(rl::RAYWHITE)
-    dibujar = (m: ref<raylib_ext::FrameGuard>) -> void
+    dibujar = (m: ref<penguray::FrameGuard>) -> void
       modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
       m.draw_grid(20, float::from(1.0))
     camara.with(ref(marco), dibujar)

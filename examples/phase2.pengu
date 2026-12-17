@@ -2,15 +2,15 @@
 invoke "std/io"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
-invoke "../src/raylib_ext"
-invoke "../src/raygui_ext"
+invoke "../src/penguray"
+invoke "../src/pengugui"
 
 main = -> void
-  ventana = raylib_ext::Window(860, 560, "Fase 2: raygui idiomático")
+  ventana = penguray::Window(860, 560, "Fase 2: raygui idiomático")
   ventana.set_target_fps(60)
 
-  mut nombre = raygui_ext::text_input("PenguScript", 128)
-  mut numero_texto = raygui_ext::text_input("42.5", 32)
+  mut nombre = pengugui::text_input("PenguScript", 128)
+  mut numero_texto = pengugui::text_input("42.5", 32)
   mut activo = true
   mut modo = true
   mut volumen = float::from(0.65)
@@ -28,35 +28,35 @@ main = -> void
     marco.clear_background(rl::RAYWHITE)
     marco.draw_text("Fase 2: raygui con estado", 40, 30, 28, rl::DARKGRAY)
 
-    raygui_ext::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SIZE, 18)
-    raygui_ext::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SPACING, 1)
-    raygui_ext::panel(ref(marco), rl::Rectangle(float::from(30.0), float::from(75.0), float::from(400.0), float::from(445.0)), "Controles")
+    pengugui::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SIZE, 18)
+    pengugui::set_default_style(ref(marco), gui::GuiDefaultProperty::TEXT_SPACING, 1)
+    pengugui::panel(ref(marco), rl::Rectangle(float::from(30.0), float::from(75.0), float::from(400.0), float::from(445.0)), "Controles")
 
-    if raygui_ext::button(ref(marco), rl::Rectangle(float::from(50.0), float::from(115.0), float::from(180.0), float::from(36.0)), "Pulsar") == raygui_ext::RESULT_PRESSED
+    if pengugui::button(ref(marco), rl::Rectangle(float::from(50.0), float::from(115.0), float::from(180.0), float::from(36.0)), "Pulsar") == pengugui::RESULT_PRESSED
       io::println("boton pulsado")
 
-    if raygui_ext::is_changed(raygui_ext::checkbox(ref(marco), rl::Rectangle(float::from(50.0), float::from(165.0), float::from(30.0), float::from(30.0)), "Activo", mut activo))
+    if pengugui::is_changed(pengugui::checkbox(ref(marco), rl::Rectangle(float::from(50.0), float::from(165.0), float::from(30.0), float::from(30.0)), "Activo", mut activo))
       io::println("activo: #{activo}")
 
-    if raygui_ext::is_changed(raygui_ext::toggle(ref(marco), rl::Rectangle(float::from(50.0), float::from(205.0), float::from(150.0), float::from(32.0)), "Modo", mut modo))
+    if pengugui::is_changed(pengugui::toggle(ref(marco), rl::Rectangle(float::from(50.0), float::from(205.0), float::from(150.0), float::from(32.0)), "Modo", mut modo))
       io::println("modo: #{modo}")
 
-    raygui_ext::slider(ref(marco), rl::Rectangle(float::from(50.0), float::from(250.0), float::from(300.0), float::from(30.0)), "0", "1", mut volumen, float::from(0.0), float::from(1.0))
-    raygui_ext::progress_bar(ref(marco), rl::Rectangle(float::from(50.0), float::from(295.0), float::from(300.0), float::from(24.0)), "", "#{volumen}", volumen, float::from(0.0), float::from(1.0))
-    raygui_ext::value_box(ref(marco), rl::Rectangle(float::from(150.0), float::from(335.0), float::from(120.0), float::from(30.0)), "cantidad", mut cantidad, 0, 100)
-    raygui_ext::spinner(ref(marco), rl::Rectangle(float::from(280.0), float::from(335.0), float::from(100.0), float::from(30.0)), "", mut cantidad, 0, 100)
+    pengugui::slider(ref(marco), rl::Rectangle(float::from(50.0), float::from(250.0), float::from(300.0), float::from(30.0)), "0", "1", mut volumen, float::from(0.0), float::from(1.0))
+    pengugui::progress_bar(ref(marco), rl::Rectangle(float::from(50.0), float::from(295.0), float::from(300.0), float::from(24.0)), "", "#{volumen}", volumen, float::from(0.0), float::from(1.0))
+    pengugui::value_box(ref(marco), rl::Rectangle(float::from(150.0), float::from(335.0), float::from(120.0), float::from(30.0)), "cantidad", mut cantidad, 0, 100)
+    pengugui::spinner(ref(marco), rl::Rectangle(float::from(280.0), float::from(335.0), float::from(100.0), float::from(30.0)), "", mut cantidad, 0, 100)
 
-    if nombre.textbox(ref(marco), rl::Rectangle(float::from(50.0), float::from(385.0), float::from(300.0), float::from(36.0))) == raygui_ext::RESULT_CHANGED
+    if nombre.textbox(ref(marco), rl::Rectangle(float::from(50.0), float::from(385.0), float::from(300.0), float::from(36.0))) == pengugui::RESULT_CHANGED
       io::println("texto: #{nombre.text()} (#{nombre.len()} bytes)")
 
     marco.draw_text("Texto: #{nombre.text()}", 50, 435, 18, rl::DARKGRAY)
-    raygui_ext::draw_icon(ref(marco), gui::GuiIconName::ICON_INFO, 50, 468, 2, rl::BLUE)
-    marco.draw_text("raygui_ext: estilos y buffers", 75, 470, 18, rl::DARKGRAY)
-    raygui_ext::color_picker(ref(marco), rl::Rectangle(float::from(460.0), float::from(75.0), float::from(340.0), float::from(300.0)), "Color", mut color)
-    raygui_ext::label(ref(marco), rl::Rectangle(float::from(460.0), float::from(395.0), float::from(120.0), float::from(24.0)), "Valor float")
+    pengugui::draw_icon(ref(marco), gui::GuiIconName::ICON_INFO, 50, 468, 2, rl::BLUE)
+    marco.draw_text("pengugui: estilos y buffers", 75, 470, 18, rl::DARKGRAY)
+    pengugui::color_picker(ref(marco), rl::Rectangle(float::from(460.0), float::from(75.0), float::from(340.0), float::from(300.0)), "Color", mut color)
+    pengugui::label(ref(marco), rl::Rectangle(float::from(460.0), float::from(395.0), float::from(120.0), float::from(24.0)), "Valor float")
     numero_texto.value_box_float(ref(marco), rl::Rectangle(float::from(460.0), float::from(420.0), float::from(200.0), float::from(36.0)), "", mut valor)
     marco.draw_text("valor: #{valor}", 680, 428, 18, rl::DARKGRAY)
-    marco.draw_text("ancho texto: #{raygui_ext::get_text_width(ref(marco), nombre.text())} px", 460, 475, 18, rl::DARKGRAY)
+    marco.draw_text("ancho texto: #{pengugui::get_text_width(ref(marco), nombre.text())} px", 460, 475, 18, rl::DARKGRAY)
 
     if frames == 60
       ventana.take_screenshot("/tmp/pengu-raylib-phase2.png")
@@ -64,7 +64,7 @@ main = -> void
   io::println("frames: #{frames}")
   io::println("texto final: #{nombre.text()} / valor final: #{valor} / cantidad: #{cantidad}")
 
-  mut prueba = raygui_ext::text_input("abc", 16)
+  mut prueba = pengugui::text_input("abc", 16)
   prueba.set("hola")
   io::println("buffer: '#{prueba.text()}' len=#{prueba.len()} max=#{prueba.max_len()} vacio=#{prueba.is_empty()}")
   prueba.clear()

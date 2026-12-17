@@ -28,10 +28,10 @@ Ejecuta, en orden:
 4. `scripts/check-contracts.sh`: contratos de compilación (constructores
    privados, ausencia de `.raw()`/`begin()` manual, rechazo de `Send`/captura de
    guards y ausencia de `raw<T>`/`unsafe` en firmas públicas).
-5. `tests/headless.pengu` y `tests/invalid_handles.pengu` (handles inválidos,
-   `try_load_*` y `raymath_ext`).
-6. `tests/graphics.pengu` y `scripts/check-runtime-contracts.sh` solo si hay
-   `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu` y exige pánicos
+5. `tests/headless.pengu (incluye mutación de imágenes y callback de traza)` y `tests/invalid_handles.pengu` y `tests/callbacks.pengu` (callbacks seguros de traza y audio) (handles inválidos,
+   `try_load_*` y `pengumath`).
+6. `tests/graphics.pengu (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)` y `scripts/check-runtime-contracts.sh` solo si hay
+   `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu (incluye imagen inválida al mutar)` y exige pánicos
    controlados con cierre limpio de la ventana, incluidos métodos sobre handles
    inválidos.
 
@@ -40,7 +40,7 @@ Variables: `PENGU`, `PENGU_SKIP_GRAPHICS=1`, `TEST_TIMEOUT`,
 
 ## Pruebas incluidas
 
-### `tests/headless.pengu`
+### `tests/headless.pengu (incluye mutación de imágenes y callback de traza)`
 
 No abre ventana. Comprueba:
 
@@ -53,7 +53,7 @@ No abre ventana. Comprueba:
 
 Salida esperada: `headless: ok`.
 
-### `tests/graphics.pengu`
+### `tests/graphics.pengu (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)`
 
 Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 
@@ -70,7 +70,7 @@ Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 Salida esperada: `graphics: ok (21 frames)` y descarga de modelo, framebuffer,
 texturas y ventana.
 
-### `tests/guard_failures.pengu` y `scripts/check-runtime-contracts.sh`
+### `tests/guard_failures.pengu (incluye imagen inválida al mutar)` y `scripts/check-runtime-contracts.sh`
 
 Requieren `DISPLAY`: abren una ventana real y comprueban que fallan con un
 pánico controlado, cerrando la ventana limpiamente, un segundo `FrameGuard`,
@@ -84,9 +84,9 @@ Salida esperada: `contratos de runtime: ok`.
 Genera archivos temporales que deben fallar en `pengu check` y termina con
 `contratos: ok`. Protege:
 
-- `raylib_ext::TextureHandle()` y `raylib_ext::FrameGuard()` privados.
+- `penguray::TextureHandle()` y `penguray::FrameGuard()` privados.
 - `FontHandle.raw()` inexistente.
-- `raygui_ext::TextInput(...)` privado (se usa `text_input`).
+- `pengugui::TextInput(...)` privado (se usa `text_input`).
 - `RenderTextureHandle.begin()` inexistente (se usa `with`).
 - `Window`, `AudioDevice`, handles y `CameraRig` rechazados como `Send`
   (`E0609`/`E0513`); capturar `ref<FrameGuard>` en un hilo falla con `E0607`.
@@ -118,14 +118,14 @@ las estructuras que cruza o expone la capa nativa (`Image`, `Texture`, `Font`,
 `Camera3D`, `Camera2D`, `Mesh`, `Shader`, `Material`, `Model`,
 `ModelAnimation`, `Ray`, `RayCollision`, `BoundingBox`, `Wave`, `Sound`,
 `Music`, `GuiStyleProp`): si una cabecera cambia el ABI, la compilación falla.
-`rcamera_ext` delega las operaciones de `Camera3D` en el shim C por valor, sin
+`pengucam` delega las operaciones de `Camera3D` en el shim C por valor, sin
 `raw<T>` propio. En Linux x64 con `cc`/`g++` se puede intentar además una
 pasada de sanitizers con `PENGU_CFLAGS` y `PENGU_CXXFLAGS`:
 
 ~~~bash
 PENGU_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
 PENGU_CXXFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
-  pengu run tests/headless.pengu
+  pengu run tests/headless.pengu (incluye mutación de imágenes y callback de traza)
 ~~~
 
 La primera compilación con sanitizers recompila raylib y raygui desde
@@ -145,7 +145,7 @@ pengu run examples/showcase.pengu
 
 Los ejemplos usan la API segura con `begin_frame()`/`FrameGuard`; los
 callbacks de `with`, `with_shader` y `with_font` reciben
-`ref<raylib_ext::FrameGuard>`.
+`ref<penguray::FrameGuard>`.
 
 ## Uso desde otro proyecto
 
@@ -157,10 +157,10 @@ En un proyecto nuevo, importa las rutas instaladas:
 
 ~~~pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
-invoke "raylib_penguscript/src/raylib_ext"
-invoke "raylib_penguscript/src/raygui_ext"
-invoke "raylib_penguscript/src/rcamera_ext"
-invoke "raylib_penguscript/src/raymath_ext"
+invoke "raylib_penguscript/src/penguray"
+invoke "raylib_penguscript/src/pengugui"
+invoke "raylib_penguscript/src/pengucam"
+invoke "raylib_penguscript/src/pengumath"
 ~~~
 
 `pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila
@@ -234,7 +234,7 @@ pengu fmt examples/phase0.pengu
   UTF-8 estricto.
 - El shim C de cámara recibe y devuelve `Camera3D` por valor; `CameraRig` no
   contiene `raw<T>` ni `unsafe` en su API pública.
-- `src/raymath_ext.pengu` envuelve las 146 funciones de `raymath` sin
+- `src/pengumath.pengu` envuelve las 146 funciones de `raymath` sin
   `raw<T>`/`unsafe`; las tres funciones con punteros de salida devuelven runes
   de resultado.
 - Los métodos de acción sobre handles inválidos fallan con pánico antes de

@@ -8,7 +8,7 @@
 -- Los recursos se comparten entre copias (`shared`): el último wrapper vivo
 -- libera el recurso nativo, siempre antes de cerrar la ventana o el audio.
 
-realm raylib_ext
+realm penguray
 
 invoke "std/assert"
 invoke "std/ffi"
@@ -393,15 +393,14 @@ enchanting FrameGuard
 -- ===========================================================================
 
 rune ImageState
-  private handle: rl::Image
+  private id: uint64_t
 
-  private constructor(handle: rl::Image)
-    @handle = handle
+  private constructor(id: uint64_t)
+    @id = id
 
   destructor
     unsafe
-      if rl::IsImageValid(@handle)
-        rl::UnloadImage(@handle)
+      rlx::rp_image_release(@id)
 
 rune ImageHandle
   private _state: shared<ImageState>
@@ -412,24 +411,44 @@ rune ImageHandle
 enchanting ImageHandle
   is_valid = -> bool
     unsafe
-      rl::IsImageValid(@_state.handle)
+      rlx::rp_image_valid(@_state.id) != 0
 
   width = -> int
-    @_state.handle.width
+    unsafe
+      rlx::rp_image_width(@_state.id)
 
   height = -> int
-    @_state.handle.height
+    unsafe
+      rlx::rp_image_height(@_state.id)
 
   format = -> int
-    @_state.handle.format
+    unsafe
+      rlx::rp_image_format(@_state.id)
+
+  private comprobar = (operacion: string) -> void
+    if not @is_valid()
+      assert::fail("#{operacion} necesita una imagen válida")
+
+  private clon = -> rl::Image
+    @comprobar("la operación de imagen")
+    unsafe
+      rlx::rp_image_copy_value(@_state.id)
+
+  private confirmar = (nueva: rl::Image) -> void
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_image_commit(@_state.id, nueva)
+    if ok == 0
+      assert::fail("la operación de imagen produjo una imagen inválida")
 
   duplicate = -> ImageHandle
-    if not @is_valid()
-      assert::fail("ImageHandle.duplicate necesita una imagen válida")
-    mut copia: rl::Image = @_state.handle
+    @comprobar("ImageHandle.duplicate")
+    mut copia_id: uint64_t = 0
     unsafe
-      copia = rl::ImageCopy(@_state.handle)
-    ImageHandle(shared<ImageState>(copia))
+      copia_id = rlx::rp_image_duplicate(@_state.id)
+    if copia_id == uint64_t::from(0)
+      assert::fail("ImageHandle.duplicate no pudo copiar la imagen")
+    ImageHandle(shared<ImageState>(copia_id))
 
   save = (ruta: string) -> bool
     if ruta.is_empty()
@@ -437,7 +456,7 @@ enchanting ImageHandle
     if not @is_valid()
       return false
     unsafe
-      rl::ExportImage(@_state.handle, ruta)
+      rl::ExportImage(rlx::rp_image_get(@_state.id), ruta)
 
   save_as_code = (ruta: string) -> bool
     if ruta.is_empty()
@@ -445,14 +464,370 @@ enchanting ImageHandle
     if not @is_valid()
       return false
     unsafe
-      rl::ExportImageAsCode(@_state.handle, ruta)
+      rl::ExportImageAsCode(rlx::rp_image_get(@_state.id), ruta)
+
+  -- Color de un píxel con coordenadas comprobadas.
+  pixel_color = (x: int, y: int) -> rl::Color
+    @comprobar("ImageHandle.pixel_color")
+    if x < 0 or y < 0 or x >= @width() or y >= @height()
+      assert::fail("ImageHandle.pixel_color necesita coordenadas dentro de la imagen")
+    unsafe
+      rl::GetImageColor(rlx::rp_image_get(@_state.id), x, y)
+
+  mut set_pixel = (x: int, y: int, color: rl::Color) -> void
+    @comprobar("ImageHandle.set_pixel")
+    if x < 0 or y < 0 or x >= @width() or y >= @height()
+      assert::fail("ImageHandle.set_pixel necesita coordenadas dentro de la imagen")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawPixel(raw<rl::Image>(ref(nueva)), x, y, color)
+    @confirmar(nueva)
+
+  -- Operaciones de formato y geometría. Todas trabajan sobre una copia y
+  -- confirman al final, por lo que la imagen original sobrevive a un pánico.
+  mut format_to = (nuevo_formato: int) -> void
+    @comprobar("ImageHandle.format_to")
+    if nuevo_formato < 1 or nuevo_formato > 25
+      assert::fail("ImageHandle.format_to necesita un formato entre 1 y 25")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageFormat(raw<rl::Image>(ref(nueva)), nuevo_formato)
+    @confirmar(nueva)
+
+  mut to_pot = (relleno: rl::Color) -> void
+    @comprobar("ImageHandle.to_pot")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageToPOT(raw<rl::Image>(ref(nueva)), relleno)
+    @confirmar(nueva)
+
+  mut crop = (recorte: rl::Rectangle) -> void
+    @comprobar("ImageHandle.crop")
+    if not float::is_finite(recorte.x)
+      assert::fail("recorte.x debe ser un número finito")
+    if not float::is_finite(recorte.y)
+      assert::fail("recorte.y debe ser un número finito")
+    if not float::is_finite(recorte.width)
+      assert::fail("recorte.width debe ser un número finito")
+    if not float::is_finite(recorte.height)
+      assert::fail("recorte.height debe ser un número finito")
+    if recorte.width <= float::from(0.0) or recorte.height <= float::from(0.0)
+      assert::fail("ImageHandle.crop necesita un recorte positivo")
+    if recorte.x < float::from(0.0) or recorte.y < float::from(0.0)
+      assert::fail("ImageHandle.crop necesita un recorte dentro de la imagen")
+    if int::from(recorte.x) + int::from(recorte.width) > @width() or int::from(recorte.y) + int::from(recorte.height) > @height()
+      assert::fail("ImageHandle.crop necesita un recorte dentro de la imagen")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageCrop(raw<rl::Image>(ref(nueva)), recorte)
+    @confirmar(nueva)
+
+  mut resize = (nuevo_ancho: int, nuevo_alto: int) -> void
+    @comprobar("ImageHandle.resize")
+    if nuevo_ancho <= 0 or nuevo_ancho > 16384
+      assert::fail("nuevo_ancho debe estar entre 1 y 16384")
+    if nuevo_alto <= 0 or nuevo_alto > 16384
+      assert::fail("nuevo_alto debe estar entre 1 y 16384")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageResize(raw<rl::Image>(ref(nueva)), nuevo_ancho, nuevo_alto)
+    @confirmar(nueva)
+
+  mut resize_nn = (nuevo_ancho: int, nuevo_alto: int) -> void
+    @comprobar("ImageHandle.resize_nn")
+    if nuevo_ancho <= 0 or nuevo_ancho > 16384
+      assert::fail("nuevo_ancho debe estar entre 1 y 16384")
+    if nuevo_alto <= 0 or nuevo_alto > 16384
+      assert::fail("nuevo_alto debe estar entre 1 y 16384")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageResizeNN(raw<rl::Image>(ref(nueva)), nuevo_ancho, nuevo_alto)
+    @confirmar(nueva)
+
+  mut resize_canvas = (nuevo_ancho: int, nuevo_alto: int, offset_x: int, offset_y: int, relleno: rl::Color) -> void
+    @comprobar("ImageHandle.resize_canvas")
+    if nuevo_ancho <= 0 or nuevo_ancho > 16384
+      assert::fail("nuevo_ancho debe estar entre 1 y 16384")
+    if nuevo_alto <= 0 or nuevo_alto > 16384
+      assert::fail("nuevo_alto debe estar entre 1 y 16384")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageResizeCanvas(raw<rl::Image>(ref(nueva)), nuevo_ancho, nuevo_alto, offset_x, offset_y, relleno)
+    @confirmar(nueva)
+
+  mut alpha_crop = (umbral: float) -> void
+    @comprobar("ImageHandle.alpha_crop")
+    if not float::is_finite(umbral)
+      assert::fail("umbral debe ser un número finito")
+    if umbral < float::from(0.0) or umbral > float::from(1.0)
+      assert::fail("ImageHandle.alpha_crop necesita umbral entre 0 y 1")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageAlphaCrop(raw<rl::Image>(ref(nueva)), umbral)
+    @confirmar(nueva)
+
+  mut alpha_clear = (color: rl::Color, umbral: float) -> void
+    @comprobar("ImageHandle.alpha_clear")
+    if not float::is_finite(umbral)
+      assert::fail("umbral debe ser un número finito")
+    if umbral < float::from(0.0) or umbral > float::from(1.0)
+      assert::fail("ImageHandle.alpha_clear necesita umbral entre 0 y 1")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageAlphaClear(raw<rl::Image>(ref(nueva)), color, umbral)
+    @confirmar(nueva)
+
+  mut alpha_mask = (mascara: ImageHandle) -> void
+    @comprobar("ImageHandle.alpha_mask")
+    mascara.comprobar("ImageHandle.alpha_mask")
+    if mascara.width() != @width() or mascara.height() != @height()
+      assert::fail("ImageHandle.alpha_mask necesita una máscara del mismo tamaño")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageAlphaMask(raw<rl::Image>(ref(nueva)), rlx::rp_image_get(mascara._state.id))
+    @confirmar(nueva)
+
+  mut alpha_premultiply = -> void
+    @comprobar("ImageHandle.alpha_premultiply")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageAlphaPremultiply(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut blur = (tamano: int) -> void
+    @comprobar("ImageHandle.blur")
+    if tamano <= 0 or tamano > 256
+      assert::fail("ImageHandle.blur necesita un tamaño entre 1 y 256")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageBlurGaussian(raw<rl::Image>(ref(nueva)), tamano)
+    @confirmar(nueva)
+
+  mut mipmaps = -> void
+    @comprobar("ImageHandle.mipmaps")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageMipmaps(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut dither = (r: int, g: int, b: int, a: int) -> void
+    @comprobar("ImageHandle.dither")
+    if r < 1 or r > 8 or g < 1 or g > 8 or b < 1 or b > 8 or a < 1 or a > 8
+      assert::fail("ImageHandle.dither necesita bits entre 1 y 8")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDither(raw<rl::Image>(ref(nueva)), r, g, b, a)
+    @confirmar(nueva)
+
+  mut flip_vertical = -> void
+    @comprobar("ImageHandle.flip_vertical")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageFlipVertical(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut flip_horizontal = -> void
+    @comprobar("ImageHandle.flip_horizontal")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageFlipHorizontal(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut rotate = (grados: int) -> void
+    @comprobar("ImageHandle.rotate")
+    if grados < 0 or grados >= 360
+      assert::fail("ImageHandle.rotate necesita grados entre 0 y 359")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageRotate(raw<rl::Image>(ref(nueva)), grados)
+    @confirmar(nueva)
+
+  mut rotate_cw = -> void
+    @comprobar("ImageHandle.rotate_cw")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageRotateCW(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut rotate_ccw = -> void
+    @comprobar("ImageHandle.rotate_ccw")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageRotateCCW(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut tint = (color: rl::Color) -> void
+    @comprobar("ImageHandle.tint")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorTint(raw<rl::Image>(ref(nueva)), color)
+    @confirmar(nueva)
+
+  mut invert = -> void
+    @comprobar("ImageHandle.invert")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorInvert(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut grayscale = -> void
+    @comprobar("ImageHandle.grayscale")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorGrayscale(raw<rl::Image>(ref(nueva)))
+    @confirmar(nueva)
+
+  mut contrast = (valor: int) -> void
+    @comprobar("ImageHandle.contrast")
+    if valor < -255 or valor > 255
+      assert::fail("ImageHandle.contrast necesita un valor entre -255 y 255")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorContrast(raw<rl::Image>(ref(nueva)), valor)
+    @confirmar(nueva)
+
+  mut brightness = (valor: int) -> void
+    @comprobar("ImageHandle.brightness")
+    if valor < -255 or valor > 255
+      assert::fail("ImageHandle.brightness necesita un valor entre -255 y 255")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorBrightness(raw<rl::Image>(ref(nueva)), valor)
+    @confirmar(nueva)
+
+  mut replace_color = (color: rl::Color, reemplazo: rl::Color) -> void
+    @comprobar("ImageHandle.replace_color")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageColorReplace(raw<rl::Image>(ref(nueva)), color, reemplazo)
+    @confirmar(nueva)
+
+  -- Dibujo sobre la imagen (sin ventana ni frame). Se valida el rectángulo o
+  -- punto antes de mutar una copia.
+  mut clear = (color: rl::Color) -> void
+    @comprobar("ImageHandle.clear")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageClearBackground(raw<rl::Image>(ref(nueva)), color)
+    @confirmar(nueva)
+
+  mut draw_line = (inicio_x: int, inicio_y: int, fin_x: int, fin_y: int, color: rl::Color) -> void
+    @comprobar("ImageHandle.draw_line")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawLine(raw<rl::Image>(ref(nueva)), inicio_x, inicio_y, fin_x, fin_y, color)
+    @confirmar(nueva)
+
+  mut draw_rectangle = (x: int, y: int, ancho: int, alto: int, color: rl::Color) -> void
+    @comprobar("ImageHandle.draw_rectangle")
+    if ancho <= 0 or alto <= 0
+      assert::fail("ImageHandle.draw_rectangle necesita ancho y alto positivos")
+    if x < 0 or y < 0 or x + ancho > @width() or y + alto > @height()
+      assert::fail("ImageHandle.draw_rectangle necesita un rectángulo dentro de la imagen")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawRectangle(raw<rl::Image>(ref(nueva)), x, y, ancho, alto, color)
+    @confirmar(nueva)
+
+  mut draw_circle = (centro_x: int, centro_y: int, radio: int, color: rl::Color) -> void
+    @comprobar("ImageHandle.draw_circle")
+    if radio < 0
+      assert::fail("ImageHandle.draw_circle necesita un radio no negativo")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawCircle(raw<rl::Image>(ref(nueva)), centro_x, centro_y, radio, color)
+    @confirmar(nueva)
+
+  mut draw_text = (texto: string, x: int, y: int, tamano: int, color: rl::Color) -> void
+    @comprobar("ImageHandle.draw_text")
+    if tamano <= 0 or tamano > 4096
+      assert::fail("ImageHandle.draw_text necesita un tamaño entre 1 y 4096")
+    mut nueva = @clon()
+    unsafe
+      rl::ImageDrawText(raw<rl::Image>(ref(nueva)), texto, x, y, tamano, color)
+    @confirmar(nueva)
+
+image_from_image = (imagen: ImageHandle, recorte: rl::Rectangle) -> ImageHandle
+  imagen.comprobar("image_from_image")
+  validar_rectangulo("recorte", recorte)
+  if recorte.width <= float::from(0.0) or recorte.height <= float::from(0.0)
+    assert::fail("image_from_image necesita un recorte positivo")
+  if recorte.x < float::from(0.0) or recorte.y < float::from(0.0)
+    assert::fail("image_from_image necesita un recorte dentro de la imagen")
+  if int::from(recorte.x) + int::from(recorte.width) > imagen.width() or int::from(recorte.y) + int::from(recorte.height) > imagen.height()
+    assert::fail("image_from_image necesita un recorte dentro de la imagen")
+  nueva = unsafe
+    rl::ImageFromImage(rlx::rp_image_get(imagen._state.id), recorte)
+  registrar_imagen(nueva)
+
+image_from_channel = (imagen: ImageHandle, canal: int) -> ImageHandle
+  imagen.comprobar("image_from_channel")
+  if canal < 0 or canal > 3
+    assert::fail("image_from_channel necesita un canal entre 0 y 3")
+  nueva = unsafe
+    rl::ImageFromChannel(rlx::rp_image_get(imagen._state.id), canal)
+  registrar_imagen(nueva)
+
+image_from_text = (texto: string, tamano: int, color: rl::Color) -> ImageHandle
+  if texto.is_empty()
+    assert::fail("image_from_text necesita un texto no vacío")
+  if tamano <= 0 or tamano > MAX_FONT_SIZE
+    assert::fail("image_from_text necesita un tamaño entre 1 y #{MAX_FONT_SIZE}")
+  nueva = unsafe
+    rl::ImageText(texto, tamano, color)
+  registrar_imagen(nueva)
+
+gen_image_gradient_linear = (ancho: int, alto: int, direccion: int, inicio: rl::Color, fin: rl::Color) -> ImageHandle
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
+  if direccion < 0 or direccion >= 360
+    assert::fail("gen_image_gradient_linear necesita una dirección entre 0 y 359")
+  nueva = unsafe
+    rl::GenImageGradientLinear(ancho, alto, direccion, inicio, fin)
+  registrar_imagen(nueva)
+
+gen_image_gradient_radial = (ancho: int, alto: int, densidad: float, interior: rl::Color, exterior: rl::Color) -> ImageHandle
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
+  if not float::is_finite(densidad)
+    assert::fail("densidad debe ser un número finito")
+  if densidad < float::from(0.0) or densidad > float::from(1.0)
+    assert::fail("gen_image_gradient_radial necesita densidad entre 0 y 1")
+  nueva = unsafe
+    rl::GenImageGradientRadial(ancho, alto, densidad, interior, exterior)
+  registrar_imagen(nueva)
+
+gen_image_gradient_square = (ancho: int, alto: int, densidad: float, interior: rl::Color, exterior: rl::Color) -> ImageHandle
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
+  if not float::is_finite(densidad)
+    assert::fail("densidad debe ser un número finito")
+  if densidad < float::from(0.0) or densidad > float::from(1.0)
+    assert::fail("gen_image_gradient_square necesita densidad entre 0 y 1")
+  nueva = unsafe
+    rl::GenImageGradientSquare(ancho, alto, densidad, interior, exterior)
+  registrar_imagen(nueva)
+
+registrar_imagen = (imagen: rl::Image) -> ImageHandle
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_image_register(imagen)
+  if id == uint64_t::from(0)
+    assert::fail("no se pudo registrar la imagen")
+  ImageHandle(shared<ImageState>(id))
 
 load_image = (ruta: string) -> ImageHandle
   if ruta.is_empty()
     assert::fail("load_image necesita una ruta")
   imagen = unsafe
     rl::LoadImage(ruta)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 image_from_memory = (tipo: string, datos: string) -> ImageHandle
   if tipo.is_empty()
@@ -460,7 +835,7 @@ image_from_memory = (tipo: string, datos: string) -> ImageHandle
   validar_longitud("datos", #datos)
   imagen = unsafe
     rl::LoadImageFromMemory(tipo, ffi::bytes_ptr(datos), int::from(#datos))
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 image_from_texture = (ventana: Window, textura: TextureHandle) -> ImageHandle
   tolerada = ventana._state
@@ -469,66 +844,80 @@ image_from_texture = (ventana: Window, textura: TextureHandle) -> ImageHandle
     assert::fail("image_from_texture necesita una textura válida")
   imagen = unsafe
     rl::LoadImageFromTexture(textura._state.handle)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 image_from_screen = (ventana: Window) -> ImageHandle
   tolerada = ventana._state
   _ = tolerada
   imagen = unsafe
     rl::LoadImageFromScreen()
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_color = (ancho: int, alto: int, color: rl::Color) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   imagen = unsafe
     rl::GenImageColor(ancho, alto, color)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_checked = (ancho: int, alto: int, checks_x: int, checks_y: int, color_a: rl::Color, color_b: rl::Color) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   if checks_x <= 0 or checks_y <= 0
     assert::fail("gen_image_checked necesita checks_x y checks_y positivos")
   imagen = unsafe
     rl::GenImageChecked(ancho, alto, checks_x, checks_y, color_a, color_b)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_white_noise = (ancho: int, alto: int, factor: float) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
-  validar_finito("factor", factor)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
+  if not float::is_finite(factor)
+    assert::fail("factor debe ser un número finito")
   if factor < float::from(0.0) or factor > float::from(1.0)
     assert::fail("gen_image_white_noise necesita factor entre 0 y 1")
   imagen = unsafe
     rl::GenImageWhiteNoise(ancho, alto, factor)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_perlin_noise = (ancho: int, alto: int, offset_x: int, offset_y: int, escala: float) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
-  validar_finito("escala", escala)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
+  if not float::is_finite(escala)
+    assert::fail("escala debe ser un número finito")
   if escala <= float::from(0.0)
     assert::fail("gen_image_perlin_noise necesita una escala positiva")
   imagen = unsafe
     rl::GenImagePerlinNoise(ancho, alto, offset_x, offset_y, escala)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_cellular = (ancho: int, alto: int, tamano_celda: int) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   if tamano_celda <= 0
     assert::fail("gen_image_cellular necesita tamano_celda positivo")
   imagen = unsafe
     rl::GenImageCellular(ancho, alto, tamano_celda)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 gen_image_text = (ancho: int, alto: int, texto: string) -> ImageHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   imagen = unsafe
     rl::GenImageText(ancho, alto, texto)
-  ImageHandle(shared<ImageState>(imagen))
+  registrar_imagen(imagen)
 
 -- ===========================================================================
 -- Texturas
@@ -600,6 +989,20 @@ enchanting TextureHandle
     unsafe
       rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
 
+  -- Actualiza los píxeles de la textura a partir de una imagen del mismo
+  -- tamaño. Requiere frame activo porque modifica un recurso OpenGL.
+  mut update_from_image = (marco: ref<FrameGuard>, imagen: ImageHandle) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.update_from_image necesita una textura válida")
+    imagen.comprobar("TextureHandle.update_from_image")
+    if imagen.width() != @width() or imagen.height() != @height()
+      assert::fail("TextureHandle.update_from_image necesita una imagen del mismo tamaño")
+    mut actualizada: int = 0
+    unsafe
+      actualizada = rlx::rp_update_texture_from_image(@_state.handle, imagen._state.id)
+    if actualizada == 0
+      assert::fail("TextureHandle.update_from_image no pudo actualizar la textura")
+
 load_texture = (ventana: Window, ruta: string) -> TextureHandle
   if ruta.is_empty()
     assert::fail("load_texture necesita una ruta")
@@ -613,7 +1016,7 @@ texture_from_image = (ventana: Window, imagen: ImageHandle) -> TextureHandle
   if not imagen.is_valid()
     assert::fail("texture_from_image necesita una imagen válida")
   textura = unsafe
-    rl::LoadTextureFromImage(imagen._state.handle)
+    rl::LoadTextureFromImage(rlx::rp_image_get(imagen._state.id))
   TextureHandle(shared<TextureState>(tolerada, textura))
 
 -- ===========================================================================
@@ -680,16 +1083,20 @@ enchanting RenderTextureHandle
       rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
 
 render_texture = (ventana: Window, ancho: int, alto: int) -> RenderTextureHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   tolerada = ventana._state
   rt = unsafe
     rl::LoadRenderTexture(ancho, alto)
   RenderTextureHandle(shared<RenderTextureState>(tolerada, rt))
 
 render_texture_ex = (ventana: Window, ancho: int, alto: int, formato: int) -> RenderTextureHandle
-  validar_dimension("ancho", ancho)
-  validar_dimension("alto", alto)
+  if ancho <= 0 or ancho > 16384
+    assert::fail("ancho debe estar entre 1 y 16384")
+  if alto <= 0 or alto > 16384
+    assert::fail("alto debe estar entre 1 y 16384")
   if formato <= 0 or formato > 25
     assert::fail("render_texture_ex necesita un PixelFormat válido (1..25)")
   tolerada = ventana._state
@@ -784,7 +1191,7 @@ font_from_image = (ventana: Window, imagen: ImageHandle, clave: rl::Color, prime
     assert::fail("font_from_image necesita una imagen válida")
   tolerada = ventana._state
   fuente = unsafe
-    rl::LoadFontFromImage(imagen._state.handle, clave, primer_caracter)
+    rl::LoadFontFromImage(rlx::rp_image_get(imagen._state.id), clave, primer_caracter)
   FontHandle(shared<FontState>(tolerada, fuente, true))
 
 rune GuiFontGuard
@@ -990,21 +1397,297 @@ with_shader = (marco: ref<FrameGuard>, shader: ShaderHandle, dibujar: function<(
   dibujar(marco)
 
 -- ===========================================================================
--- Modelos
+-- Mallas y materiales
 -- ===========================================================================
 
-rune ModelState
+rune MeshState
   private _window: shared<WindowState>
-  private handle: rl::Model
+  private handle: rl::Mesh
 
-  private constructor(window: shared<WindowState>, handle: rl::Model)
+  private constructor(window: shared<WindowState>, handle: rl::Mesh)
     @_window = window
     @handle = handle
 
   destructor
     unsafe
-      if rl::IsModelValid(@handle)
-        rl::UnloadModel(@handle)
+      rl::UnloadMesh(@handle)
+
+rune MeshHandle
+  private _state: shared<MeshState>
+
+  private constructor(state: shared<MeshState>)
+    @_state = state
+
+enchanting MeshHandle
+  is_valid = -> bool
+    @_state.handle.vertexCount > 0
+
+  vertex_count = -> int
+    @_state.handle.vertexCount
+
+  triangle_count = -> int
+    @_state.handle.triangleCount
+
+  bounding_box = -> rl::BoundingBox
+    if not @is_valid()
+      assert::fail("MeshHandle.bounding_box necesita una malla válida")
+    unsafe
+      rlx::rp_mesh_bounding_box(@_state.handle)
+
+rune MaterialState
+  private _window: shared<WindowState>
+  private id: uint64_t
+  private _textures: vector<TextureHandle>
+
+  private constructor(window: shared<WindowState>, id: uint64_t)
+    @_window = window
+    @id = id
+    @_textures = []
+
+  destructor
+    unsafe
+      rlx::rp_material_release(@id)
+
+rune MaterialHandle
+  private _state: shared<MaterialState>
+
+  private constructor(state: shared<MaterialState>)
+    @_state = state
+
+const MATERIAL_MAP_ALBEDO: int = 0
+const MATERIAL_MAP_METALNESS: int = 1
+const MATERIAL_MAP_NORMAL: int = 2
+const MATERIAL_MAP_ROUGHNESS: int = 3
+const MATERIAL_MAP_OCCLUSION: int = 4
+const MATERIAL_MAP_EMISSION: int = 5
+const MATERIAL_MAP_HEIGHT: int = 6
+const MATERIAL_MAP_CUBEMAP: int = 7
+const MATERIAL_MAP_IRRADIANCE: int = 8
+const MATERIAL_MAP_PREFILTER: int = 9
+const MATERIAL_MAP_BRDF: int = 10
+
+enchanting MaterialHandle
+  is_valid = -> bool
+    unsafe
+      rlx::rp_material_valid(@_state.id) != 0
+
+  supports_maps = -> bool
+    unsafe
+      rlx::rp_material_maps_valid(@_state.id) != 0
+
+  -- Asocia una textura a un mapa del material y conserva una copia del handle
+  -- para que la textura no pueda liberarse mientras el material la referencia.
+  mut set_texture = (map_type: int, textura: TextureHandle) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_texture necesita un material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.set_texture necesita un mapa entre 0 y 10")
+    if not textura.is_valid()
+      assert::fail("MaterialHandle.set_texture necesita una textura válida")
+    unsafe
+      rlx::rp_material_set_texture(@_state.id, map_type, textura._state.handle)
+    @_state._textures.push(textura)
+
+  mut set_color = (map_type: int, color: rl::Color) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_color necesita un material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.set_color necesita un mapa entre 0 y 10")
+    unsafe
+      rlx::rp_material_set_color(@_state.id, map_type, color)
+
+  map_color = (map_type: int) -> rl::Color
+    if not @is_valid()
+      assert::fail("MaterialHandle.map_color necesita un material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.map_color necesita un mapa entre 0 y 10")
+    unsafe
+      rlx::rp_material_get_color(@_state.id, map_type)
+
+  mut set_value = (map_type: int, valor: float) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_value necesita un material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.set_value necesita un mapa entre 0 y 10")
+    if not float::is_finite(valor)
+      assert::fail("valor debe ser un número finito")
+    unsafe
+      rlx::rp_material_set_value(@_state.id, map_type, valor)
+
+  map_value = (map_type: int) -> float
+    if not @is_valid()
+      assert::fail("MaterialHandle.map_value necesita un material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.map_value necesita un mapa entre 0 y 10")
+    unsafe
+      rlx::rp_material_get_value(@_state.id, map_type)
+
+  mut set_param = (indice: int, valor: float) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_param necesita un material válido")
+    if indice < 0 or indice > 3
+      assert::fail("MaterialHandle.set_param necesita un parámetro entre 0 y 3")
+    if not float::is_finite(valor)
+      assert::fail("valor debe ser un número finito")
+    unsafe
+      rlx::rp_material_set_param(@_state.id, indice, valor)
+
+  param = (indice: int) -> float
+    if not @is_valid()
+      assert::fail("MaterialHandle.param necesita un material válido")
+    if indice < 0 or indice > 3
+      assert::fail("MaterialHandle.param necesita un parámetro entre 0 y 3")
+    unsafe
+      rlx::rp_material_get_param(@_state.id, indice)
+
+material_default = (ventana: Window) -> MaterialHandle
+  tolerada = ventana._state
+  material = unsafe
+    rl::LoadMaterialDefault()
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_material_register(material)
+  if id == uint64_t::from(0)
+    assert::fail("material_default no pudo registrar el material")
+  MaterialHandle(shared<MaterialState>(tolerada, id))
+
+-- Dibuja una malla con un material propio dentro de un frame activo.
+draw_mesh = (marco: ref<FrameGuard>, malla: MeshHandle, material: MaterialHandle, transformacion: rl::Matrix) -> void
+  if not malla.is_valid()
+    assert::fail("draw_mesh necesita una malla válida")
+  if not material.is_valid()
+    assert::fail("draw_mesh necesita un material válido")
+  unsafe
+    rlx::rp_draw_mesh(malla._state.handle, rlx::rp_material_get(material._state.id), transformacion)
+
+mesh_from_generated = (ventana: Window, mut malla: rl::Mesh, nombre: string) -> MeshHandle
+  tolerada = ventana._state
+  mut subida: int = 0
+  unsafe
+    subida = rlx::rp_mesh_upload(raw<rl::Mesh>(ref(malla)), 0)
+  if subida == 0
+    unsafe
+      rl::UnloadMesh(malla)
+    assert::fail("#{nombre} no pudo subir la malla al contexto OpenGL")
+  MeshHandle(shared<MeshState>(tolerada, malla))
+
+gen_mesh_cube = (ventana: Window, ancho: float, alto: float, fondo: float) -> MeshHandle
+  if not float::is_finite(ancho)
+    assert::fail("ancho debe ser un número finito")
+  if not float::is_finite(alto)
+    assert::fail("alto debe ser un número finito")
+  if not float::is_finite(fondo)
+    assert::fail("fondo debe ser un número finito")
+  if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
+    assert::fail("gen_mesh_cube necesita dimensiones positivas")
+  mut malla = unsafe
+    rl::GenMeshCube(ancho, alto, fondo)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_cube")
+
+gen_mesh_plane = (ventana: Window, ancho: float, largo: float, resolucion_x: int, resolucion_z: int) -> MeshHandle
+  if not float::is_finite(ancho)
+    assert::fail("ancho debe ser un número finito")
+  if not float::is_finite(largo)
+    assert::fail("largo debe ser un número finito")
+  if ancho <= float::from(0.0) or largo <= float::from(0.0)
+    assert::fail("gen_mesh_plane necesita dimensiones positivas")
+  if resolucion_x <= 0 or resolucion_z <= 0 or resolucion_x > 1024 or resolucion_z > 1024
+    assert::fail("gen_mesh_plane necesita resoluciones entre 1 y 1024")
+  mut malla = unsafe
+    rl::GenMeshPlane(ancho, largo, resolucion_x, resolucion_z)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_plane")
+
+gen_mesh_sphere = (ventana: Window, radio: float, anillos: int, sectores: int) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if radio <= float::from(0.0)
+    assert::fail("gen_mesh_sphere necesita un radio positivo")
+  if anillos < 4 or sectores < 4 or anillos > 1024 or sectores > 1024
+    assert::fail("gen_mesh_sphere necesita anillos y sectores entre 4 y 1024")
+  mut malla = unsafe
+    rl::GenMeshSphere(radio, anillos, sectores)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_sphere")
+
+gen_mesh_cylinder = (ventana: Window, radio: float, alto: float, sectores: int) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if not float::is_finite(alto)
+    assert::fail("alto debe ser un número finito")
+  if radio <= float::from(0.0) or alto <= float::from(0.0)
+    assert::fail("gen_mesh_cylinder necesita radio y alto positivos")
+  if sectores < 3 or sectores > 1024
+    assert::fail("gen_mesh_cylinder necesita sectores entre 3 y 1024")
+  mut malla = unsafe
+    rl::GenMeshCylinder(radio, alto, sectores)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_cylinder")
+
+gen_mesh_cone = (ventana: Window, radio: float, alto: float, sectores: int) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if not float::is_finite(alto)
+    assert::fail("alto debe ser un número finito")
+  if radio <= float::from(0.0) or alto <= float::from(0.0)
+    assert::fail("gen_mesh_cone necesita radio y alto positivos")
+  if sectores < 3 or sectores > 1024
+    assert::fail("gen_mesh_cone necesita sectores entre 3 y 1024")
+  mut malla = unsafe
+    rl::GenMeshCone(radio, alto, sectores)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_cone")
+
+gen_mesh_torus = (ventana: Window, radio: float, tamano: float, segmentos_radiales: int, lados: int) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if not float::is_finite(tamano)
+    assert::fail("tamano debe ser un número finito")
+  if radio <= float::from(0.0) or tamano <= float::from(0.0)
+    assert::fail("gen_mesh_torus necesita radio y tamano positivos")
+  if segmentos_radiales < 3 or lados < 3 or segmentos_radiales > 1024 or lados > 1024
+    assert::fail("gen_mesh_torus necesita segmentos entre 3 y 1024")
+  mut malla = unsafe
+    rl::GenMeshTorus(radio, tamano, segmentos_radiales, lados)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_torus")
+
+gen_mesh_knot = (ventana: Window, radio: float, tamano: float, segmentos_radiales: int, lados: int) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if not float::is_finite(tamano)
+    assert::fail("tamano debe ser un número finito")
+  if radio <= float::from(0.0) or tamano <= float::from(0.0)
+    assert::fail("gen_mesh_knot necesita radio y tamano positivos")
+  if segmentos_radiales < 3 or lados < 3 or segmentos_radiales > 1024 or lados > 1024
+    assert::fail("gen_mesh_knot necesita segmentos entre 3 y 1024")
+  mut malla = unsafe
+    rl::GenMeshKnot(radio, tamano, segmentos_radiales, lados)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_knot")
+
+gen_mesh_poly = (ventana: Window, lados: int, radio: float) -> MeshHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if radio <= float::from(0.0)
+    assert::fail("gen_mesh_poly necesita un radio positivo")
+  if lados < 3 or lados > 1024
+    assert::fail("gen_mesh_poly necesita entre 3 y 1024 lados")
+  mut malla = unsafe
+    rl::GenMeshPoly(lados, radio)
+  mesh_from_generated(ventana, mut malla, "gen_mesh_poly")
+
+-- ===========================================================================
+-- Modelos
+-- ===========================================================================
+
+rune ModelState
+  private _window: shared<WindowState>
+  private id: uint64_t
+  private _textures: vector<TextureHandle>
+
+  private constructor(window: shared<WindowState>, id: uint64_t)
+    @_window = window
+    @id = id
+    @_textures = []
+
+  destructor
+    unsafe
+      rlx::rp_model_release(@id)
 
 rune ModelHandle
   private _state: shared<ModelState>
@@ -1015,13 +1698,21 @@ rune ModelHandle
 enchanting ModelHandle
   is_valid = -> bool
     unsafe
-      rl::IsModelValid(@_state.handle)
+      rlx::rp_model_valid(@_state.id) != 0
 
   mesh_count = -> int
-    @_state.handle.meshCount
+    unsafe
+      rlx::rp_model_mesh_count(@_state.id)
 
   material_count = -> int
-    @_state.handle.materialCount
+    unsafe
+      rlx::rp_model_material_count(@_state.id)
+
+  bounding_box = -> rl::BoundingBox
+    if not @is_valid()
+      assert::fail("ModelHandle.bounding_box necesita un modelo válido")
+    unsafe
+      rlx::rp_model_bounding_box(@_state.id)
 
   draw = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
     if not @is_valid()
@@ -1031,13 +1722,13 @@ enchanting ModelHandle
     if escala <= float::from(0.0)
       assert::fail("ModelHandle.draw necesita escala positiva")
     unsafe
-      rl::DrawModel(@_state.handle, posicion, escala, tint)
+      rl::DrawModel(rlx::rp_model_get(@_state.id), posicion, escala, tint)
 
   draw_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
     if not @is_valid()
       assert::fail("ModelHandle.draw_ex necesita un modelo válido")
     unsafe
-      rl::DrawModelEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
+      rl::DrawModelEx(rlx::rp_model_get(@_state.id), posicion, eje_rotacion, angulo, escala, tint)
 
   draw_wires = (marco: ref<FrameGuard>, posicion: rl::Vector3, escala: float, tint: rl::Color = rl::WHITE) -> void
     if not @is_valid()
@@ -1047,13 +1738,85 @@ enchanting ModelHandle
     if escala <= float::from(0.0)
       assert::fail("ModelHandle.draw_wires necesita escala positiva")
     unsafe
-      rl::DrawModelWires(@_state.handle, posicion, escala, tint)
+      rl::DrawModelWires(rlx::rp_model_get(@_state.id), posicion, escala, tint)
 
   draw_wires_ex = (marco: ref<FrameGuard>, posicion: rl::Vector3, eje_rotacion: rl::Vector3, angulo: float, escala: rl::Vector3, tint: rl::Color = rl::WHITE) -> void
     if not @is_valid()
       assert::fail("ModelHandle.draw_wires_ex necesita un modelo válido")
     unsafe
-      rl::DrawModelWiresEx(@_state.handle, posicion, eje_rotacion, angulo, escala, tint)
+      rl::DrawModelWiresEx(rlx::rp_model_get(@_state.id), posicion, eje_rotacion, angulo, escala, tint)
+
+  mut set_mesh_material = (malla: int, material: int) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_mesh_material necesita un modelo válido")
+    if malla < 0 or malla >= @mesh_count()
+      assert::fail("ModelHandle.set_mesh_material necesita un índice de malla válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_mesh_material necesita un índice de material válido")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_mesh_material(@_state.id, malla, material)
+    if ok == 0
+      assert::fail("ModelHandle.set_mesh_material no pudo asignar el material")
+
+  mut set_texture = (material: int, map_type: int, textura: TextureHandle) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_texture necesita un modelo válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_texture necesita un índice de material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.set_texture necesita un mapa entre 0 y 10")
+    if not textura.is_valid()
+      assert::fail("ModelHandle.set_texture necesita una textura válida")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_texture(@_state.id, material, map_type, textura._state.handle)
+    if ok == 0
+      assert::fail("ModelHandle.set_texture no pudo asignar la textura")
+    @_state._textures.push(textura)
+
+  mut set_color = (material: int, map_type: int, color: rl::Color) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_color necesita un modelo válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_color necesita un índice de material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.set_color necesita un mapa entre 0 y 10")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_color(@_state.id, material, map_type, color)
+    if ok == 0
+      assert::fail("ModelHandle.set_color no pudo asignar el color")
+
+  mut set_value = (material: int, map_type: int, valor: float) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_value necesita un modelo válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_value necesita un índice de material válido")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.set_value necesita un mapa entre 0 y 10")
+    if not float::is_finite(valor)
+      assert::fail("valor debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_value(@_state.id, material, map_type, valor)
+    if ok == 0
+      assert::fail("ModelHandle.set_value no pudo asignar el valor")
+
+  mut set_param = (material: int, indice: int, valor: float) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_param necesita un modelo válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_param necesita un índice de material válido")
+    if indice < 0 or indice > 3
+      assert::fail("ModelHandle.set_param necesita un parámetro entre 0 y 3")
+    if not float::is_finite(valor)
+      assert::fail("valor debe ser un número finito")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_param(@_state.id, material, indice, valor)
+    if ok == 0
+      assert::fail("ModelHandle.set_param no pudo asignar el parámetro")
 
 load_model = (ventana: Window, ruta: string) -> ModelHandle
   if ruta.is_empty()
@@ -1061,21 +1824,78 @@ load_model = (ventana: Window, ruta: string) -> ModelHandle
   tolerada = ventana._state
   modelo = unsafe
     rl::LoadModel(ruta)
-  ModelHandle(shared<ModelState>(tolerada, modelo))
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_model_register(modelo)
+  if id == uint64_t::from(0)
+    assert::fail("load_model no pudo registrar el modelo")
+  ModelHandle(shared<ModelState>(tolerada, id))
 
 -- Crea un modelo cúbico sin exponer un `Mesh` crudo. El modelo es dueño de la
 -- malla generada y la libera al destruirse.
 model_from_cube = (ventana: Window, ancho: float, alto: float, fondo: float) -> ModelHandle
-  validar_finito("ancho", ancho)
-  validar_finito("alto", alto)
-  validar_finito("fondo", fondo)
+  if not float::is_finite(ancho)
+    assert::fail("ancho debe ser un número finito")
+  if not float::is_finite(alto)
+    assert::fail("alto debe ser un número finito")
+  if not float::is_finite(fondo)
+    assert::fail("fondo debe ser un número finito")
   if ancho <= float::from(0.0) or alto <= float::from(0.0) or fondo <= float::from(0.0)
     assert::fail("model_from_cube necesita dimensiones positivas")
   tolerada = ventana._state
   modelo = unsafe
     malla = rl::GenMeshCube(ancho, alto, fondo)
     rl::LoadModelFromMesh(malla)
-  ModelHandle(shared<ModelState>(tolerada, modelo))
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_model_register(modelo)
+  if id == uint64_t::from(0)
+    assert::fail("model_from_cube no pudo registrar el modelo")
+  ModelHandle(shared<ModelState>(tolerada, id))
+
+-- Verifica la malla generada antes de transferirla a LoadModelFromMesh, que
+-- toma su propiedad.
+model_from_generated = (ventana: Window, malla: rl::Mesh, nombre: string) -> ModelHandle
+  if malla.vertexCount <= 0
+    assert::fail("#{nombre} produjo una malla inválida")
+  tolerada = ventana._state
+  modelo = unsafe
+    rl::LoadModelFromMesh(malla)
+  mut valido: bool = false
+  unsafe
+    valido = rl::IsModelValid(modelo)
+  if not valido
+    assert::fail("#{nombre} no pudo crear un modelo válido")
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_model_register(modelo)
+  if id == uint64_t::from(0)
+    assert::fail("#{nombre} no pudo registrar el modelo")
+  ModelHandle(shared<ModelState>(tolerada, id))
+
+model_from_sphere = (ventana: Window, radio: float, anillos: int, sectores: int) -> ModelHandle
+  if not float::is_finite(radio)
+    assert::fail("radio debe ser un número finito")
+  if radio <= float::from(0.0)
+    assert::fail("model_from_sphere necesita un radio positivo")
+  if anillos < 4 or sectores < 4 or anillos > 1024 or sectores > 1024
+    assert::fail("model_from_sphere necesita anillos y sectores entre 4 y 1024")
+  mut malla = unsafe
+    rl::GenMeshSphere(radio, anillos, sectores)
+  model_from_generated(ventana, malla, "model_from_sphere")
+
+model_from_plane = (ventana: Window, ancho: float, largo: float, resolucion_x: int, resolucion_z: int) -> ModelHandle
+  if not float::is_finite(ancho)
+    assert::fail("ancho debe ser un número finito")
+  if not float::is_finite(largo)
+    assert::fail("largo debe ser un número finito")
+  if ancho <= float::from(0.0) or largo <= float::from(0.0)
+    assert::fail("model_from_plane necesita dimensiones positivas")
+  if resolucion_x <= 0 or resolucion_z <= 0 or resolucion_x > 1024 or resolucion_z > 1024
+    assert::fail("model_from_plane necesita resoluciones entre 1 y 1024")
+  mut malla = unsafe
+    rl::GenMeshPlane(ancho, largo, resolucion_x, resolucion_z)
+  model_from_generated(ventana, malla, "model_from_plane")
 
 -- ===========================================================================
 -- Audio
@@ -1521,6 +2341,67 @@ load_audio_stream = (deviceo: AudioDevice, sample_rate: uint32_t, sample_size: u
 
 draw_text_ex = (marco: ref<FrameGuard>, fuente: FontHandle, texto: string, posicion: rl::Vector2, tamano: float, espaciado: float, color: rl::Color) -> void
   fuente.draw(marco, texto, posicion, tamano, espaciado, color)
+
+-- ===========================================================================
+-- Callbacks seguros
+-- ===========================================================================
+
+-- Un callback de PenguScript debe ser una función de nivel superior (o un
+-- `const` de nivel superior) con esta firma exacta; no se admiten closures con
+-- capturas. El shim C guarda el puntero mientras viva el guard y lo limpia en
+-- su destructor. Un pánico dentro del callback imprime el pánico y aborta el
+-- proceso (no desenrolla a través de C).
+callback TraceCallback = (nivel: int, mensaje: string) -> void
+callback AudioSampleCallback = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+
+extern "C"
+  rp_trace_callback_install = (fn: TraceCallback) -> int
+  rp_audio_stream_callback_install = (stream: rl::AudioStream, fn: AudioSampleCallback) -> int
+
+-- Instala un receptor de TraceLog. Solo puede haber uno activo a la vez.
+-- El mensaje llega ya formateado y acotado a 1023 bytes; se invoca desde el
+-- hilo que emite el log (puede ser el hilo de audio o del sistema).
+rune TraceGuard
+  private constructor()
+    pass
+
+  destructor
+    unsafe
+      rlx::rp_trace_callback_clear()
+
+set_trace_callback = (fn: TraceCallback) -> TraceGuard
+  mut instalado: int = 0
+  unsafe
+    instalado = rp_trace_callback_install(fn)
+  if instalado == 0
+    assert::fail("set_trace_callback: ya hay un TraceGuard activo")
+  TraceGuard()
+
+-- Procesa las muestras de un AudioStream. `frame` es el índice dentro de cada
+-- bloque entregado por raylib y `canal` el canal (0..canales-1); la muestra
+-- entra y sale normalizada en [-1, 1] (se recorta el resultado). Se invoca en
+-- el hilo de audio: no llames a la API gráfica, a un Stream con callback o a
+-- funciones bloqueantes desde el callback. Solo un stream puede tener callback
+-- activo a la vez.
+rune AudioStreamCallbackGuard
+  private _stream: shared<AudioStreamState>
+
+  private constructor(stream: shared<AudioStreamState>)
+    @_stream = stream
+
+  destructor
+    unsafe
+      rlx::rp_audio_stream_callback_clear(@_stream.handle)
+
+set_audio_stream_callback = (stream: AudioStreamHandle, fn: AudioSampleCallback) -> AudioStreamCallbackGuard
+  if not stream.is_valid()
+    assert::fail("set_audio_stream_callback necesita un stream válido")
+  mut instalado: int = 0
+  unsafe
+    instalado = rp_audio_stream_callback_install(stream._state.handle, fn)
+  if instalado == 0
+    assert::fail("set_audio_stream_callback necesita un stream válido y que no haya otro callback activo")
+  AudioStreamCallbackGuard(stream._state)
 
 -- ===========================================================================
 -- Cargas con resultado explícito (estilo PenguScript con Result y ?)

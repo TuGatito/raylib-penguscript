@@ -5,14 +5,14 @@
 -- punteros internamente; la API pública no expone `raw<T>` ni exige `unsafe`.
 -- Es un valor puro y copiable.
 
-realm rcamera_ext
+realm pengucam
 
 invoke "std/assert"
 invoke "std/float"
 invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm
 invoke "../native/raylib_pengu_extra.d" as rlx
-invoke "../src/raylib_ext" as ext
+invoke "../src/penguray" as ext
 
 rune CameraModeGuard
   private camera: rl::Camera3D

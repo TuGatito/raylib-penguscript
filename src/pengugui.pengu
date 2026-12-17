@@ -5,7 +5,7 @@
 -- gráfico y evita usar raygui fuera de un frame. La API pública no expone
 -- `raw<T>` ni exige `unsafe`.
 
-realm raygui_ext
+realm pengugui
 
 invoke "std/assert"
 invoke "std/ffi"
@@ -13,7 +13,7 @@ invoke "std/float"
 invoke "../native/raylib.d" as rl
 invoke "../native/raygui.d" as gui
 invoke "../native/raylib_pengu_extra.d" as rlx
-invoke "../src/raylib_ext" as ext
+invoke "../src/penguray" as ext
 
 const RESULT_NONE: int = 0
 const RESULT_PRESSED: int = 1
@@ -127,9 +127,9 @@ get_default_style = (marco: ref<ext::FrameGuard>, property: gui::GuiDefaultPrope
 
 set_alpha = (marco: ref<ext::FrameGuard>, alpha: float) -> void
   if not float::is_finite(alpha)
-    assert::fail("raygui_ext::set_alpha necesita un alpha finito")
+    assert::fail("pengugui::set_alpha necesita un alpha finito")
   if alpha < float::from(0.0) or alpha > float::from(1.0)
-    assert::fail("raygui_ext::set_alpha necesita alpha entre 0 y 1")
+    assert::fail("pengugui::set_alpha necesita alpha entre 0 y 1")
   unsafe
     gui::GuiSetAlpha(alpha)
 
@@ -175,7 +175,7 @@ disable_tooltip = (marco: ref<ext::FrameGuard>) -> void
 
 set_icon_scale = (marco: ref<ext::FrameGuard>, escala: int) -> void
   if escala <= 0
-    assert::fail("raygui_ext::set_icon_scale necesita escala positiva")
+    assert::fail("pengugui::set_icon_scale necesita escala positiva")
   unsafe
     gui::GuiSetIconScale(escala)
 
@@ -185,7 +185,7 @@ icon_text = (marco: ref<ext::FrameGuard>, icono: gui::GuiIconName, texto: string
 
 draw_icon = (marco: ref<ext::FrameGuard>, icono: gui::GuiIconName, x: int, y: int, tamano_pixel: int, color: rl::Color) -> void
   if tamano_pixel <= 0
-    assert::fail("raygui_ext::draw_icon necesita tamano_pixel positivo")
+    assert::fail("pengugui::draw_icon necesita tamano_pixel positivo")
   unsafe
     gui::GuiDrawIcon(icono as int, x, y, tamano_pixel, color)
 
@@ -195,12 +195,12 @@ get_text_width = (marco: ref<ext::FrameGuard>, texto: string) -> int
 
 load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> bool
   if ruta.is_empty()
-    assert::fail("raygui_ext::load_style necesita una ruta")
+    assert::fail("pengugui::load_style necesita una ruta")
   mut cargado: int = 0
   unsafe
     cargado = rlx::rp_gui_load_style(ruta)
   if cargado < 0
-    assert::fail("raygui_ext::load_style no puede cambiar el estilo con with_font activo")
+    assert::fail("pengugui::load_style no puede cambiar el estilo con with_font activo")
   cargado != 0
 
 load_style_default = (marco: ref<ext::FrameGuard>) -> void
@@ -208,7 +208,7 @@ load_style_default = (marco: ref<ext::FrameGuard>) -> void
   unsafe
     cargado = rlx::rp_gui_load_style_default()
   if cargado < 0
-    assert::fail("raygui_ext::load_style_default no puede cambiar el estilo con with_font activo")
+    assert::fail("pengugui::load_style_default no puede cambiar el estilo con with_font activo")
 
 -- Carga un estilo binario `.rgs` desde memoria. Devuelve `false` si el búfer
 -- es demasiado corto o no empieza por la firma `rGS `. El contenido de la
@@ -219,7 +219,7 @@ load_style_from_memory = (marco: ref<ext::FrameGuard>, datos: string) -> bool
   resultado = unsafe
     rlx::rp_gui_load_style_from_memory(datos, #datos)
   if resultado < 0
-    assert::fail("raygui_ext::load_style_from_memory no puede cambiar el estilo con with_font activo")
+    assert::fail("pengugui::load_style_from_memory no puede cambiar el estilo con with_font activo")
   resultado != 0
 
 -- ===========================================================================
