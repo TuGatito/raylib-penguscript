@@ -54,5 +54,6 @@ expect_panic "invalid_image_resize" "ImageHandle.resize necesita una imagen vál
 expect_panic "nested_mode2d" "with_mode2d necesita un frame activo y no se puede anidar"
 expect_panic "nested_blend" "with_blend necesita un frame activo y no se puede anidar"
 expect_panic "nested_scissor" "with_scissor necesita un frame activo y no se puede anidar"
+expect_panic "incompatible_animation" "ModelAnimationSetHandle.update: animación incompatible con el modelo"
 
 echo "contratos de runtime: ok"

@@ -1,0 +1,33 @@
+-- Prueba runtime de animación skeletal real con un GLB mínimo vendorizado:
+-- carga del modelo y animaciones, compatibilidad, actualización, mezcla y
+-- dibujo dentro de un frame 3D.
+
+invoke "std/io"
+invoke "std/test"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+invoke "../src/pengucam"
+
+main = -> void
+  ventana = penguray::Window(320, 240, "penguray: animation runtime")
+  modelo = penguray::load_model(ventana, "tests/fixtures/animated_triangle.glb")
+  test::is_true(modelo.is_valid(), "el modelo GLB animado no es válido")
+  test::is_true(modelo.mesh_count() > 0, "el modelo GLB no tiene mallas")
+  animaciones = penguray::load_model_animations(ventana, "tests/fixtures/animated_triangle.glb")
+  test::is_true(animaciones.count() > 0, "el GLB no cargó animaciones")
+  test::is_true(animaciones.name(0) == "wave", "el nombre de la animación no coincide")
+  test::is_true(animaciones.bone_count(0) == 1, "la animación debería tener un hueso")
+  test::is_true(animaciones.keyframe_count(0) > 1, "la animación debería tener varios keyframes")
+  test::is_true(animaciones.compatible_with(modelo), "la animación debería ser compatible con el modelo")
+  camara = pengucam::camera_look_at(rl::Vector3(float::from(0.0), float::from(0.0), float::from(2.5)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+  mut frame: int = 0
+  while frame < 5
+    frame += 1
+    animaciones.update(modelo, 0, float::from(frame as double) * float::from(0.1))
+    animaciones.update_blended(modelo, 0, float::from(0.1), 0, float::from(0.2), float::from(0.5))
+    marco = ventana.begin_frame()
+    marco.clear_background(rl::Color(18, 22, 32, 255))
+    dibujar = (m: ref<penguray::FrameGuard>) -> void
+      modelo.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+    camara.with(ref(marco), dibujar)
+  io::println("animation runtime: ok")

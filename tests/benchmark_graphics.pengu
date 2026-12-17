@@ -1,0 +1,35 @@
+-- Benchmark gráfico 3D reproducible bajo DISPLAY/Xvfb: instancing + cámara.
+
+invoke "std/io"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+invoke "../src/pengumath"
+invoke "../src/pengucam"
+
+main = -> void
+  ventana = penguray::Window(640, 360, "penguray: benchmark graphics")
+  textura = penguray::texture_from_image(ventana, penguray::gen_image_checked(32, 32, 4, 4, rl::RED, rl::BLUE))
+  mut material = penguray::material_default(ventana)
+  material.set_texture(penguray::MATERIAL_MAP_ALBEDO, textura)
+  malla = penguray::gen_mesh_cube(ventana, float::from(0.2), float::from(0.2), float::from(0.2))
+  mut transformaciones: vector<rl::Matrix> = []
+  mut i: int = 0
+  while i < 256
+    x = float::from(i % 16 - 8) * float::from(0.4)
+    y = float::from((i / 16) % 16 - 8) * float::from(0.4)
+    transformaciones.push(pengumath::MatrixTranslate(x, y, float::from(-2.0)))
+    i += 1
+  camara = pengucam::camera_look_at(rl::Vector3(float::from(0.0), float::from(0.0), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+  frames = 90
+  inicio = penguray::time_now()
+  mut f: int = 0
+  while f < frames
+    f += 1
+    marco = ventana.begin_frame()
+    marco.clear_background(rl::Color(18, 22, 32, 255))
+    dibujar = (m: ref<penguray::FrameGuard>) -> void
+      penguray::draw_mesh_instanced(m, malla, material, transformaciones)
+    camara.with(ref(marco), dibujar)
+  total = penguray::time_now() - inicio
+  io::println("benchmark graphics (256 instancias x #{frames} frames): #{total} s, #{total / float::from(frames as double) * float::from(1000.0)} ms/frame")
+  io::println("benchmark graphics: ok")

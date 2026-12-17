@@ -1,6 +1,6 @@
 [package]
 name = "raylib-penguscript"
-version = "0.9.0"
+version = "0.9.1"
 type = "lib"
 kind = "cpp"
 entry = "src/lib.pengu"
@@ -35,7 +35,7 @@ links = ["GL", "m", "pthread", "dl", "rt", "X11", "Xrandr", "Xinerama", "Xcursor
 upstream = "raylib"
 version = "6.5-dev"
 source = "https://github.com/raysan5/raylib/commit/13c0b0b024ec87be7242fdd95699487aa48bb7b4"
-checksum = "sha256:a5ac508b7aa6ac30aaee4751cf9ae24cb192177c5fc96772b612b6faaffe2a8c"
+checksum = "sha256:46f6fa175dd92cf6559197ba2bfc0409d62130a4242a2a1018caa042d45ab768"
 license = "Zlib"
 vendored = "vendor/raylib"
 

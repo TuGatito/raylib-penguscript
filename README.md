@@ -372,17 +372,22 @@ etc.), and wrap those calls in your own safe helpers where possible.
   C is undefined. Callback setters take a named `penguray::TraceCallback`,
   `AudioSampleCallback` or `SaveTextCallback`; pass a top-level function
   directly (or a top-level `const` of that callback type).
-- **Expanded coverage (0.7.0):** `Window` adds configuration flags/exit key,
+- **Expanded coverage (0.7–0.9):** `Window` adds configuration flags/exit key,
   monitor, cursor, gamepad, touch/gesture and clipboard APIs; `with_mode2d`,
   `with_blend` and `with_scissor` provide nested-checked RAII guards; 2D/3D
-  drawing primitives and pure color/time/random/collision/camera helpers are
-  available without `unsafe`. Texture, mesh, wave and font wrappers add
-  filtering/mipmaps, partial updates, extra generators, transformations and
-  exports.
-- **Limits:** not every raylib function is wrapped (file data/text callbacks,
-  mixed audio processors, low-level rlgl, model animations, VR/automation,
-  etc.); use the raw bindings with explicit `unsafe` for those. The package is verified on Linux
-  x64 LP64 and does not claim Android/wasm support.
+  drawing primitives, splines, triangle fans/strips, instancing and pure
+  color/time/random/collision/camera helpers are available without `unsafe`.
+  Texture, mesh, material and model wrappers cover filtering/mipmaps, partial
+  updates, extra generators, shader assignment, skeletal animations, 9-slice,
+  exports, instancing and additional model factories; image, font, wave and
+  audio APIs cover bulk data, animations, codepoints, processors and file-save
+  callbacks.
+- **Limits:** binary/file-loading callbacks, low-level `rlgl`, automation
+  events, VR and utility `Mem*` functions remain available through the raw
+  bindings with explicit `unsafe`. PenguScript 0.4.0 does not support C
+  callbacks returning `string` safely, so loading file-text callbacks are not
+  wrapped (saving text is). The package is verified on Linux x64 LP64 with
+  Xvfb CI and does not claim Android/wasm support.
 
 ## Documentation
 
@@ -411,7 +416,8 @@ PENGU_SKIP_GRAPHICS=1 scripts/verify.sh   # skip window tests
 - `scripts/check-contracts.sh` (compile-time security contracts);
 - `tests/headless.pengu`, `tests/invalid_handles.pengu`,
   `tests/callbacks.pengu`, `tests/audio_runtime.pengu` and
-  `tests/stress.pengu`;
+  `tests/stress.pengu`, plus `tests/stress_graphics.pengu` and
+  `tests/animation_runtime.pengu` when `DISPLAY` is available;
 - with `DISPLAY`: `tests/graphics.pengu` and
   `scripts/check-runtime-contracts.sh`.
 

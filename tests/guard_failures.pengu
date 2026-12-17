@@ -65,5 +65,9 @@ main = -> void
     mut imagen = penguray::load_image("__archivo_inexistente__.png")
     imagen.resize(8, 8)
     io::println("inesperado: #{imagen.width()}")
+  else if escenario == "incompatible_animation"
+    modelo = penguray::model_from_cube(ventana, float::from(1.0), float::from(1.0), float::from(1.0))
+    animaciones = penguray::load_model_animations(ventana, "tests/fixtures/animated_triangle.glb")
+    animaciones.update(modelo, 0, float::from(0.0))
   else
     io::println("escenario desconocido: #{escenario}")

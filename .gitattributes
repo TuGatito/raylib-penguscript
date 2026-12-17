@@ -1,2 +1,6 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normaliza finales de línea en checkout para que la auditoría de árboles
+# vendorizados sea reproducible entre Linux, Windows y CI.
+* text=auto eol=lf
+*.ico binary
+*.data binary
+*.rgs -text

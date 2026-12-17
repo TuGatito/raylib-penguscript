@@ -80,6 +80,10 @@ elif [[ -z "${DISPLAY:-}" ]]; then
 else
   info "Prueba gráfica"
   con_timeout "$graphics_timeout" "$pengu" run tests/graphics.pengu
+  info "Estrés gráfico"
+  con_timeout "$graphics_timeout" "$pengu" run tests/stress_graphics.pengu
+  info "Animación skeletal runtime"
+  con_timeout "$graphics_timeout" "$pengu" run tests/animation_runtime.pengu
   info "Contratos de runtime de guards"
   PENGU="$pengu" TEST_TIMEOUT="$test_timeout" scripts/check-runtime-contracts.sh
 fi

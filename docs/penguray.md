@@ -377,7 +377,7 @@ dibujar)` y `with_scissor(ref(marco), x, y, ancho, alto, dibujar)`.
 `draw_sphere(_wires)`, `draw_cylinder(_ex/_wires_ex)`, `draw_capsule(_wires)`,
 `draw_plane`, `draw_line_3d`, `draw_ray`, `draw_bounding_box`). Las funciones
 libres `draw_text_pro`, `draw_billboard`, `penguray::draw_mesh` y
-`penguray::draw_mesh` complementan el dibujo con recursos.
+`penguray::draw_mesh_instanced` complementan el dibujo con recursos.
 
 Utilidades puras sin `unsafe`: colores (`fade`, `color_to_int`,
 `color_normalize`, `color_from_hsv`, `color_tint`, `color_brightness`,

@@ -217,8 +217,15 @@ pengu fmt examples/phase0.pengu
   reproducible de mutaciones de imagen y lectura masiva de colores.
 - `examples/game_slice.pengu`: vertical slice 2D con cámara, colisiones, HUD y
   RAII.
+- `tests/stress_graphics.pengu`: estrés 3D con instancing, reciclado de modelos
+  y 45 frames reales.
+- `tests/benchmark_graphics.pengu` + `scripts/benchmark_graphics.sh`:
+  benchmark 3D con 256 instancias por frame.
+- `tests/animation_runtime.pengu`: GLB mínimo vendorizado con animación
+  skeletal, actualización, mezcla y dibujo real; incluye escenario de
+  incompatibilidad en los contratos de runtime.
 - `.github/workflows/verify.yml`: CI Linux con Xvfb; ejecuta `verify.sh` y el
-  benchmark (omite audio con `PENGU_SKIP_AUDIO=1`).
+  benchmark 3D (omite audio con `PENGU_SKIP_AUDIO=1`).
 
 ## Referencias de seguridad
 

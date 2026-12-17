@@ -1,0 +1,44 @@
+-- Estrés gráfico 3D: ventana real, instancing, modelo animable, texturas,
+-- actualización de buffers y reciclado de recursos durante frames reales.
+
+invoke "std/io"
+invoke "std/test"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray"
+invoke "../src/pengumath"
+invoke "../src/pengucam"
+
+main = -> void
+  ventana = penguray::Window(640, 360, "penguray: stress graphics")
+  mut textura = penguray::texture_from_image(ventana, penguray::gen_image_checked(32, 32, 4, 4, rl::RED, rl::BLUE))
+  textura.set_filter(1)
+  textura.set_wrap(0)
+  mut material = penguray::material_default(ventana)
+  material.set_texture(penguray::MATERIAL_MAP_ALBEDO, textura)
+  malla = penguray::gen_mesh_cube(ventana, float::from(0.25), float::from(0.25), float::from(0.25))
+  mut transformaciones: vector<rl::Matrix> = []
+  mut i: int = 0
+  while i < 96
+    x = float::from(i % 12 - 6) * float::from(0.55)
+    y = float::from((i / 12) % 8 - 4) * float::from(0.55)
+    transformaciones.push(pengumath::MatrixTranslate(x, y, float::from(-2.0)))
+    i += 1
+  camara = pengucam::camera_look_at(rl::Vector3(float::from(0.0), float::from(0.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+  inicio = penguray::time_now()
+  mut frames: int = 0
+  while frames < 45
+    frames += 1
+    if frames % 9 == 0
+      mut temporal = penguray::model_from_sphere(ventana, float::from(0.2), 8, 8)
+      temporal.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, textura)
+    marco = ventana.begin_frame()
+    marco.clear_background(rl::Color(18, 22, 32, 255))
+    dibujar = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_sphere(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(0.4), rl::GOLD)
+      m.draw_cube_wires(rl::Vector3(float::from(1.6), float::from(0.0), float::from(0.0)), float::from(0.6), float::from(0.6), float::from(0.6), rl::SKYBLUE)
+      penguray::draw_mesh_instanced(m, malla, material, transformaciones)
+    camara.with(ref(marco), dibujar)
+  total = penguray::time_now() - inicio
+  test::is_true(total > 0.0, "el estrés gráfico no midió tiempo")
+  test::is_true(frames == 45, "el estrés gráfico no completó los frames")
+  io::println("stress graphics: ok (#{frames} frames, #{total} s)")

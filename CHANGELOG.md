@@ -62,6 +62,27 @@ usa [versionado semántico](https://semver.org/lang/es/).
   primitivas de dibujo y recursos ampliados; documentación y límites
   actualizados.
 
+## 0.9.1 — 2026-12-17
+
+### Corregido
+
+- Finales de línea normalizados a LF mediante `.gitattributes` y checksum
+  vendorizado de raylib actualizado en `pengu.toml`; esto corrige el fallo de
+  `pengu audit` (E0326) en clones limpios y en GitHub Actions.
+- README y `docs/penguray.md` sin límites obsoletos sobre animaciones,
+  procesadores o callbacks ya envueltos.
+
+### Añadido y verificado
+
+- `tests/animation_runtime.pengu` y GLB mínimo vendorizado
+  (`tests/fixtures/animated_triangle.glb`) con carga, compatibilidad,
+  actualización, mezcla y dibujo real.
+- Escenario de runtime `incompatible_animation` en `tests/guard_failures.pengu`
+  y `scripts/check-runtime-contracts.sh`.
+- `tests/stress_graphics.pengu`, `tests/benchmark_graphics.pengu` y
+  `scripts/benchmark_graphics.sh` para estrés/benchmark gráfico 3D con
+  instancing; integrados en `scripts/verify.sh` y en el workflow Linux/Xvfb.
+
 ## 0.9.0 — 2026-12-17
 
 ### Añadido
