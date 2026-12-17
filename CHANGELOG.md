@@ -46,7 +46,9 @@ usa [versionado semántico](https://semver.org/lang/es/).
   runtime.
 - README reescrito íntegramente en inglés, con ejemplos de uso con wrappers
   seguros y con bindings crudos, recomendación de usar los wrappers y guía de
-  instalación en un proyecto nuevo con `pengu add`.
+  instalación en un proyecto nuevo con `pengu add`. Documenta que los wrappers
+  funcionan en `kind = "pengu"` y que los bindings crudos requieren
+  `kind = "cpp"`/`"hybrid"` porque `pengu audit` prohíbe `unsafe` en `pengu`.
 - Versión del paquete `0.4.1`.
 
 ### Verificado

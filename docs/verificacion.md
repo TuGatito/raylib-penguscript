@@ -160,7 +160,11 @@ invoke "std/raylib_penguscript/src/rcamera_ext"
 
 `pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila
 las fuentes vendorizadas con `[native].c_sources`. Comprueba con
-`pengu install --frozen` y `pengu audit` en el proyecto consumidor.
+`pengu install --frozen` y `pengu audit` en el proyecto consumidor. Los
+wrappers seguros funcionan en el proyecto `kind = "pengu"` por defecto; si el
+consumidor llama directamente a los bindings crudos con `unsafe`, debe cambiar
+su paquete a `kind = "cpp"` o `"hybrid"` y volver a ejecutar `pengu install`,
+porque `pengu audit` prohíbe `unsafe`/`extern`/`raw` en `kind = "pengu"`.
 
 ## Problemas frecuentes
 

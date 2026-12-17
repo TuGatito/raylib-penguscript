@@ -110,6 +110,13 @@ it runs no install or build scripts and downloads no prebuilt libraries. The
 consumer project compiles the vendored raylib/raygui sources with
 `[native].c_sources`.
 
+> [!NOTE]
+> Safe wrappers work in the default `kind = "pengu"` project created by
+> `pengu new`: your application contains no `unsafe`, `extern`, or `raw<T>`, so
+> `pengu audit` stays clean. The raw bindings require changing the application
+> package to `kind = "cpp"` (or `"hybrid"`) in `pengu.toml`; see
+> [Using the raw bindings](#using-the-raw-bindings).
+
 ## Quick start with safe wrappers
 
 ```pengu
@@ -175,6 +182,14 @@ responsible for initialization order, loading/unloading every resource,
 matching `BeginDrawing`/`EndDrawing`, and closing the window even on early
 exits.
 
+> [!WARNING]
+> `pengu new` creates a `kind = "pengu"` package, and `pengu audit` rejects any
+> `unsafe`, `extern`, or `raw<T>` in such packages. To call the raw bindings
+> from an application, change `kind = "cpp"` (or `"hybrid"`) in `pengu.toml`
+> and run `pengu install` again. If you want the compiler and `pengu audit` to
+> keep enforcing a safe-only application, keep `kind = "pengu"` and use the
+> safe wrappers instead.
+
 ```pengu
 invoke "std/raylib_penguscript/native/raylib.d" as rl
 
@@ -201,6 +216,7 @@ than spreading `unsafe` through application code.
 
 | Concern | Safe wrappers (`src/*_ext`) | Raw bindings (`native/*.d.pengu`) |
 |---------|------------------------------|------------------------------------|
+| Package kind | Works in `kind = "pengu"` | Requires `kind = "cpp"` or `"hybrid"` |
 | Calling convention | No `unsafe`, no `raw<T>` | `unsafe` required for every `extern` call |
 | Resource lifetime | Automatic RAII (`Unload*`/`Close*` in destructors) | Manual `Unload*`/`Close*` |
 | Window/audio lifetime | Single instance; resources retain context | You control global state and order |
