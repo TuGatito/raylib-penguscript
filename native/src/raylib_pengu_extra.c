@@ -16,6 +16,7 @@
 #include "raymath.h"
 #include "rcamera.h"
 #include "raygui.h"
+#include "rlgl.h"
 
 #include <stddef.h>
 
@@ -731,6 +732,7 @@ int rp_gui_load_style_from_memory(const char *data, size_t len) {
 int rp_update_texture(Texture2D texture, Image image) {
     if (!IsTextureValid(texture) || !IsImageValid(image)) return 0;
     if (texture.width != image.width || texture.height != image.height) return 0;
+    if (image.format != texture.format) return 0;
     if (image.data == NULL) return 0;
     UpdateTexture(texture, image.data);
     return 1;
@@ -1024,7 +1026,8 @@ int rp_update_texture_from_image(Texture2D texture, uint64_t image_id) {
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
     if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL &&
-        entry->image.width == texture.width && entry->image.height == texture.height) {
+        entry->image.width == texture.width && entry->image.height == texture.height &&
+        entry->image.format == texture.format) {
         UpdateTexture(texture, entry->image.data);
         ok = 1;
     }
@@ -1166,11 +1169,26 @@ float rp_material_get_param(uint64_t id, int index) {
     return result;
 }
 
+static void rp_material_detach_owned(Material *material) {
+    if (material == NULL) return;
+    // Los mapas y el shader pertenecen a handles PenguScript; UnloadMaterial
+    // solo debe liberar la estructura maps del material.
+    material->shader.id = rlGetShaderIdDefault();
+    if (material->maps != NULL) {
+        for (int i = 0; i < RP_MATERIAL_MAP_COUNT; i++) {
+            material->maps[i].texture.id = rlGetTextureIdDefault();
+        }
+    }
+}
+
 void rp_material_release(uint64_t id) {
     pthread_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL) {
-        if (IsMaterialValid(entry->material)) UnloadMaterial(entry->material);
+        if (IsMaterialValid(entry->material)) {
+            rp_material_detach_owned(&entry->material);
+            UnloadMaterial(entry->material);
+        }
         *entry = rp_materials[rp_material_count - 1];
         rp_material_count--;
     }
@@ -1329,7 +1347,12 @@ void rp_model_release(uint64_t id) {
     pthread_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     if (entry != NULL) {
-        if (IsModelValid(entry->model)) UnloadModel(entry->model);
+        if (IsModelValid(entry->model)) {
+            for (int i = 0; i < entry->model.materialCount; i++) {
+                rp_material_detach_owned(&entry->model.materials[i]);
+            }
+            UnloadModel(entry->model);
+        }
         *entry = rp_models[rp_model_count - 1];
         rp_model_count--;
     }
@@ -1410,7 +1433,8 @@ int rp_update_texture_rec_from_image(Texture2D texture, Rectangle rec, uint64_t 
     pthread_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
-    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL) {
+    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL &&
+        entry->image.format == texture.format) {
         int w = (int)rec.width;
         int h = (int)rec.height;
         if (srcX >= 0 && srcY >= 0 && srcX + w <= entry->image.width && srcY + h <= entry->image.height) {
@@ -1433,4 +1457,293 @@ int rp_update_texture_rec_from_image(Texture2D texture, Rectangle rec, uint64_t 
     }
     pthread_mutex_unlock(&rp_image_mutex);
     return ok;
+}
+
+void rp_material_set_shader(uint64_t id, Shader shader) {
+    pthread_mutex_lock(&rp_material_mutex);
+    RpMaterialEntry *entry = rp_material_find_locked(id);
+    if (entry != NULL && entry->material.maps != NULL) entry->material.shader = shader;
+    pthread_mutex_unlock(&rp_material_mutex);
+}
+
+int rp_model_set_shader(uint64_t id, int materialId, Shader shader) {
+    pthread_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.materials != NULL &&
+        materialId >= 0 && materialId < entry->model.materialCount) {
+        entry->model.materials[materialId].shader = shader;
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_generate_tangents(uint64_t id, int meshId) {
+    pthread_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.meshes != NULL &&
+        meshId >= 0 && meshId < entry->model.meshCount) {
+        GenMeshTangents(&entry->model.meshes[meshId]);
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_mesh_update_buffer(Mesh mesh, int index, const char *data, size_t dataLen, int offset) {
+    if (data == NULL || dataLen == 0 || dataLen > (size_t)INT_MAX) return 0;
+    if (offset < 0) return 0;
+    if (index < 0 || index > 8) return 0;
+    UpdateMeshBuffer(mesh, index, (const void *)data, (int)dataLen, offset);
+    return 1;
+}
+
+int rp_window_set_icon(uint64_t image_id) {
+    pthread_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(image_id);
+    int ok = 0;
+    if (entry != NULL && IsImageValid(entry->image)) {
+        SetWindowIcon(entry->image);
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_image_mutex);
+    return ok;
+}
+
+// ---------------------------------------------------------------------------
+// Animaciones de modelos: registro RAII sobre LoadModelAnimations.
+// ---------------------------------------------------------------------------
+
+typedef struct RpAnimSetEntry {
+    uint64_t id;
+    ModelAnimation *animations;
+    int count;
+} RpAnimSetEntry;
+
+static pthread_mutex_t rp_anim_mutex = PTHREAD_MUTEX_INITIALIZER;
+static RpAnimSetEntry *rp_anim_sets = NULL;
+static size_t rp_anim_count = 0;
+static size_t rp_anim_capacity = 0;
+static uint64_t rp_anim_next_id = 1;
+
+static RpAnimSetEntry *rp_anim_find_locked(uint64_t id) {
+    if (id == 0) return NULL;
+    for (size_t i = 0; i < rp_anim_count; i++) {
+        if (rp_anim_sets[i].id == id) return &rp_anim_sets[i];
+    }
+    return NULL;
+}
+
+uint64_t rp_model_animations_load(const char *fileName) {
+    if (fileName == NULL) return 0;
+    int count = 0;
+    ModelAnimation *animations = LoadModelAnimations(fileName, &count);
+    if (animations == NULL || count <= 0) return 0;
+    pthread_mutex_lock(&rp_anim_mutex);
+    if (rp_anim_count == rp_anim_capacity) {
+        size_t nueva = rp_anim_capacity == 0 ? 4 : rp_anim_capacity * 2;
+        RpAnimSetEntry *tmp = (RpAnimSetEntry *)realloc(rp_anim_sets, nueva * sizeof(RpAnimSetEntry));
+        if (tmp == NULL) {
+            pthread_mutex_unlock(&rp_anim_mutex);
+            UnloadModelAnimations(animations, count);
+            return 0;
+        }
+        rp_anim_sets = tmp;
+        rp_anim_capacity = nueva;
+    }
+    uint64_t id = rp_anim_next_id++;
+    if (rp_anim_next_id == 0) rp_anim_next_id = 1;
+    rp_anim_sets[rp_anim_count].id = id;
+    rp_anim_sets[rp_anim_count].animations = animations;
+    rp_anim_sets[rp_anim_count].count = count;
+    rp_anim_count++;
+    pthread_mutex_unlock(&rp_anim_mutex);
+    return id;
+}
+
+void rp_model_animations_release(uint64_t id) {
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpAnimSetEntry *entry = rp_anim_find_locked(id);
+    if (entry != NULL) {
+        UnloadModelAnimations(entry->animations, entry->count);
+        *entry = rp_anim_sets[rp_anim_count - 1];
+        rp_anim_count--;
+    }
+    pthread_mutex_unlock(&rp_anim_mutex);
+}
+
+int rp_model_animations_count(uint64_t id) {
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpAnimSetEntry *entry = rp_anim_find_locked(id);
+    int n = entry != NULL ? entry->count : 0;
+    pthread_mutex_unlock(&rp_anim_mutex);
+    return n;
+}
+
+int rp_model_animations_name(uint64_t id, int index, char *buffer, size_t bufferLen) {
+    if (buffer == NULL || bufferLen == 0) return 0;
+    buffer[0] = '\0';
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpAnimSetEntry *entry = rp_anim_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && index >= 0 && index < entry->count) {
+        snprintf(buffer, bufferLen, "%.31s", entry->animations[index].name);
+        buffer[bufferLen - 1] = '\0';
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_anim_mutex);
+    return ok;
+}
+
+int rp_model_animations_bone_count(uint64_t id, int index) {
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpAnimSetEntry *entry = rp_anim_find_locked(id);
+    int n = 0;
+    if (entry != NULL && index >= 0 && index < entry->count) n = (int)entry->animations[index].boneCount;
+    pthread_mutex_unlock(&rp_anim_mutex);
+    return n;
+}
+
+int rp_model_animations_keyframe_count(uint64_t id, int index) {
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpAnimSetEntry *entry = rp_anim_find_locked(id);
+    int n = 0;
+    if (entry != NULL && index >= 0 && index < entry->count) n = entry->animations[index].keyframeCount;
+    pthread_mutex_unlock(&rp_anim_mutex);
+    return n;
+}
+
+int rp_model_animation_valid(uint64_t modelId, uint64_t animId, int index) {
+    pthread_mutex_lock(&rp_model_mutex);
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpModelEntry *model = rp_model_find_locked(modelId);
+    RpAnimSetEntry *set = rp_anim_find_locked(animId);
+    int ok = 0;
+    if (model != NULL && set != NULL && index >= 0 && index < set->count && IsModelValid(model->model)) {
+        ok = IsModelAnimationValid(model->model, set->animations[index]) ? 1 : 0;
+    }
+    pthread_mutex_unlock(&rp_anim_mutex);
+    pthread_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_animation_update(uint64_t modelId, uint64_t animId, int index, float frame) {
+    if (frame < 0.0f || frame != frame) return 0;
+    pthread_mutex_lock(&rp_model_mutex);
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpModelEntry *model = rp_model_find_locked(modelId);
+    RpAnimSetEntry *set = rp_anim_find_locked(animId);
+    int ok = 0;
+    if (model != NULL && set != NULL && index >= 0 && index < set->count && IsModelValid(model->model) &&
+        IsModelAnimationValid(model->model, set->animations[index])) {
+        UpdateModelAnimation(model->model, set->animations[index], frame);
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_anim_mutex);
+    pthread_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_animation_update_ex(uint64_t modelId, uint64_t animId, int indexA, float frameA,
+                                 int indexB, float frameB, float blend) {
+    if (frameA < 0.0f || frameB < 0.0f || frameA != frameA || frameB != frameB || blend != blend) return 0;
+    if (blend < 0.0f || blend > 1.0f) return 0;
+    pthread_mutex_lock(&rp_model_mutex);
+    pthread_mutex_lock(&rp_anim_mutex);
+    RpModelEntry *model = rp_model_find_locked(modelId);
+    RpAnimSetEntry *set = rp_anim_find_locked(animId);
+    int ok = 0;
+    if (model != NULL && set != NULL && indexA >= 0 && indexA < set->count && indexB >= 0 && indexB < set->count &&
+        IsModelValid(model->model) &&
+        IsModelAnimationValid(model->model, set->animations[indexA]) &&
+        IsModelAnimationValid(model->model, set->animations[indexB])) {
+        UpdateModelAnimationEx(model->model, set->animations[indexA], frameA,
+                               set->animations[indexB], frameB, blend);
+        ok = 1;
+    }
+    pthread_mutex_unlock(&rp_anim_mutex);
+    pthread_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+// Procesadores PCM float32 estéreo (raylib entrega el buffer mezclado en
+// float32 con los canales del dispositivo).
+static atomic_bool rp_audio_proc_active = false;
+static RpAudioSampleCallback rp_audio_proc_fn = NULL;
+
+static void rp_audio_processor_trampoline(void *buffer, unsigned int frames) {
+    if (buffer == NULL) return;
+    RpAudioSampleCallback fn = rp_audio_proc_fn;
+    if (fn == NULL) return;
+    float *p = (float *)buffer;
+    for (unsigned int frame = 0; frame < frames; frame++) {
+        for (unsigned int channel = 0; channel < 2; channel++) {
+            size_t index = (size_t)frame * 2u + channel;
+            float sample = fn(frame, channel, p[index]);
+            if (sample != sample) sample = 0.0f;
+            if (sample > 1.0f) sample = 1.0f;
+            if (sample < -1.0f) sample = -1.0f;
+            p[index] = sample;
+        }
+    }
+}
+
+int rp_audio_stream_processor_install(AudioStream stream, RpAudioSampleCallback fn) {
+    if (fn == NULL || !IsAudioStreamValid(stream)) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_audio_proc_active, &expected, true)) return 0;
+    rp_audio_proc_fn = fn;
+    AttachAudioStreamProcessor(stream, rp_audio_processor_trampoline);
+    return 1;
+}
+
+void rp_audio_stream_processor_clear(AudioStream stream) {
+    if (atomic_exchange(&rp_audio_proc_active, false)) {
+        if (IsAudioStreamValid(stream)) DetachAudioStreamProcessor(stream, rp_audio_processor_trampoline);
+        rp_audio_proc_fn = NULL;
+    }
+}
+
+int rp_audio_mixed_processor_install(RpAudioSampleCallback fn) {
+    if (fn == NULL) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_audio_proc_active, &expected, true)) return 0;
+    rp_audio_proc_fn = fn;
+    AttachAudioMixedProcessor(rp_audio_processor_trampoline);
+    return 1;
+}
+
+void rp_audio_mixed_processor_clear(void) {
+    if (atomic_exchange(&rp_audio_proc_active, false)) {
+        DetachAudioMixedProcessor(rp_audio_processor_trampoline);
+        rp_audio_proc_fn = NULL;
+    }
+}
+
+typedef bool (*RpSaveTextCallback)(const char *, const char *);
+static atomic_bool rp_save_text_active = false;
+static RpSaveTextCallback rp_save_text_fn = NULL;
+
+static bool rp_save_text_trampoline(const char *fileName, const char *text) {
+    RpSaveTextCallback fn = rp_save_text_fn;
+    if (fn == NULL) return false;
+    return fn(fileName != NULL ? fileName : "", text != NULL ? text : "");
+}
+
+int rp_save_file_text_callback_install(RpSaveTextCallback fn) {
+    if (fn == NULL) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_save_text_active, &expected, true)) return 0;
+    rp_save_text_fn = fn;
+    SetSaveFileTextCallback(rp_save_text_trampoline);
+    return 1;
+}
+
+void rp_save_file_text_callback_clear(void) {
+    if (atomic_exchange(&rp_save_text_active, false)) {
+        SetSaveFileTextCallback(NULL);
+        rp_save_text_fn = NULL;
+    }
 }

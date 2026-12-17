@@ -90,7 +90,7 @@ Create a project and add the package from GitHub:
 ```sh
 pengu new app
 cd app
-pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.6.0"
+pengu add https://github.com/TuGatito/raylib-penguscript --version "^0.8.0"
 pengu install --frozen
 pengu audit
 ```
@@ -109,7 +109,7 @@ invoke "raylib_penguscript/src/pengumath"
 You can choose a shorter alias with `--name`:
 
 ```sh
-pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.6.0"
+pengu add https://github.com/TuGatito/raylib-penguscript --name raylib --version "^0.8.0"
 ```
 
 Then import from `raylib/...`:
@@ -306,12 +306,11 @@ than spreading `unsafe` through application code.
 | Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
 | Math | `pengumath` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
 | Game helpers | Window/input, common 2D drawing, shader uniforms, images, meshes/materials/models, trace/audio callbacks, `try_load_*` with `Result` | Manual C calls |
-| Function coverage | Resources, images, meshes/materials/models, window/input/gamepad/touch/clipboard, 2D/3D drawing and RAII guards, colors/collisions/cameras, GUI, camera, math, trace and audio-stream callbacks | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+| Function coverage | Resources, images, meshes/materials/models with animations, dynamic mesh buffers, 9-slice, shaders on materials/models, window/input/gamepad/touch/clipboard, 2D/3D drawing and RAII guards, colors/collisions/cameras, GUI, camera, math, trace/audio/text-file callbacks and audio processors | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
 
 **Recommendation:** start with the safe wrappers. Drop to raw bindings only for
-advanced functions not covered yet (file callbacks, mixed audio processors,
-low-level rlgl, animations, etc.), and wrap those calls in your own safe helpers
-where possible.
+advanced functions not covered yet (binary file callbacks, low-level rlgl, VR,
+etc.), and wrap those calls in your own safe helpers where possible.
 
 ## Safety model
 
@@ -367,10 +366,12 @@ where possible.
   only top-level callbacks with the documented signatures and return RAII
   guards that uninstall on drop. Only one trace callback and one audio-stream
   callback may be active at a time. Audio callbacks run on the audio thread and
-  receive normalized `[-1, 1]` scalar samples; a panic inside a callback aborts
-  the process because unwinding through C is undefined. Callback setters take a
-  named `penguray::TraceCallback`/`AudioSampleCallback`; pass a top-level
-  function directly (or a top-level `const` of that callback type).
+  receive normalized `[-1, 1]` scalar samples; audio processors operate on
+  float32 stereo device buffers; `set_save_text_file_callback` wraps text file
+  saving. A panic inside a callback aborts the process because unwinding through
+  C is undefined. Callback setters take a named `penguray::TraceCallback`,
+  `AudioSampleCallback` or `SaveTextCallback`; pass a top-level function
+  directly (or a top-level `const` of that callback type).
 - **Expanded coverage (0.7.0):** `Window` adds configuration flags/exit key,
   monitor, cursor, gamepad, touch/gesture and clipboard APIs; `with_mode2d`,
   `with_blend` and `with_scissor` provide nested-checked RAII guards; 2D/3D

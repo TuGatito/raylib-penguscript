@@ -9,6 +9,7 @@ invoke "native/raylib.d"
 
 callback RpTraceCallback = (nivel: int, mensaje: string) -> void
 callback RpAudioSampleCallback = (frame: uint32_t, canal: uint32_t, sample: float) -> float
+callback RpSaveTextCallback = (fileName: string, text: string) -> bool
 
 extern "C"
   rp_window_open = (width: int, height: int, title: string) -> int
@@ -117,3 +118,23 @@ extern "C"
   rp_clipboard_set_image = (image_id: uint64_t) -> int
   rp_clipboard_get_image = () -> uint64_t
   rp_update_texture_rec_from_image = (texture: raylib::Texture, rec: raylib::Rectangle, image_id: uint64_t, srcX: int, srcY: int) -> int
+  rp_material_set_shader = (id: uint64_t, shader: raylib::Shader) -> void
+  rp_model_set_shader = (id: uint64_t, materialId: int, shader: raylib::Shader) -> int
+  rp_model_generate_tangents = (id: uint64_t, meshId: int) -> int
+  rp_mesh_update_buffer = (mesh: raylib::Mesh, index: int, data: string, dataLen: size_t, offset: int) -> int
+  rp_window_set_icon = (image_id: uint64_t) -> int
+  rp_model_animations_load = (fileName: string) -> uint64_t
+  rp_model_animations_release = (id: uint64_t) -> void
+  rp_model_animations_count = (id: uint64_t) -> int
+  rp_model_animations_name = (id: uint64_t, index: int, buffer: raw<char>, bufferLen: size_t) -> int
+  rp_model_animations_bone_count = (id: uint64_t, index: int) -> int
+  rp_model_animations_keyframe_count = (id: uint64_t, index: int) -> int
+  rp_model_animation_valid = (modelId: uint64_t, animId: uint64_t, index: int) -> int
+  rp_model_animation_update = (modelId: uint64_t, animId: uint64_t, index: int, frame: float) -> int
+  rp_model_animation_update_ex = (modelId: uint64_t, animId: uint64_t, indexA: int, frameA: float, indexB: int, frameB: float, blend: float) -> int
+  rp_audio_stream_processor_install = (stream: raylib::AudioStream, fn: RpAudioSampleCallback) -> int
+  rp_audio_stream_processor_clear = (stream: raylib::AudioStream) -> void
+  rp_audio_mixed_processor_install = (fn: RpAudioSampleCallback) -> int
+  rp_audio_mixed_processor_clear = () -> void
+  rp_save_file_text_callback_install = (fn: RpSaveTextCallback) -> int
+  rp_save_file_text_callback_clear = () -> void

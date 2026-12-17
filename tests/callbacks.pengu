@@ -16,10 +16,16 @@ procesar_muestra = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
   else
     muestra
 
+guardar_texto = (ruta: string, texto: string) -> bool
+  not ruta.is_empty() or not texto.is_empty()
+
 main = -> void
   if false
     guardia = penguray::set_trace_callback(usando_traza)
     dispositivo = penguray::AudioDevice()
     stream = penguray::load_audio_stream(dispositivo, uint32_t::from(44100), uint32_t::from(16), uint32_t::from(2))
     guardia_audio = penguray::set_audio_stream_callback(stream, procesar_muestra)
+    guardia_proc = penguray::set_audio_stream_processor(stream, procesar_muestra)
+    guardia_mixed = penguray::set_audio_mixed_processor(procesar_muestra)
+    guardia_guardado = penguray::set_save_text_file_callback(guardar_texto)
   io::println("callbacks: ok")

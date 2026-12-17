@@ -87,6 +87,9 @@ main = -> void
   shader.set_float(loc_alpha, float::from(1.0))
   shader.set_vec4(shader.location("colDiffuse"), rl::Vector4(float::from(1.0), float::from(1.0), float::from(1.0), float::from(1.0)))
   shader.set_texture(shader.location("texture0"), textura)
+  modelo.set_shader(0, shader)
+  modelo.generate_tangents(0)
+  material.set_shader(shader)
 
   mut frames = 0
   while not ventana.should_close()
@@ -121,6 +124,7 @@ main = -> void
       modelo.draw(ref(marco), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
       modelo_esfera.draw(ref(marco), rl::Vector3(float::from(1.5), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
       penguray::draw_mesh(ref(marco), malla, material, pengumath::MatrixIdentity())
+      textura.draw_npatch(ref(marco), rl::NPatchInfo(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(64.0), float::from(64.0)), 8, 8, 8, 8, 0), rl::Rectangle(float::from(300.0), float::from(180.0), float::from(64.0), float::from(64.0)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
     marco.draw_rectangle(rl::Rectangle(float::from(10.0), float::from(10.0), float::from(20.0), float::from(20.0)), rl::RED)
     marco.draw_circle(rl::Vector2(float::from(30.0), float::from(30.0)), float::from(8.0), rl::BLUE)
     marco.draw_line(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(40.0), float::from(40.0)), rl::GREEN)
@@ -130,4 +134,8 @@ main = -> void
       fuente.draw(m, "graphics: ok", rl::Vector2(float::from(40.0), float::from(250.0)), float::from(22.0), float::from(1.0), rl::DARKGRAY)
     penguray::with_font(ref(marco), fuente, dibujar_texto)
 
+  datos_buffer = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  malla.update_buffer(0, datos_buffer, 0)
+  icono = penguray::gen_image_color(16, 16, rl::RED)
+  test::is_true(penguray::set_window_icon(ventana, icono), "no se pudo asignar el icono")
   io::println("graphics: ok (#{frames} frames)")

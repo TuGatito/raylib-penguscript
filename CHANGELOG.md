@@ -4,6 +4,40 @@ Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).
 
+## 0.8.0 — 2026-12-17
+
+### Añadido
+
+- Animaciones de modelos RAII: `load_model_animations`, `ModelAnimationSetHandle`
+  (`count`, `name`, `bone_count`, `keyframe_count`, `compatible_with`,
+  `update`, `update_blended`) con validación de índices, frames y mezcla.
+- `MaterialHandle.set_shader` y `ModelHandle.set_shader` conservando copias del
+  shader; `ModelHandle.generate_tangents` y `MeshHandle.update_buffer` para
+  mallas dinámicas.
+- `TextureHandle.draw_npatch` para 9-slice, `FrameGuard.draw_rectangle_pro`,
+  `FrameGuard.draw_circle_gradient` y `set_window_icon`.
+- Procesadores de audio seguros (`set_audio_stream_processor`,
+  `set_audio_mixed_processor`) con slots únicos y guardas RAII, y callback de
+  guardado de texto (`set_save_text_file_callback`) con copia segura de la
+  cadena.
+- Validación de formato imagen/textura en `update_from_image` y
+  `update_rec_from_image`.
+
+### Corregido
+
+- `UnloadMaterial`/`UnloadModel` ya no descargan shaders ni texturas propiedad
+  de handles PenguScript: el shim C sustituye sus IDs por los recursos por
+  defecto antes de liberar, evitando dobles descargas al destruir recursos
+  compartidos.
+- El callback de guardado de texto usa un trampolín C con `const char*` y copia
+  la cadena antes de cruzar a PenguScript.
+
+### Probar
+
+- Tests ampliados de animaciones/shader/mesh dinámico/NPatch/icono en
+  `tests/graphics.pengu`, callbacks de procesadores y guardado de texto en
+  `tests/callbacks.pengu`, y verificación completa con `scripts/verify.sh`.
+
 ## 0.7.0 — 2026-12-17
 
 ### Añadido

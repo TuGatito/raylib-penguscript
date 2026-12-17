@@ -253,10 +253,45 @@ main = -> void
   // ... el callback se desinstala al salir del ámbito
 ```
 
-No se envuelven todavía los callbacks de carga/guardado de archivos
-(`SetLoadFileDataCallback`, etc.) ni los procesadores mixtos
-(`AttachAudioMixedProcessor`): siguen disponibles en los bindings crudos con
-`unsafe` y punteros gestionados por el usuario.
+- `penguray::set_audio_stream_processor(stream, fn: AudioSampleCallback) ->
+  AudioStreamProcessorGuard` y `set_audio_mixed_processor(fn) ->
+  AudioMixedProcessorGuard` procesan el búfer en formato float32 estéreo del
+  dispositivo (raylib mezcla en float32; no se asume el `sampleSize` del
+  stream). Igual que el callback de stream, solo hay un procesador activo por
+  categoría y se ejecutan en el hilo de audio; los guards retienen el stream
+  (cuando aplica) y se desinstalan al destruirse.
+- `penguray::set_save_text_file_callback(fn: SaveTextCallback) ->
+  SaveTextFileGuard` con `fn(ruta, texto) -> bool` intercepta el guardado de
+  texto de raylib. El shim C copia la cadena recibida antes de cruzar a
+  PenguScript; el guard desinstala el callback al salir. Un callback falso
+  indica fallo de escritura a raylib.
+- Siguen sin envolver los callbacks binarios de carga/guardado
+  (`SetLoadFileDataCallback`, `SetSaveFileDataCallback`, etc.) y los de
+  carga de texto: sus búferes y ownership pertenecen al usuario y quedan en los
+  bindings crudos con `unsafe`.
+
+### Shaders, mallas dinámicas y animaciones
+
+- `MaterialHandle.set_shader(shader)` y `ModelHandle.set_shader(material,
+  shader)` asignan un `ShaderHandle` validado; ambos handles conservan una
+  copia del shader para impedir que se libere mientras el material/modelo lo
+  usa. `ModelHandle.generate_tangents(malla)` valida el índice y genera
+  tangentes con `GenMeshTangents`.
+- `MeshHandle.update_buffer(indice, datos, offset)` valida el índice de búfer
+  `0..8`, datos no vacíos y offset no negativo, y llama a `UpdateMeshBuffer`
+  (útil para mallas dinámicas). `TextureHandle.draw_npatch(info: rl::NPatchInfo,
+  destino, origen, rotacion, tint)` dibuja 9-slice dentro de un frame activo;
+  `FrameGuard` añade `draw_rectangle_pro` y `draw_circle_gradient`.
+- `load_model_animations(ventana, ruta)` devuelve un `ModelAnimationSetHandle`
+  RAII: `count()`, `name(i)`, `bone_count(i)`, `keyframe_count(i)`,
+  `compatible_with(modelo, i)`, `update(modelo, i, frame)` y
+  `update_blended(modelo, i, frame, j, frame_b, mezcla)`; valida índices,
+  frames finitos y mezcla `0..1`. El uso indebido de un `material`/modelo
+  contra animaciones incompatibles falla con pánico antes de raylib.
+- `set_window_icon(ventana, imagen) -> bool` asigna el icono de la ventana a
+  partir de una imagen válida. `TextureHandle.update_from_image` y
+  `update_rec_from_image` exigen que el formato de la imagen coincida con el de
+  la textura.
 
 ## Audio
 

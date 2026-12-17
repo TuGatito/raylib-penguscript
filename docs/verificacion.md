@@ -28,7 +28,7 @@ Ejecuta, en orden:
 4. `scripts/check-contracts.sh`: contratos de compilación (constructores
    privados, ausencia de `.raw()`/`begin()` manual, rechazo de `Send`/captura de
    guards y ausencia de `raw<T>`/`unsafe` en firmas públicas).
-5. `tests/headless.pengu (incluye mutación de imágenes y callback de traza)` y `tests/invalid_handles.pengu` y `tests/callbacks.pengu` (callbacks seguros de traza y audio) (handles inválidos,
+5. `tests/headless.pengu (incluye mutación de imágenes y callback de traza)` y `tests/invalid_handles.pengu` y `tests/callbacks.pengu` (callbacks seguros de traza, audio, procesadores y guardado de texto) (handles inválidos,
    `try_load_*` y `pengumath`).
 6. `tests/graphics.pengu (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)` y `scripts/check-runtime-contracts.sh` solo si hay
    `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu (incluye imagen inválida al mutar)` y exige pánicos

@@ -692,6 +692,26 @@ enchanting FrameGuard
     unsafe
       rl::DrawPoly(centro, lados, radio, rotacion, color)
 
+  draw_rectangle_pro = (rec: rl::Rectangle, origen: rl::Vector2, rotacion: float, color: rl::Color) -> void
+    if not float::is_finite(rec.x) or not float::is_finite(rec.y) or not float::is_finite(rec.width) or not float::is_finite(rec.height)
+      assert::fail("draw_rectangle_pro necesita un rectángulo finito")
+    if rec.width <= float::from(0.0) or rec.height <= float::from(0.0)
+      assert::fail("draw_rectangle_pro necesita dimensiones positivas")
+    if not float::is_finite(origen.x) or not float::is_finite(origen.y)
+      assert::fail("draw_rectangle_pro necesita un origen finito")
+    if not float::is_finite(rotacion)
+      assert::fail("rotacion debe ser un número finito")
+    unsafe
+      rl::DrawRectanglePro(rec, origen, rotacion, color)
+
+  draw_circle_gradient = (centro: rl::Vector2, radio: float, interior: rl::Color, exterior: rl::Color) -> void
+    if not float::is_finite(centro.x) or not float::is_finite(centro.y)
+      assert::fail("draw_circle_gradient necesita un centro finito")
+    if not float::is_finite(radio) or radio < float::from(0.0)
+      assert::fail("draw_circle_gradient necesita un radio no negativo")
+    unsafe
+      rl::DrawCircleGradient(centro, radio, interior, exterior)
+
   draw_fps = (x: int, y: int) -> void
     unsafe
       rl::DrawFPS(x, y)
@@ -1346,6 +1366,16 @@ registrar_imagen = (imagen: rl::Image) -> ImageHandle
     assert::fail("no se pudo registrar la imagen")
   ImageHandle(shared<ImageState>(id))
 
+set_window_icon = (ventana: Window, imagen: ImageHandle) -> bool
+  tolerada = ventana._state
+  _ = tolerada
+  if not imagen.is_valid()
+    assert::fail("set_window_icon necesita una imagen válida")
+  mut ok: int = 0
+  unsafe
+    ok = rlx::rp_window_set_icon(imagen._state.id)
+  ok != 0
+
 load_image = (ruta: string) -> ImageHandle
   if ruta.is_empty()
     assert::fail("load_image necesita una ruta")
@@ -1526,6 +1556,14 @@ enchanting TextureHandle
     unsafe
       rl::DrawTexturePro(@_state.handle, recorte, destino, origen, rotacion, tint)
 
+  draw_npatch = (marco: ref<FrameGuard>, info: rl::NPatchInfo, destino: rl::Rectangle, origen: rl::Vector2, rotacion: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("TextureHandle.draw_npatch necesita una textura válida")
+    if not float::is_finite(rotacion)
+      assert::fail("rotacion debe ser un número finito")
+    unsafe
+      rl::DrawTextureNPatch(@_state.handle, info, destino, origen, rotacion, tint)
+
   -- Actualiza los píxeles de la textura a partir de una imagen del mismo
   -- tamaño. Requiere frame activo porque modifica un recurso OpenGL.
   mut update_from_image = (marco: ref<FrameGuard>, imagen: ImageHandle) -> void
@@ -1534,6 +1572,8 @@ enchanting TextureHandle
     imagen.comprobar("TextureHandle.update_from_image")
     if imagen.width() != @width() or imagen.height() != @height()
       assert::fail("TextureHandle.update_from_image necesita una imagen del mismo tamaño")
+    if imagen.format() != @format()
+      assert::fail("TextureHandle.update_from_image necesita una imagen del mismo formato")
     mut actualizada: int = 0
     unsafe
       actualizada = rlx::rp_update_texture_from_image(@_state.handle, imagen._state.id)
@@ -1573,6 +1613,8 @@ enchanting TextureHandle
       assert::fail("TextureHandle.update_rec_from_image necesita origen no negativo")
     if src_x + int::from(recorte.width) > imagen.width() or src_y + int::from(recorte.height) > imagen.height()
       assert::fail("TextureHandle.update_rec_from_image necesita una región dentro de la imagen")
+    if imagen.format() != @format()
+      assert::fail("TextureHandle.update_rec_from_image necesita una imagen del mismo formato")
     mut ok: int = 0
     unsafe
       ok = rlx::rp_update_texture_rec_from_image(@_state.handle, recorte, imagen._state.id, src_x, src_y)
@@ -2119,15 +2161,35 @@ enchanting MeshHandle
     unsafe
       rl::ExportMeshAsCode(@_state.handle, ruta)
 
+  -- Actualiza un buffer GPU de la malla. Índices raylib: 0 vértices,
+  -- 1 texcoords, 2 normales, 3 colores, 4 tangentes, 5 texcoords2,
+  -- 6 índices, 7 huesos, 8 pesos.
+  update_buffer = (indice: int, datos: string, offset: int) -> void
+    if not @is_valid()
+      assert::fail("MeshHandle.update_buffer necesita una malla válida")
+    if indice < 0 or indice > 8
+      assert::fail("MeshHandle.update_buffer necesita un índice entre 0 y 8")
+    if #datos == 0
+      assert::fail("MeshHandle.update_buffer necesita datos no vacíos")
+    if offset < 0
+      assert::fail("MeshHandle.update_buffer necesita offset >= 0")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_mesh_update_buffer(@_state.handle, indice, datos, #datos, offset)
+    if ok == 0
+      assert::fail("MeshHandle.update_buffer no pudo actualizar el buffer")
+
 rune MaterialState
   private _window: shared<WindowState>
   private id: uint64_t
   private _textures: vector<TextureHandle>
+  private _shaders: vector<ShaderHandle>
 
   private constructor(window: shared<WindowState>, id: uint64_t)
     @_window = window
     @id = id
     @_textures = []
+    @_shaders = []
 
   destructor
     unsafe
@@ -2159,6 +2221,15 @@ enchanting MaterialHandle
   supports_maps = -> bool
     unsafe
       rlx::rp_material_maps_valid(@_state.id) != 0
+
+  mut set_shader = (shader: ShaderHandle) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_shader necesita un material válido")
+    if not shader.is_valid()
+      assert::fail("MaterialHandle.set_shader necesita un shader válido")
+    unsafe
+      rlx::rp_material_set_shader(@_state.id, shader._state.handle)
+    @_state._shaders.push(shader)
 
   -- Asocia una textura a un mapa del material y conserva una copia del handle
   -- para que la textura no pueda liberarse mientras el material la referencia.
@@ -2395,11 +2466,13 @@ rune ModelState
   private _window: shared<WindowState>
   private id: uint64_t
   private _textures: vector<TextureHandle>
+  private _shaders: vector<ShaderHandle>
 
   private constructor(window: shared<WindowState>, id: uint64_t)
     @_window = window
     @id = id
     @_textures = []
+    @_shaders = []
 
   destructor
     unsafe
@@ -2533,6 +2606,129 @@ enchanting ModelHandle
       ok = rlx::rp_model_set_param(@_state.id, material, indice, valor)
     if ok == 0
       assert::fail("ModelHandle.set_param no pudo asignar el parámetro")
+
+  mut set_shader = (material: int, shader: ShaderHandle) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_shader necesita un modelo válido")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_shader necesita un índice de material válido")
+    if not shader.is_valid()
+      assert::fail("ModelHandle.set_shader necesita un shader válido")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_shader(@_state.id, material, shader._state.handle)
+    if ok == 0
+      assert::fail("ModelHandle.set_shader no pudo asignar el shader")
+    @_state._shaders.push(shader)
+
+  mut generate_tangents = (malla: int) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.generate_tangents necesita un modelo válido")
+    if malla < 0 or malla >= @mesh_count()
+      assert::fail("ModelHandle.generate_tangents necesita un índice de malla válido")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_generate_tangents(@_state.id, malla)
+    if ok == 0
+      assert::fail("ModelHandle.generate_tangents no pudo generar tangentes")
+
+rune ModelAnimationSetState
+  private _window: shared<WindowState>
+  private id: uint64_t
+
+  private constructor(window: shared<WindowState>, id: uint64_t)
+    @_window = window
+    @id = id
+
+  destructor
+    unsafe
+      rlx::rp_model_animations_release(@id)
+
+rune ModelAnimationSetHandle
+  private _state: shared<ModelAnimationSetState>
+
+  private constructor(state: shared<ModelAnimationSetState>)
+    @_state = state
+
+enchanting ModelAnimationSetHandle
+  is_valid = -> bool
+    if @_state.id == uint64_t::from(0)
+      return false
+    unsafe
+      rlx::rp_model_animations_count(@_state.id) > 0
+
+  count = -> int
+    if not @is_valid()
+      return 0
+    unsafe
+      rlx::rp_model_animations_count(@_state.id)
+
+  private comprobar_indice = (indice: int) -> void
+    if not @is_valid()
+      assert::fail("ModelAnimationSetHandle necesita animaciones válidas")
+    if indice < 0 or indice >= @count()
+      assert::fail("ModelAnimationSetHandle necesita un índice de animación válido")
+
+  name = (indice: int) -> string
+    @comprobar_indice(indice)
+    mut buffer = ffi::cstring("", size_t::from(64))
+    unsafe
+      rlx::rp_model_animations_name(@_state.id, indice, buffer.ptr(), size_t::from(64))
+    buffer.text()
+
+  bone_count = (indice: int) -> int
+    @comprobar_indice(indice)
+    unsafe
+      rlx::rp_model_animations_bone_count(@_state.id, indice)
+
+  keyframe_count = (indice: int) -> int
+    @comprobar_indice(indice)
+    unsafe
+      rlx::rp_model_animations_keyframe_count(@_state.id, indice)
+
+  compatible_with = (modelo: ModelHandle) -> bool
+    if not @is_valid() or not modelo.is_valid()
+      return false
+    unsafe
+      rlx::rp_model_animation_valid(modelo._state.id, @_state.id, 0) != 0
+
+  update = (modelo: ModelHandle, indice: int, frame: float) -> void
+    @comprobar_indice(indice)
+    if not modelo.is_valid()
+      assert::fail("ModelAnimationSetHandle.update necesita un modelo válido")
+    if not float::is_finite(frame) or frame < float::from(0.0)
+      assert::fail("ModelAnimationSetHandle.update necesita un frame finito >= 0")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_animation_update(modelo._state.id, @_state.id, indice, frame)
+    if ok == 0
+      assert::fail("ModelAnimationSetHandle.update: animación incompatible con el modelo")
+
+  update_blended = (modelo: ModelHandle, indice_a: int, frame_a: float, indice_b: int, frame_b: float, mezcla: float) -> void
+    @comprobar_indice(indice_a)
+    @comprobar_indice(indice_b)
+    if not modelo.is_valid()
+      assert::fail("ModelAnimationSetHandle.update_blended necesita un modelo válido")
+    if not float::is_finite(frame_a) or frame_a < float::from(0.0) or not float::is_finite(frame_b) or frame_b < float::from(0.0)
+      assert::fail("ModelAnimationSetHandle.update_blended necesita frames finitos >= 0")
+    if not float::is_finite(mezcla) or mezcla < float::from(0.0) or mezcla > float::from(1.0)
+      assert::fail("ModelAnimationSetHandle.update_blended necesita mezcla entre 0 y 1")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_animation_update_ex(modelo._state.id, @_state.id, indice_a, frame_a, indice_b, frame_b, mezcla)
+    if ok == 0
+      assert::fail("ModelAnimationSetHandle.update_blended: animación incompatible con el modelo")
+
+load_model_animations = (ventana: Window, ruta: string) -> ModelAnimationSetHandle
+  if ruta.is_empty()
+    assert::fail("load_model_animations necesita una ruta")
+  tolerada = ventana._state
+  mut id: uint64_t = 0
+  unsafe
+    id = rlx::rp_model_animations_load(ruta)
+  if id == uint64_t::from(0)
+    assert::fail("load_model_animations no pudo cargar animaciones: #{ruta}")
+  ModelAnimationSetHandle(shared<ModelAnimationSetState>(tolerada, id))
 
 load_model = (ventana: Window, ruta: string) -> ModelHandle
   if ruta.is_empty()
@@ -3115,10 +3311,14 @@ draw_text_ex = (marco: ref<FrameGuard>, fuente: FontHandle, texto: string, posic
 -- proceso (no desenrolla a través de C).
 callback TraceCallback = (nivel: int, mensaje: string) -> void
 callback AudioSampleCallback = (frame: uint32_t, canal: uint32_t, muestra: float) -> float
+callback SaveTextCallback = (ruta: string, texto: string) -> bool
 
 extern "C"
   rp_trace_callback_install = (fn: TraceCallback) -> int
   rp_audio_stream_callback_install = (stream: rl::AudioStream, fn: AudioSampleCallback) -> int
+  rp_audio_stream_processor_install = (stream: rl::AudioStream, fn: AudioSampleCallback) -> int
+  rp_audio_mixed_processor_install = (fn: AudioSampleCallback) -> int
+  rp_save_file_text_callback_install = (fn: SaveTextCallback) -> int
 
 -- Instala un receptor de TraceLog. Solo puede haber uno activo a la vez.
 -- El mensaje llega ya formateado y acotado a 1023 bytes; se invoca desde el
@@ -3164,6 +3364,64 @@ set_audio_stream_callback = (stream: AudioStreamHandle, fn: AudioSampleCallback)
   if instalado == 0
     assert::fail("set_audio_stream_callback necesita un stream válido y que no haya otro callback activo")
   AudioStreamCallbackGuard(stream._state)
+
+-- Procesador de stream: recibe cada muestra PCM float32 estéreo del buffer
+-- mezclado del stream (mismo contrato que el callback de muestras). Solo uno
+-- activo a la vez; el guard lo desinstala.
+rune AudioStreamProcessorGuard
+  private _stream: shared<AudioStreamState>
+
+  private constructor(stream: shared<AudioStreamState>)
+    @_stream = stream
+
+  destructor
+    unsafe
+      rlx::rp_audio_stream_processor_clear(@_stream.handle)
+
+set_audio_stream_processor = (stream: AudioStreamHandle, fn: AudioSampleCallback) -> AudioStreamProcessorGuard
+  if not stream.is_valid()
+    assert::fail("set_audio_stream_processor necesita un stream válido")
+  mut instalado: int = 0
+  unsafe
+    instalado = rp_audio_stream_processor_install(stream._state.handle, fn)
+  if instalado == 0
+    assert::fail("set_audio_stream_processor necesita un stream válido y que no haya otro procesador activo")
+  AudioStreamProcessorGuard(stream._state)
+
+rune AudioMixedProcessorGuard
+  private constructor()
+    pass
+
+  destructor
+    unsafe
+      rlx::rp_audio_mixed_processor_clear()
+
+set_audio_mixed_processor = (fn: AudioSampleCallback) -> AudioMixedProcessorGuard
+  mut instalado: int = 0
+  unsafe
+    instalado = rp_audio_mixed_processor_install(fn)
+  if instalado == 0
+    assert::fail("set_audio_mixed_processor: ya hay un procesador de audio activo")
+  AudioMixedProcessorGuard()
+
+rune SaveTextFileGuard
+  private constructor()
+    pass
+
+  destructor
+    unsafe
+      rlx::rp_save_file_text_callback_clear()
+
+-- Intercepta el guardado de archivos de texto de raylib. El callback recibe
+-- la ruta y el texto ya convertidos a string seguro; devuelve true si guardó.
+-- La carga de archivos y los datos binarios siguen en la API cruda.
+set_save_text_file_callback = (fn: SaveTextCallback) -> SaveTextFileGuard
+  mut instalado: int = 0
+  unsafe
+    instalado = rp_save_file_text_callback_install(fn)
+  if instalado == 0
+    assert::fail("set_save_text_file_callback: ya hay un callback activo")
+  SaveTextFileGuard()
 
 -- ===========================================================================
 -- Utilidades puras: color, tiempo, azar, colisiones y conversiones de cámara
