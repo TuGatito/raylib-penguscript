@@ -1,9 +1,9 @@
--- Capa extendida segura de rcamera.
+-- Safe extended layer for rcamera.
 --
--- `native/rcamera.d` recibe `raw<Camera3D>` y obliga a `unsafe`. `CameraRig`
--- guarda la cámara por valor y delega las operaciones en el shim C, que usa
--- punteros internamente; la API pública no expone `raw<T>` ni exige `unsafe`.
--- Es un valor puro y copiable.
+-- `native/rcamera.d` takes `raw<Camera3D>` and requires `unsafe`. `CameraRig`
+-- stores the camera by value and delegates operations to the C shim, which
+-- uses pointers internally; the public API exposes no `raw<T>` and does not
+-- require `unsafe`. It is a pure, copyable value.
 
 realm pengucam
 
@@ -19,11 +19,11 @@ rune CameraModeGuard
 
   private constructor(camera: rl::Camera3D)
     @camera = camera
-    mut abierto: int = 0
+    mut open: int = 0
     unsafe
-      abierto = rlx::rp_mode3d_begin(@camera)
-    if abierto == 0
-      assert::fail("CameraRig.with necesita un frame activo y no se puede anidar")
+      open = rlx::rp_mode3d_begin(@camera)
+    if open == 0
+      assert::fail("CameraRig.with needs an active frame and cannot be nested")
 
   destructor
     unsafe
@@ -32,14 +32,14 @@ rune CameraModeGuard
 rune CameraRig
   private _camera: rl::Camera3D
 
-  constructor(posicion: rl::Vector3, objetivo: rl::Vector3, arriba: rl::Vector3, fovy: float, proyeccion: int)
+  constructor(position: rl::Vector3, target: rl::Vector3, up: rl::Vector3, fovy: float, projection: int)
     if not float::is_finite(fovy)
-      assert::fail("CameraRig necesita un fovy finito")
+      assert::fail("CameraRig needs a finite fovy")
     if fovy <= float::from(0.0)
-      assert::fail("CameraRig necesita fovy positivo")
-    if proyeccion != 0 and proyeccion != 1
-      assert::fail("CameraRig necesita proyeccion 0 (perspectiva) o 1 (ortográfica)")
-    @_camera = rl::Camera3D(posicion, objetivo, arriba, fovy, proyeccion)
+      assert::fail("CameraRig needs a positive fovy")
+    if projection != 0 and projection != 1
+      assert::fail("CameraRig needs projection 0 (perspective) or 1 (orthographic)")
+    @_camera = rl::Camera3D(position, target, up, fovy, projection)
 
 enchanting CameraRig
   position = -> rl::Vector3
@@ -57,109 +57,109 @@ enchanting CameraRig
   projection = -> int
     @_camera.projection
 
-  mut set_position = (posicion: rl::Vector3) -> void
-    @_camera.position = posicion
+  mut set_position = (position: rl::Vector3) -> void
+    @_camera.position = position
 
-  mut set_target = (objetivo: rl::Vector3) -> void
-    @_camera.target = objetivo
+  mut set_target = (target: rl::Vector3) -> void
+    @_camera.target = target
 
-  mut look_at = (objetivo: rl::Vector3) -> void
-    @_camera.target = objetivo
+  mut look_at = (target: rl::Vector3) -> void
+    @_camera.target = target
 
-  mut set_up = (arriba: rl::Vector3) -> void
-    @_camera.up = arriba
+  mut set_up = (up: rl::Vector3) -> void
+    @_camera.up = up
 
-  mut set_fovy = (angulo: float) -> void
-    if not float::is_finite(angulo)
-      assert::fail("CameraRig.set_fovy necesita un ángulo finito")
-    if angulo <= float::from(0.0)
-      assert::fail("CameraRig.set_fovy necesita un ángulo positivo")
-    @_camera.fovy = angulo
+  mut set_fovy = (angle: float) -> void
+    if not float::is_finite(angle)
+      assert::fail("CameraRig.set_fovy needs a finite angle")
+    if angle <= float::from(0.0)
+      assert::fail("CameraRig.set_fovy needs a positive angle")
+    @_camera.fovy = angle
 
-  mut set_projection = (tipo: int) -> void
-    if tipo != 0 and tipo != 1
-      assert::fail("CameraRig.set_projection necesita 0 (perspectiva) o 1 (ortográfica)")
-    @_camera.projection = tipo
+  mut set_projection = (kind: int) -> void
+    if kind != 0 and kind != 1
+      assert::fail("CameraRig.set_projection needs 0 (perspective) or 1 (orthographic)")
+    @_camera.projection = kind
 
   forward = -> rl::Vector3
-    resultado = unsafe
+    result = unsafe
       rlx::rp_camera_forward(@_camera)
-    resultado
+    result
 
   up_vector = -> rl::Vector3
-    resultado = unsafe
+    result = unsafe
       rlx::rp_camera_up(@_camera)
-    resultado
+    result
 
   right = -> rl::Vector3
-    resultado = unsafe
+    result = unsafe
       rlx::rp_camera_right(@_camera)
-    resultado
+    result
 
-  mut move_forward = (distancia: float, en_plano_mundial: bool) -> void
+  mut move_forward = (distance: float, in_world_plane: bool) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_move_forward(@_camera, distancia, en_plano_mundial)
+      local = rlx::rp_camera_move_forward(@_camera, distance, in_world_plane)
     @_camera = local
 
-  mut move_up = (distancia: float) -> void
+  mut move_up = (distance: float) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_move_up(@_camera, distancia)
+      local = rlx::rp_camera_move_up(@_camera, distance)
     @_camera = local
 
-  mut move_right = (distancia: float, en_plano_mundial: bool) -> void
+  mut move_right = (distance: float, in_world_plane: bool) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_move_right(@_camera, distancia, en_plano_mundial)
+      local = rlx::rp_camera_move_right(@_camera, distance, in_world_plane)
     @_camera = local
 
-  mut move_to_target = (distancia: float) -> void
+  mut move_to_target = (distance: float) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_move_to_target(@_camera, distancia)
+      local = rlx::rp_camera_move_to_target(@_camera, distance)
     @_camera = local
 
-  mut yaw = (angulo: float, alrededor_del_objetivo: bool) -> void
+  mut yaw = (angle: float, around_target: bool) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_yaw(@_camera, angulo, alrededor_del_objetivo)
+      local = rlx::rp_camera_yaw(@_camera, angle, around_target)
     @_camera = local
 
-  mut pitch = (angulo: float, bloquear_vista: bool, alrededor_del_objetivo: bool, rotar_arriba: bool) -> void
+  mut pitch = (angle: float, lock_view: bool, around_target: bool, rotate_up: bool) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_pitch(@_camera, angulo, bloquear_vista, alrededor_del_objetivo, rotar_arriba)
+      local = rlx::rp_camera_pitch(@_camera, angle, lock_view, around_target, rotate_up)
     @_camera = local
 
-  mut roll = (angulo: float) -> void
+  mut roll = (angle: float) -> void
     mut local = @_camera
     unsafe
-      local = rlx::rp_camera_roll(@_camera, angulo)
+      local = rlx::rp_camera_roll(@_camera, angle)
     @_camera = local
 
   view_matrix = -> rl::Matrix
-    resultado = unsafe
+    result = unsafe
       rlx::rp_camera_view_matrix(@_camera)
-    resultado
+    result
 
-  projection_matrix = (aspecto: float) -> rl::Matrix
-    if not float::is_finite(aspecto)
-      assert::fail("CameraRig.projection_matrix necesita un aspecto finito")
-    if aspecto <= float::from(0.0)
-      assert::fail("CameraRig.projection_matrix necesita un aspecto positivo")
-    resultado = unsafe
-      rlx::rp_camera_projection_matrix(@_camera, aspecto)
-    resultado
+  projection_matrix = (aspect: float) -> rl::Matrix
+    if not float::is_finite(aspect)
+      assert::fail("CameraRig.projection_matrix needs a finite aspect")
+    if aspect <= float::from(0.0)
+      assert::fail("CameraRig.projection_matrix needs a positive aspect")
+    result = unsafe
+      rlx::rp_camera_projection_matrix(@_camera, aspect)
+    result
 
-  -- Dibuja en modo 3D con guarda RAII: EndMode3D se ejecuta incluso si el
-  -- callback sale por un pánico. Requiere un frame activo.
-  with = (marco: ref<ext::FrameGuard>, dibujar: function<(ref<ext::FrameGuard>) -> void>) -> void
-    modo = CameraModeGuard(@_camera)
-    dibujar(marco)
+  -- Draws in 3D mode with a RAII guard: EndMode3D runs even if the
+  -- callback exits via a panic. Requires an active frame.
+  with = (frame: ref<ext::FrameGuard>, draw: function<(ref<ext::FrameGuard>) -> void>) -> void
+    mode = CameraModeGuard(@_camera)
+    draw(frame)
 
-camera = (posicion: rl::Vector3, objetivo: rl::Vector3, arriba: rl::Vector3, fovy: float, proyeccion: int) -> CameraRig
-  CameraRig(posicion, objetivo, arriba, fovy, proyeccion)
+camera = (position: rl::Vector3, target: rl::Vector3, up: rl::Vector3, fovy: float, projection: int) -> CameraRig
+  CameraRig(position, target, up, fovy, projection)
 
-camera_look_at = (posicion: rl::Vector3, objetivo: rl::Vector3) -> CameraRig
-  CameraRig(posicion, objetivo, rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+camera_look_at = (position: rl::Vector3, target: rl::Vector3) -> CameraRig
+  CameraRig(position, target, rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)

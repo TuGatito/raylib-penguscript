@@ -1,14 +1,14 @@
-// Utilidades de la capa extendida de raylib-penguscript.
+// Utilities for the raylib-penguscript extended layer.
 //
-// La API pública de PenguScript no expone raw<T> ni unsafe: este shim mantiene
-// los punteros temporales, los búferes acotados y los guards globales de
-// ventana/audio en C. Solo se usan desde los wrappers seguros.
+// PenguScript's public API exposes neither raw<T> nor unsafe: this shim keeps
+// temporary pointers, bounded buffers, and global window/audio guards in C.
+// They are used only from the safe wrappers.
 #include <limits.h>
 #include <stdatomic.h>
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__) && !defined(__EMSCRIPTEN_THREADS__)
-// Sin hilos: los locks son no-op.
+// Single-threaded: locks are no-ops.
 #else
 #include <pthread.h>
 #endif
@@ -44,23 +44,23 @@ typedef pthread_mutex_t rp_mutex_t;
 #define rp_mutex_unlock(m) pthread_mutex_unlock(m)
 #endif
 
-// Comprobación ABI en plataformas de 64 bits (LP64 y LLP64) usadas por los
-// bindings generados. Las plataformas de 32 bits no comparten estos tamaños. El C shim
-// cruza estas estructuras por valor: si una cabecera cambia el layout, falla
-// aquí en tiempo de compilación.
+// ABI check on 64-bit platforms (LP64 and LLP64) used by the generated
+// bindings. 32-bit platforms do not share these sizes. The C shim passes
+// these structures by value: if a header changes the layout, it fails
+// here at compile time.
 #if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__) || defined(_WIN32) || defined(__EMSCRIPTEN__)) && (defined(__x86_64__) || defined(__aarch64__) || defined(_M_X64) || defined(__wasm64__))
 _Static_assert(sizeof(Image) == 24, "ABI Image");
-_Static_assert(offsetof(Image, width) == 8 && offsetof(Image, height) == 12, "ABI Image campos");
+_Static_assert(offsetof(Image, width) == 8 && offsetof(Image, height) == 12, "ABI Image fields");
 _Static_assert(sizeof(Texture) == 20, "ABI Texture");
-_Static_assert(offsetof(Texture, id) == 0 && offsetof(Texture, width) == 4, "ABI Texture campos");
+_Static_assert(offsetof(Texture, id) == 0 && offsetof(Texture, width) == 4, "ABI Texture fields");
 _Static_assert(sizeof(Font) == 48, "ABI Font");
-_Static_assert(offsetof(Font, texture) == 12 && offsetof(Font, recs) == 32 && offsetof(Font, glyphs) == 40, "ABI Font campos");
+_Static_assert(offsetof(Font, texture) == 12 && offsetof(Font, recs) == 32 && offsetof(Font, glyphs) == 40, "ABI Font fields");
 _Static_assert(sizeof(AudioStream) == 32, "ABI AudioStream");
-_Static_assert(offsetof(AudioStream, sampleRate) == 16 && offsetof(AudioStream, sampleSize) == 20 && offsetof(AudioStream, channels) == 24, "ABI AudioStream campos");
+_Static_assert(offsetof(AudioStream, sampleRate) == 16 && offsetof(AudioStream, sampleSize) == 20 && offsetof(AudioStream, channels) == 24, "ABI AudioStream fields");
 _Static_assert(sizeof(RenderTexture) == 44, "ABI RenderTexture");
-_Static_assert(offsetof(RenderTexture, texture) == 4 && offsetof(RenderTexture, depth) == 24, "ABI RenderTexture campos");
+_Static_assert(offsetof(RenderTexture, texture) == 4 && offsetof(RenderTexture, depth) == 24, "ABI RenderTexture fields");
 _Static_assert(sizeof(Color) == 4, "ABI Color");
-_Static_assert(sizeof(Vector2) == 8 && sizeof(Vector3) == 12 && sizeof(Vector4) == 16, "ABI vectores");
+_Static_assert(sizeof(Vector2) == 8 && sizeof(Vector3) == 12 && sizeof(Vector4) == 16, "ABI vectors");
 _Static_assert(sizeof(Matrix) == 64 && sizeof(Rectangle) == 16, "ABI Matrix/Rectangle");
 _Static_assert(sizeof(Camera3D) == 44 && offsetof(Camera3D, fovy) == 36 && offsetof(Camera3D, projection) == 40, "ABI Camera3D");
 _Static_assert(sizeof(Camera2D) == 24, "ABI Camera2D");
@@ -73,7 +73,7 @@ _Static_assert(sizeof(GuiStyleProp) == 8, "ABI GuiStyleProp");
 #endif
 
 // ---------------------------------------------------------------------------
-// Instancia única de ventana y dispositivo de audio (raylib usa estado global)
+// Single window and audio device instance (raylib uses global state)
 // ---------------------------------------------------------------------------
 
 static atomic_bool rp_window_active = false;
@@ -99,9 +99,9 @@ int rp_window_open(int width, int height, const char *title) {
 void rp_window_close(void) {
     if (atomic_exchange(&rp_window_active, false)) {
         CloseWindow();
-        // La API segura garantiza que no quedan guards vivos al cerrar la
-        // ventana; se limpian igualmente para no dejar estado obsoleto si el
-        // shim se usa desde código crudo.
+        // The safe API guarantees no live guards remain when closing the
+        // window; they are cleared anyway to avoid stale state if the
+        // shim is used from raw code.
         atomic_store(&rp_frame_active, false);
         atomic_store(&rp_texture_mode_active, false);
         atomic_store(&rp_mode3d_active, false);
@@ -128,7 +128,7 @@ void rp_audio_close(void) {
 }
 
 // ---------------------------------------------------------------------------
-// Guards de contexto: impiden anidar frames, modos de dibujo y fuente GUI
+// Context guards: prevent nesting frames, drawing modes, and GUI fonts
 // ---------------------------------------------------------------------------
 
 static int rp_begin_exclusive(atomic_bool *flag) {
@@ -206,7 +206,7 @@ void rp_gui_font_end(void) {
 }
 
 // ---------------------------------------------------------------------------
-// Cámara: operaciones por valor (evita raw<Camera3D> en los wrappers)
+// Camera: operations by value (avoids raw<Camera3D> in wrappers)
 // ---------------------------------------------------------------------------
 
 Vector3 rp_camera_forward(Camera3D camera) {
@@ -265,7 +265,7 @@ Matrix rp_camera_projection_matrix(Camera3D camera, float aspect) {
 }
 
 // ---------------------------------------------------------------------------
-// raymath: funciones con parámetros de salida convertidas a valores
+// raymath: functions with output parameters converted to values
 // ---------------------------------------------------------------------------
 
 Vector3 rp_raymath_vector3_orthonormalize_v1(Vector3 v1, Vector3 v2) {
@@ -317,7 +317,7 @@ Vector3 rp_raymath_matrix_decompose_scale(Matrix mat) {
 }
 
 // ---------------------------------------------------------------------------
-// Shaders: uniforms tipados sin exponer punteros
+// Shaders: typed uniforms without exposing pointers
 // ---------------------------------------------------------------------------
 
 int rp_shader_set_float(Shader shader, int locIndex, float value) {
@@ -363,12 +363,12 @@ int rp_shader_set_texture(Shader shader, int locIndex, Texture2D texture) {
 }
 
 // ---------------------------------------------------------------------------
-// Fuentes: codepoints UTF-8 sin exponer int*
+// Fonts: UTF-8 codepoints without exposing int*
 // ---------------------------------------------------------------------------
 
-// Decodifica un codepoint UTF-8 estricto. Devuelve -1 al final o si la
-// secuencia es inválida (bytes de continuación, overlong, surrogados o
-// codepoints fuera de U+10FFFF).
+// Decodes a strict UTF-8 codepoint. Returns -1 at the end or if the
+// sequence is invalid (continuation bytes, overlong, surrogates, or
+// codepoints outside U+10FFFF).
 static int rp_next_codepoint(const unsigned char *text, size_t len, size_t *pos, int *ok) {
     size_t i = *pos;
     if (i >= len) return -1;
@@ -414,7 +414,7 @@ Font rp_load_font_ex_utf8(const char *fileName, int fontSize, const char *utf8, 
         count++;
     }
     int *codepoints = NULL;
-    if (count > 1000000) return empty; // límite defensivo de codepoints
+    if (count > 1000000) return empty; // defensive codepoint limit
     if (count > 0) {
         codepoints = (int *)malloc(sizeof(int) * (size_t)count);
         if (codepoints == NULL) return empty;
@@ -431,7 +431,7 @@ Font rp_load_font_ex_utf8(const char *fileName, int fontSize, const char *utf8, 
 }
 
 // ---------------------------------------------------------------------------
-// Audio: copia propia para música en memoria y validación de UpdateAudioStream
+// Audio: own copy for in-memory music and validation of UpdateAudioStream
 // ---------------------------------------------------------------------------
 
 typedef struct RpMusicOwned {
@@ -509,7 +509,7 @@ int rp_audio_stream_validate(unsigned int sampleRate, unsigned int sampleSize, u
 }
 
 // ---------------------------------------------------------------------------
-// raygui: buffers acotados, tooltip copiado y estilo validado
+// raygui: bounded buffers, copied tooltip, and validated style
 // ---------------------------------------------------------------------------
 
 int rp_gui_text_box(Rectangle bounds, char *text, int textSize, bool editMode) {
@@ -564,14 +564,14 @@ void rp_gui_set_tooltip(const char *text) {
     free(old);
 }
 
-// Códigos de retorno de las cargas de estilo:
-//   1 = cargado, 0 = argumento/búfer inválido o no soportado,
-//   -1 = prohibido con with_font activo.
+// Return codes for style loads:
+//   1 = loaded, 0 = invalid or unsupported argument/buffer,
+//   -1 = forbidden while with_font is active.
 //
-// raygui 5.1 no valida longitudes ni ids al parsear .rgs: los ids fuera de
-// rango escriben fuera de guiStyle y los tamaños incoherentes leen fuera del
-// búfer. El shim valida y aplica las propiedades directamente con GuiSetStyle,
-// rechazando secciones de fuente personalizada (para eso está with_font).
+// raygui 5.1 does not validate lengths or ids when parsing .rgs: out-of-range
+// ids write outside guiStyle and inconsistent sizes read outside the
+// buffer. The shim validates and applies properties directly with GuiSetStyle,
+// rejecting custom font sections (use with_font for that).
 #define RP_MAX_STYLE_BYTES (4u * 1024u * 1024u)
 #define RP_MAX_STYLE_PROPERTIES 4096
 #define RP_GUI_MAX_CONTROLS 16
@@ -615,7 +615,7 @@ static int rp_gui_validate_binary_style(const unsigned char *data, size_t len) {
 
     int32_t fontDataSize = 0;
     memcpy(&fontDataSize, data + offset + propertiesBytes, sizeof(fontDataSize));
-    if (fontDataSize != 0) return 0; // fuente personalizada: usar with_font
+    if (fontDataSize != 0) return 0; // custom font: use with_font
     return 1;
 }
 
@@ -634,8 +634,8 @@ static void rp_gui_apply_binary_style(const unsigned char *data) {
     }
 }
 
-// Parsea una línea de .rgs de texto. Devuelve 1 si es una propiedad válida,
-// 0 si debe ignorarse y -1 si el archivo es inválido o usa una fuente.
+// Parses a line of text .rgs. Returns 1 if it is a valid property,
+// 0 if it should be ignored, and -1 if the file is invalid or uses a font.
 static int rp_gui_parse_text_line(const char *line, size_t length, RpStyleProperty *out) {
     while (length > 0 && (line[length - 1] == '\r' || line[length - 1] == '\n')) length--;
     size_t start = 0;
@@ -664,7 +664,7 @@ static int rp_gui_parse_text_line(const char *line, size_t length, RpStyleProper
         out->value = value;
         return 1;
     }
-    // 'f' carga fuentes desde el estilo; no se acepta en la capa segura.
+    // 'f' loads fonts from the style; it is not accepted in the safe layer.
     return -1;
 }
 
@@ -751,7 +751,7 @@ int rp_gui_load_style_from_memory(const char *data, size_t len) {
 }
 
 // ---------------------------------------------------------------------------
-// Imágenes: actualización de textura y copias seguras
+// Images: texture updates and safe copies
 // ---------------------------------------------------------------------------
 
 int rp_update_texture(Texture2D texture, Image image) {
@@ -764,7 +764,7 @@ int rp_update_texture(Texture2D texture, Image image) {
 }
 
 // ---------------------------------------------------------------------------
-// Materiales y mallas
+// Materials and meshes
 // ---------------------------------------------------------------------------
 
 #define RP_MATERIAL_MAP_COUNT 11
@@ -774,7 +774,7 @@ int rp_mesh_upload(Mesh *mesh, int dynamic) {
     if (mesh == NULL) return 0;
     if (mesh->vertexCount <= 0 || mesh->triangleCount < 0) return 0;
     if (mesh->vertices == NULL) return 0;
-    // En raylib 6.5 los generadores GenMesh* ya suben la malla a GPU.
+    // In raylib 6.5 the GenMesh* generators already upload the mesh to the GPU.
     if (mesh->vaoId != 0) return 1;
     UploadMesh(mesh, dynamic != 0);
     return mesh->vaoId != 0 ? 1 : 0;
@@ -796,8 +796,8 @@ void rp_draw_mesh(Mesh mesh, Material material, Matrix transform) {
 }
 
 // ---------------------------------------------------------------------------
-// Callbacks seguros: el shim conserva el puntero de nivel superior y ofrece
-// un trampolín C con firma escalar (sin punteros crudos para PenguScript).
+// Safe callbacks: the shim keeps the top-level pointer and provides
+// a C trampoline with a scalar signature (no raw pointers to PenguScript).
 // ---------------------------------------------------------------------------
 
 typedef void (*RpTraceCallback)(int, const char *);
@@ -833,8 +833,8 @@ void rp_trace_callback_clear(void) {
     }
 }
 
-// Un solo callback de stream activo a la vez: raylib no pasa contexto al
-// callback y el trampolín necesita saber cómo convertir el buffer.
+// Only one active stream callback at a time: raylib does not pass context to
+// the callback and the trampoline needs to know how to convert the buffer.
 static atomic_bool rp_audio_cb_active = false;
 static _Atomic(RpAudioSampleCallback) rp_audio_cb_fn = NULL;
 static int rp_audio_cb_sample_size = 0;
@@ -912,10 +912,10 @@ void rp_audio_stream_callback_clear(AudioStream stream) {
 }
 
 // ---------------------------------------------------------------------------
-// Registro opaco de imágenes. PenguScript comparte handles mediante
-// shared<ImageState> inmutable; el estado mutable (el struct Image) vive aquí
-// y se identifica con un entero opaco. Así dos copias del handle ven las
-// mismas mutaciones sin exponer punteros crudos.
+// Opaque image registry. PenguScript shares handles through an immutable
+// shared<ImageState>; mutable state (the Image struct) lives here and is
+// identified by an opaque integer. Thus two copies of the handle see the
+// same mutations without exposing raw pointers.
 // ---------------------------------------------------------------------------
 
 typedef struct RpImageEntry {
@@ -940,15 +940,15 @@ static RpImageEntry *rp_image_find_locked(uint64_t id) {
 uint64_t rp_image_register(Image image) {
     rp_mutex_lock(&rp_image_mutex);
     if (rp_image_count == rp_image_capacity) {
-        size_t nueva = rp_image_capacity == 0 ? 16 : rp_image_capacity * 2;
-        RpImageEntry *tmp = (RpImageEntry *)realloc(rp_images, nueva * sizeof(RpImageEntry));
+        size_t new_item = rp_image_capacity == 0 ? 16 : rp_image_capacity * 2;
+        RpImageEntry *tmp = (RpImageEntry *)realloc(rp_images, new_item * sizeof(RpImageEntry));
         if (tmp == NULL) {
             rp_mutex_unlock(&rp_image_mutex);
             if (IsImageValid(image)) UnloadImage(image);
             return 0;
         }
         rp_images = tmp;
-        rp_image_capacity = nueva;
+        rp_image_capacity = new_item;
     }
     uint64_t id = rp_image_next_id++;
     if (rp_image_next_id == 0) rp_image_next_id = 1;
@@ -1019,17 +1019,17 @@ Image rp_image_copy_value(uint64_t id) {
     return copy;
 }
 
-int rp_image_commit(uint64_t id, Image nueva) {
-    if (!IsImageValid(nueva)) return 0;
+int rp_image_commit(uint64_t id, Image new_item) {
+    if (!IsImageValid(new_item)) return 0;
     rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     if (entry == NULL) {
         rp_mutex_unlock(&rp_image_mutex);
-        UnloadImage(nueva);
+        UnloadImage(new_item);
         return 0;
     }
     if (IsImageValid(entry->image)) UnloadImage(entry->image);
-    entry->image = nueva;
+    entry->image = new_item;
     rp_mutex_unlock(&rp_image_mutex);
     return 1;
 }
@@ -1061,8 +1061,8 @@ int rp_update_texture_from_image(Texture2D texture, uint64_t image_id) {
 }
 
 // ---------------------------------------------------------------------------
-// Registros opacos de materiales y modelos (mismo motivo que las imágenes:
-// el estado mutable no puede vivir en un shared<MaterialState> inmutable).
+// Opaque material and model registries (same reason as images:
+// mutable state cannot live in an immutable shared<MaterialState>).
 // ---------------------------------------------------------------------------
 
 typedef struct RpMaterialEntry {
@@ -1087,15 +1087,15 @@ static RpMaterialEntry *rp_material_find_locked(uint64_t id) {
 uint64_t rp_material_register(Material material) {
     rp_mutex_lock(&rp_material_mutex);
     if (rp_material_count == rp_material_capacity) {
-        size_t nueva = rp_material_capacity == 0 ? 8 : rp_material_capacity * 2;
-        RpMaterialEntry *tmp = (RpMaterialEntry *)realloc(rp_materials, nueva * sizeof(RpMaterialEntry));
+        size_t new_item = rp_material_capacity == 0 ? 8 : rp_material_capacity * 2;
+        RpMaterialEntry *tmp = (RpMaterialEntry *)realloc(rp_materials, new_item * sizeof(RpMaterialEntry));
         if (tmp == NULL) {
             rp_mutex_unlock(&rp_material_mutex);
             if (IsMaterialValid(material)) UnloadMaterial(material);
             return 0;
         }
         rp_materials = tmp;
-        rp_material_capacity = nueva;
+        rp_material_capacity = new_item;
     }
     uint64_t id = rp_material_next_id++;
     if (rp_material_next_id == 0) rp_material_next_id = 1;
@@ -1196,8 +1196,8 @@ float rp_material_get_param(uint64_t id, int index) {
 
 static void rp_material_detach_owned(Material *material) {
     if (material == NULL) return;
-    // Los mapas y el shader pertenecen a handles PenguScript; UnloadMaterial
-    // solo debe liberar la estructura maps del material.
+    // Maps and shader belong to PenguScript handles; UnloadMaterial
+    // should only free the material's maps array.
     material->shader.id = rlGetShaderIdDefault();
     if (material->maps != NULL) {
         for (int i = 0; i < RP_MATERIAL_MAP_COUNT; i++) {
@@ -1242,15 +1242,15 @@ static RpModelEntry *rp_model_find_locked(uint64_t id) {
 uint64_t rp_model_register(Model model) {
     rp_mutex_lock(&rp_model_mutex);
     if (rp_model_count == rp_model_capacity) {
-        size_t nueva = rp_model_capacity == 0 ? 8 : rp_model_capacity * 2;
-        RpModelEntry *tmp = (RpModelEntry *)realloc(rp_models, nueva * sizeof(RpModelEntry));
+        size_t new_item = rp_model_capacity == 0 ? 8 : rp_model_capacity * 2;
+        RpModelEntry *tmp = (RpModelEntry *)realloc(rp_models, new_item * sizeof(RpModelEntry));
         if (tmp == NULL) {
             rp_mutex_unlock(&rp_model_mutex);
             if (IsModelValid(model)) UnloadModel(model);
             return 0;
         }
         rp_models = tmp;
-        rp_model_capacity = nueva;
+        rp_model_capacity = new_item;
     }
     uint64_t id = rp_model_next_id++;
     if (rp_model_next_id == 0) rp_model_next_id = 1;
@@ -1385,7 +1385,7 @@ void rp_model_release(uint64_t id) {
 }
 
 // ---------------------------------------------------------------------------
-// Ventana configurada y guards 2D/blend/scissor
+// Configured window and 2D/blend/scissor guards
 // ---------------------------------------------------------------------------
 
 int rp_window_open_config(int width, int height, const char *title, unsigned int flags, int exitKey) {
@@ -1434,7 +1434,7 @@ void rp_scissor_end(void) {
     if (atomic_exchange(&rp_scissor_active, false)) EndScissorMode();
 }
 
-// Portapapeles de imagen usando el registro opaco de imágenes.
+// Image clipboard using the opaque image registry.
 int rp_clipboard_set_image(uint64_t image_id) {
     rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
@@ -1538,7 +1538,7 @@ int rp_window_set_icon(uint64_t image_id) {
 }
 
 // ---------------------------------------------------------------------------
-// Animaciones de modelos: registro RAII sobre LoadModelAnimations.
+// Model animations: RAII registry over LoadModelAnimations.
 // ---------------------------------------------------------------------------
 
 typedef struct RpAnimSetEntry {
@@ -1568,15 +1568,15 @@ uint64_t rp_model_animations_load(const char *fileName) {
     if (animations == NULL || count <= 0) return 0;
     rp_mutex_lock(&rp_anim_mutex);
     if (rp_anim_count == rp_anim_capacity) {
-        size_t nueva = rp_anim_capacity == 0 ? 4 : rp_anim_capacity * 2;
-        RpAnimSetEntry *tmp = (RpAnimSetEntry *)realloc(rp_anim_sets, nueva * sizeof(RpAnimSetEntry));
+        size_t new_item = rp_anim_capacity == 0 ? 4 : rp_anim_capacity * 2;
+        RpAnimSetEntry *tmp = (RpAnimSetEntry *)realloc(rp_anim_sets, new_item * sizeof(RpAnimSetEntry));
         if (tmp == NULL) {
             rp_mutex_unlock(&rp_anim_mutex);
             UnloadModelAnimations(animations, count);
             return 0;
         }
         rp_anim_sets = tmp;
-        rp_anim_capacity = nueva;
+        rp_anim_capacity = new_item;
     }
     uint64_t id = rp_anim_next_id++;
     if (rp_anim_next_id == 0) rp_anim_next_id = 1;
@@ -1693,8 +1693,8 @@ int rp_model_animation_update_ex(uint64_t modelId, uint64_t animId, int indexA, 
     return ok;
 }
 
-// Procesadores PCM float32 estéreo (raylib entrega el buffer mezclado en
-// float32 con los canales del dispositivo).
+// Stereo float32 PCM processors (raylib delivers the buffer mixed in
+// float32 with the device's channels).
 static atomic_bool rp_audio_proc_active = false;
 static _Atomic(RpAudioSampleCallback) rp_audio_proc_fn = NULL;
 
@@ -1774,7 +1774,7 @@ void rp_save_file_text_callback_clear(void) {
 }
 
 // ---------------------------------------------------------------------------
-// Shaders: arrays de uniforms tipados.
+// Shaders: typed uniform arrays.
 // ---------------------------------------------------------------------------
 
 int rp_shader_set_array_float(Shader shader, int locIndex, const float *values, int count) {
@@ -1813,7 +1813,7 @@ void rp_draw_mesh_instanced(Mesh mesh, Material material, const Matrix *transfor
 }
 
 // ---------------------------------------------------------------------------
-// Acceso a arrays de color y bytes de imagen sin exponer punteros a Pengu.
+// Access to color arrays and image bytes without exposing pointers to Pengu.
 // ---------------------------------------------------------------------------
 
 Color rp_color_array_get(const Color *colors, int index) {
@@ -1863,8 +1863,8 @@ Color rp_image_color_at(uint64_t id, int index) {
     return result;
 }
 
-// Reloj monotónico y espera independientes de GLFW: GetTime/WaitTime de
-// raylib usan glfwGetTime() y quedan congelados si no hay ventana inicializada.
+// Monotonic clock and wait independent of GLFW: raylib's GetTime/WaitTime
+// use glfwGetTime() and remain frozen if no window is initialized.
 double rp_time_now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);

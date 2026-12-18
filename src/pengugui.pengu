@@ -1,9 +1,9 @@
--- Capa extendida segura de raygui.
+-- Safe extended layer for raygui.
 --
--- Requiere un `FrameGuard` activo en todas las operaciones que dibujan o
--- consultan estado de raygui. Esto ata las llamadas a la ventana/contexto
--- gráfico y evita usar raygui fuera de un frame. La API pública no expone
--- `raw<T>` ni exige `unsafe`.
+-- Requires an active `FrameGuard` for every operation that draws or queries
+-- raygui state. This ties calls to the window/graphics context and prevents
+-- using raygui outside a frame. The public API exposes no `raw<T>` and does
+-- not require `unsafe`.
 
 realm pengugui
 
@@ -20,42 +20,42 @@ const RESULT_PRESSED: int = 1
 const RESULT_CHANGED: int = 2
 const RESULT_TAB_CLOSE: int = 4
 
-is_pressed = (resultado: int) -> bool
-  (resultado & RESULT_PRESSED) != 0
+is_pressed = (result: int) -> bool
+  (result & RESULT_PRESSED) != 0
 
-is_changed = (resultado: int) -> bool
-  (resultado & RESULT_CHANGED) != 0
+is_changed = (result: int) -> bool
+  (result & RESULT_CHANGED) != 0
 
-is_tab_close = (resultado: int) -> bool
-  (resultado & RESULT_TAB_CLOSE) != 0
+is_tab_close = (result: int) -> bool
+  (result & RESULT_TAB_CLOSE) != 0
 
 -- ===========================================================================
--- Entrada de texto
+-- Text input
 -- ===========================================================================
 
--- Buffer mutable para controles de texto de raygui. `max_len` es el número
--- máximo de bytes escritos por raygui, incluido el terminador NUL, y se
--- mantiene como capacidad fija del buffer tras `set`/`clear`.
+-- Mutable buffer for raygui text controls. `max_len` is the maximum number
+-- of bytes written by raygui, including the NUL terminator, and remains the
+-- fixed buffer capacity across `set`/`clear`.
 rune TextInput
   private _buffer: ffi::CString
   private _max_len: int
 
-  private constructor(texto: string, max_len: int)
+  private constructor(text: string, max_len: int)
     if max_len <= 0
-      assert::fail("TextInput necesita max_len mayor que cero")
-    if #texto >= max_len
-      assert::fail("el texto inicial no cabe en max_len (incluido el NUL)")
-    @_buffer = ffi::cstring(texto, size_t::from(max_len))
+      assert::fail("TextInput needs max_len greater than zero")
+    if #text >= max_len
+      assert::fail("initial text does not fit in max_len (including the NUL)")
+    @_buffer = ffi::cstring(text, size_t::from(max_len))
     @_max_len = max_len
 
 enchanting TextInput
   text = -> string
     @_buffer.text()
 
-  mut set = (texto: string) -> void
-    if #texto >= @_max_len
-      assert::fail("TextInput.set: el texto no cabe en max_len (incluido el NUL)")
-    @_buffer = ffi::cstring(texto, size_t::from(@_max_len))
+  mut set = (text: string) -> void
+    if #text >= @_max_len
+      assert::fail("TextInput.set: text does not fit in max_len (including the NUL)")
+    @_buffer = ffi::cstring(text, size_t::from(@_max_len))
 
   mut clear = -> void
     @_buffer = ffi::cstring("", size_t::from(@_max_len))
@@ -72,261 +72,261 @@ enchanting TextInput
   is_empty = -> bool
     @.text().is_empty()
 
-  -- `GuiTextBox`. El límite `max_len` se pasa a raygui y el shim garantiza NUL.
-  mut textbox = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, edit_mode: bool = true) -> int
+  -- `GuiTextBox`. The `max_len` limit is passed to raygui and the shim guarantees NUL.
+  mut textbox = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, edit_mode: bool = true) -> int
     mut local = @_buffer
-    resultado = unsafe
+    result = unsafe
       rlx::rp_gui_text_box(bounds, local.ptr(), @_max_len, edit_mode)
     @_buffer = local
-    resultado
+    result
 
-  mut textbox_readonly = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle) -> int
-    @textbox(marco, bounds, false)
+  mut textbox_readonly = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle) -> int
+    @textbox(frame, bounds, false)
 
-  -- `GuiValueBoxFloat`: el shim usa un temporal acotado (raygui escribe hasta
-  -- 32 caracteres) y copia el resultado de vuelta sin superar `max_len`.
-  mut value_box_float = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut valor: float, edit_mode: bool = true) -> int
+  -- `GuiValueBoxFloat`: the shim uses a bounded temporary (raygui writes up to
+  -- 32 characters) and copies the result back without exceeding `max_len`.
+  mut value_box_float = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut value: float, edit_mode: bool = true) -> int
     mut local = @_buffer
-    mut numero = valor
-    resultado = unsafe
-      rlx::rp_gui_value_box_float(bounds, texto, local.ptr(), @_max_len, raw<float>(ref(numero)), edit_mode)
+    mut number = value
+    result = unsafe
+      rlx::rp_gui_value_box_float(bounds, text, local.ptr(), @_max_len, raw<float>(ref(number)), edit_mode)
     @_buffer = local
-    valor = numero
-    resultado
+    value = number
+    result
 
-  -- `GuiTextInputBox`: diálogo modal con botones y texto opcionalmente oculto.
-  mut input_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, titulo: string, mensaje: string, texto_boton: string, mut boton_activo: int, mut ver_secreto: bool) -> int
+  -- `GuiTextInputBox`: modal dialog with buttons and optionally hidden text.
+  mut input_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, title: string, message: string, button_text: string, mut active_button: int, mut show_secret: bool) -> int
     mut local = @_buffer
-    resultado = unsafe
-      rlx::rp_gui_text_input_box(bounds, titulo, mensaje, local.ptr(), @_max_len, texto_boton, raw<int>(ref(boton_activo)), raw<bool>(ref(ver_secreto)))
+    result = unsafe
+      rlx::rp_gui_text_input_box(bounds, title, message, local.ptr(), @_max_len, button_text, raw<int>(ref(active_button)), raw<bool>(ref(show_secret)))
     @_buffer = local
-    resultado
+    result
 
-text_input = (texto: string = "", max_len: int = 256) -> TextInput
-  TextInput(texto, max_len)
+text_input = (text: string = "", max_len: int = 256) -> TextInput
+  TextInput(text, max_len)
 
 -- ===========================================================================
--- Estilos e iconos
+-- Styles and icons
 -- ===========================================================================
 
-set_control_style = (marco: ref<ext::FrameGuard>, control: gui::GuiControl, property: gui::GuiControlProperty, valor: int) -> void
+set_control_style = (frame: ref<ext::FrameGuard>, control: gui::GuiControl, property: gui::GuiControlProperty, value: int) -> void
   unsafe
-    gui::GuiSetStyle(control as int, property as int, valor)
+    gui::GuiSetStyle(control as int, property as int, value)
 
-get_control_style = (marco: ref<ext::FrameGuard>, control: gui::GuiControl, property: gui::GuiControlProperty) -> int
+get_control_style = (frame: ref<ext::FrameGuard>, control: gui::GuiControl, property: gui::GuiControlProperty) -> int
   unsafe
     gui::GuiGetStyle(control as int, property as int)
 
-set_default_style = (marco: ref<ext::FrameGuard>, property: gui::GuiDefaultProperty, valor: int) -> void
+set_default_style = (frame: ref<ext::FrameGuard>, property: gui::GuiDefaultProperty, value: int) -> void
   unsafe
-    gui::GuiSetStyle(0, property as int, valor)
+    gui::GuiSetStyle(0, property as int, value)
 
-get_default_style = (marco: ref<ext::FrameGuard>, property: gui::GuiDefaultProperty) -> int
+get_default_style = (frame: ref<ext::FrameGuard>, property: gui::GuiDefaultProperty) -> int
   unsafe
     gui::GuiGetStyle(0, property as int)
 
-set_alpha = (marco: ref<ext::FrameGuard>, alpha: float) -> void
+set_alpha = (frame: ref<ext::FrameGuard>, alpha: float) -> void
   if not float::is_finite(alpha)
-    assert::fail("pengugui::set_alpha necesita un alpha finito")
+    assert::fail("pengugui::set_alpha needs a finite alpha")
   if alpha < float::from(0.0) or alpha > float::from(1.0)
-    assert::fail("pengugui::set_alpha necesita alpha entre 0 y 1")
+    assert::fail("pengugui::set_alpha needs alpha between 0 and 1")
   unsafe
     gui::GuiSetAlpha(alpha)
 
-set_state = (marco: ref<ext::FrameGuard>, estado: gui::GuiState) -> void
+set_state = (frame: ref<ext::FrameGuard>, state: gui::GuiState) -> void
   unsafe
-    gui::GuiSetState(estado as int)
+    gui::GuiSetState(state as int)
 
-get_state = (marco: ref<ext::FrameGuard>) -> int
+get_state = (frame: ref<ext::FrameGuard>) -> int
   unsafe
     gui::GuiGetState()
 
-enable = (marco: ref<ext::FrameGuard>) -> void
+enable = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiEnable()
 
-disable = (marco: ref<ext::FrameGuard>) -> void
+disable = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiDisable()
 
-lock = (marco: ref<ext::FrameGuard>) -> void
+lock = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiLock()
 
-unlock = (marco: ref<ext::FrameGuard>) -> void
+unlock = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiUnlock()
 
-is_locked = (marco: ref<ext::FrameGuard>) -> bool
+is_locked = (frame: ref<ext::FrameGuard>) -> bool
   unsafe
     gui::GuiIsLocked()
 
-set_tooltip = (marco: ref<ext::FrameGuard>, texto: string) -> void
+set_tooltip = (frame: ref<ext::FrameGuard>, text: string) -> void
   unsafe
-    rlx::rp_gui_set_tooltip(texto)
+    rlx::rp_gui_set_tooltip(text)
 
-enable_tooltip = (marco: ref<ext::FrameGuard>) -> void
+enable_tooltip = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiEnableTooltip()
 
-disable_tooltip = (marco: ref<ext::FrameGuard>) -> void
+disable_tooltip = (frame: ref<ext::FrameGuard>) -> void
   unsafe
     gui::GuiDisableTooltip()
 
-set_icon_scale = (marco: ref<ext::FrameGuard>, escala: int) -> void
-  if escala <= 0
-    assert::fail("pengugui::set_icon_scale necesita escala positiva")
+set_icon_scale = (frame: ref<ext::FrameGuard>, scale: int) -> void
+  if scale <= 0
+    assert::fail("pengugui::set_icon_scale needs a positive scale")
   unsafe
-    gui::GuiSetIconScale(escala)
+    gui::GuiSetIconScale(scale)
 
-icon_text = (marco: ref<ext::FrameGuard>, icono: gui::GuiIconName, texto: string) -> string
+icon_text = (frame: ref<ext::FrameGuard>, icon: gui::GuiIconName, text: string) -> string
   unsafe
-    gui::GuiIconText(icono as int, texto)
+    gui::GuiIconText(icon as int, text)
 
-draw_icon = (marco: ref<ext::FrameGuard>, icono: gui::GuiIconName, x: int, y: int, tamano_pixel: int, color: rl::Color) -> void
-  if tamano_pixel <= 0
-    assert::fail("pengugui::draw_icon necesita tamano_pixel positivo")
+draw_icon = (frame: ref<ext::FrameGuard>, icon: gui::GuiIconName, x: int, y: int, pixel_size: int, color: rl::Color) -> void
+  if pixel_size <= 0
+    assert::fail("pengugui::draw_icon needs a positive pixel_size")
   unsafe
-    gui::GuiDrawIcon(icono as int, x, y, tamano_pixel, color)
+    gui::GuiDrawIcon(icon as int, x, y, pixel_size, color)
 
-get_text_width = (marco: ref<ext::FrameGuard>, texto: string) -> int
+get_text_width = (frame: ref<ext::FrameGuard>, text: string) -> int
   unsafe
-    gui::GuiGetTextWidth(texto)
+    gui::GuiGetTextWidth(text)
 
-load_style = (marco: ref<ext::FrameGuard>, ruta: string) -> bool
-  if ruta.is_empty()
-    assert::fail("pengugui::load_style necesita una ruta")
-  mut cargado: int = 0
+load_style = (frame: ref<ext::FrameGuard>, path: string) -> bool
+  if path.is_empty()
+    assert::fail("pengugui::load_style needs a path")
+  mut loaded: int = 0
   unsafe
-    cargado = rlx::rp_gui_load_style(ruta)
-  if cargado < 0
-    assert::fail("pengugui::load_style no puede cambiar el estilo con with_font activo")
-  cargado != 0
+    loaded = rlx::rp_gui_load_style(path)
+  if loaded < 0
+    assert::fail("pengugui::load_style cannot change style while with_font is active")
+  loaded != 0
 
-load_style_default = (marco: ref<ext::FrameGuard>) -> void
-  mut cargado: int = 0
+load_style_default = (frame: ref<ext::FrameGuard>) -> void
+  mut loaded: int = 0
   unsafe
-    cargado = rlx::rp_gui_load_style_default()
-  if cargado < 0
-    assert::fail("pengugui::load_style_default no puede cambiar el estilo con with_font activo")
+    loaded = rlx::rp_gui_load_style_default()
+  if loaded < 0
+    assert::fail("pengugui::load_style_default cannot change style while with_font is active")
 
--- Carga un estilo binario `.rgs` desde memoria. Devuelve `false` si el búfer
--- es demasiado corto o no empieza por la firma `rGS `. El contenido de la
--- cabecera y del parser nativo de raygui se considera frontera no confiable.
-load_style_from_memory = (marco: ref<ext::FrameGuard>, datos: string) -> bool
-  if #datos < size_t::from(12) or #datos > size_t::from(2147483647)
+-- Loads a binary `.rgs` style from memory. Returns `false` if the buffer is
+-- too short or does not start with the `rGS ` signature. The contents of the
+-- header and raygui's native parser are treated as an untrusted boundary.
+load_style_from_memory = (frame: ref<ext::FrameGuard>, data: string) -> bool
+  if #data < size_t::from(12) or #data > size_t::from(2147483647)
     return false
-  resultado = unsafe
-    rlx::rp_gui_load_style_from_memory(datos, #datos)
-  if resultado < 0
-    assert::fail("pengugui::load_style_from_memory no puede cambiar el estilo con with_font activo")
-  resultado != 0
+  result = unsafe
+    rlx::rp_gui_load_style_from_memory(data, #data)
+  if result < 0
+    assert::fail("pengugui::load_style_from_memory cannot change style while with_font is active")
+  result != 0
 
 -- ===========================================================================
--- Controles comunes
+-- Common controls
 -- ===========================================================================
 
-label = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+label = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiLabel(bounds, texto)
+    gui::GuiLabel(bounds, text)
 
-button = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+button = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiButton(bounds, texto)
+    gui::GuiButton(bounds, text)
 
-label_button = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+label_button = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiLabelButton(bounds, texto)
+    gui::GuiLabelButton(bounds, text)
 
-toggle = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut activo: bool) -> int
+toggle = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut active: bool) -> int
   unsafe
-    gui::GuiToggle(bounds, texto, raw<bool>(ref(activo)))
+    gui::GuiToggle(bounds, text, raw<bool>(ref(active)))
 
-checkbox = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut marcado: bool) -> int
+checkbox = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut checked: bool) -> int
   unsafe
-    gui::GuiCheckBox(bounds, texto, raw<bool>(ref(marcado)))
+    gui::GuiCheckBox(bounds, text, raw<bool>(ref(checked)))
 
-combo_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut activo: int) -> int
+combo_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut active: int) -> int
   unsafe
-    gui::GuiComboBox(bounds, texto, raw<int>(ref(activo)))
+    gui::GuiComboBox(bounds, text, raw<int>(ref(active)))
 
-value_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut valor: int, minimo: int, maximo: int, edit_mode: bool = false) -> int
+value_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut value: int, min: int, max: int, edit_mode: bool = false) -> int
   unsafe
-    gui::GuiValueBox(bounds, texto, raw<int>(ref(valor)), minimo, maximo, edit_mode)
+    gui::GuiValueBox(bounds, text, raw<int>(ref(value)), min, max, edit_mode)
 
-spinner = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut valor: int, minimo: int, maximo: int, edit_mode: bool = false) -> int
+spinner = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut value: int, min: int, max: int, edit_mode: bool = false) -> int
   unsafe
-    gui::GuiSpinner(bounds, texto, raw<int>(ref(valor)), minimo, maximo, edit_mode)
+    gui::GuiSpinner(bounds, text, raw<int>(ref(value)), min, max, edit_mode)
 
-slider = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, izquierda: string, derecha: string, mut valor: float, minimo: float, maximo: float) -> int
+slider = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, left: string, right: string, mut value: float, min: float, max: float) -> int
   unsafe
-    gui::GuiSlider(bounds, izquierda, derecha, raw<float>(ref(valor)), minimo, maximo)
+    gui::GuiSlider(bounds, left, right, raw<float>(ref(value)), min, max)
 
-slider_bar = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, izquierda: string, derecha: string, mut valor: float, minimo: float, maximo: float) -> int
+slider_bar = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, left: string, right: string, mut value: float, min: float, max: float) -> int
   unsafe
-    gui::GuiSliderBar(bounds, izquierda, derecha, raw<float>(ref(valor)), minimo, maximo)
+    gui::GuiSliderBar(bounds, left, right, raw<float>(ref(value)), min, max)
 
-progress_bar = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, izquierda: string, derecha: string, valor: float, minimo: float, maximo: float) -> int
-  mut actual = valor
+progress_bar = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, left: string, right: string, value: float, min: float, max: float) -> int
+  mut current = value
   unsafe
-    gui::GuiProgressBar(bounds, izquierda, derecha, raw<float>(ref(actual)), minimo, maximo)
+    gui::GuiProgressBar(bounds, left, right, raw<float>(ref(current)), min, max)
 
-status_bar = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+status_bar = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiStatusBar(bounds, texto)
+    gui::GuiStatusBar(bounds, text)
 
-panel = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+panel = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiPanel(bounds, texto)
+    gui::GuiPanel(bounds, text)
 
-group_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+group_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiGroupBox(bounds, texto)
+    gui::GuiGroupBox(bounds, text)
 
-line = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+line = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiLine(bounds, texto)
+    gui::GuiLine(bounds, text)
 
-window_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, titulo: string) -> int
+window_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, title: string) -> int
   unsafe
-    gui::GuiWindowBox(bounds, titulo)
+    gui::GuiWindowBox(bounds, title)
 
-dummy_rec = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string) -> int
+dummy_rec = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
-    gui::GuiDummyRec(bounds, texto)
+    gui::GuiDummyRec(bounds, text)
 
-list_view = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut scroll: int, mut activo: int) -> int
+list_view = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut scroll: int, mut active: int) -> int
   unsafe
-    gui::GuiListView(bounds, texto, raw<int>(ref(scroll)), raw<int>(ref(activo)))
+    gui::GuiListView(bounds, text, raw<int>(ref(scroll)), raw<int>(ref(active)))
 
-tab_bar = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut scroll: int, mut activo: int) -> int
+tab_bar = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut scroll: int, mut active: int) -> int
   unsafe
-    gui::GuiTabBar(bounds, texto, raw<int>(ref(scroll)), raw<int>(ref(activo)))
+    gui::GuiTabBar(bounds, text, raw<int>(ref(scroll)), raw<int>(ref(active)))
 
-message_box = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, titulo: string, mensaje: string, texto_botones: string, mut boton_activo: int) -> int
+message_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, title: string, message: string, button_texts: string, mut active_button: int) -> int
   unsafe
-    gui::GuiMessageBox(bounds, titulo, mensaje, texto_botones, raw<int>(ref(boton_activo)))
+    gui::GuiMessageBox(bounds, title, message, button_texts, raw<int>(ref(active_button)))
 
-color_picker = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut color: rl::Color) -> int
+color_picker = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut color: rl::Color) -> int
   unsafe
-    gui::GuiColorPicker(bounds, texto, raw<rl::Color>(ref(color)))
+    gui::GuiColorPicker(bounds, text, raw<rl::Color>(ref(color)))
 
-color_panel = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut color: rl::Color) -> int
+color_panel = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut color: rl::Color) -> int
   unsafe
-    gui::GuiColorPanel(bounds, texto, raw<rl::Color>(ref(color)))
+    gui::GuiColorPanel(bounds, text, raw<rl::Color>(ref(color)))
 
-color_bar_alpha = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut alpha: float) -> int
+color_bar_alpha = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut alpha: float) -> int
   unsafe
-    gui::GuiColorBarAlpha(bounds, texto, raw<float>(ref(alpha)))
+    gui::GuiColorBarAlpha(bounds, text, raw<float>(ref(alpha)))
 
-color_bar_hue = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut hue: float) -> int
+color_bar_hue = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut hue: float) -> int
   unsafe
-    gui::GuiColorBarHue(bounds, texto, raw<float>(ref(hue)))
+    gui::GuiColorBarHue(bounds, text, raw<float>(ref(hue)))
 
-color_picker_hsv = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut color: rl::Vector3) -> int
+color_picker_hsv = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut color: rl::Vector3) -> int
   unsafe
-    gui::GuiColorPickerHSV(bounds, texto, raw<rl::Vector3>(ref(color)))
+    gui::GuiColorPickerHSV(bounds, text, raw<rl::Vector3>(ref(color)))
 
-color_panel_hsv = (marco: ref<ext::FrameGuard>, bounds: rl::Rectangle, texto: string, mut color: rl::Vector3) -> int
+color_panel_hsv = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut color: rl::Vector3) -> int
   unsafe
-    gui::GuiColorPanelHSV(bounds, texto, raw<rl::Vector3>(ref(color)))
+    gui::GuiColorPanelHSV(bounds, text, raw<rl::Vector3>(ref(color)))
