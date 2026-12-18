@@ -8,9 +8,11 @@ description = "PenguScript bindings for raylib, raymath, rcamera, rlgl and raygu
 license = "Zlib"
 
 # raylib y raygui se vendorizan y compilan desde fuente con las fuentes
-# nativas del proyecto; no se necesitan archivos .a ni enlaces symbolicos
-# locales. En Linux hacen falta las cabeceras de desarrollo de OpenGL/X11.
+# nativas del proyecto. Cada plataforma declara sus defines, fuentes y
+# librerías; [native] raíz se ignora en builds cruzados.
 [native]
+
+[native.linux]
 c_sources = [
   "native/src/rcore_impl.c",
   "native/src/rshapes_impl.c",
@@ -27,7 +29,92 @@ include_dirs = [
   "vendor/raylib/src/external/glfw/include",
   "vendor/raygui",
 ]
+defines = ["PLATFORM_DESKTOP_GLFW", "_GLFW_X11", "GRAPHICS_API_OPENGL_33"]
 links = ["GL", "m", "pthread", "dl", "rt", "X11", "Xrandr", "Xinerama", "Xcursor", "Xi"]
+
+[native.windows]
+c_sources = [
+  "native/src/rcore_impl.c",
+  "native/src/rshapes_impl.c",
+  "native/src/rtextures_impl.c",
+  "native/src/rtext_impl.c",
+  "native/src/rmodels_impl.c",
+  "native/src/raudio_impl.c",
+  "native/src/rglfw_impl.c",
+  "native/src/raygui_impl.c",
+  "native/src/raylib_pengu_extra.c",
+]
+include_dirs = [
+  "vendor/raylib/src",
+  "vendor/raylib/src/external/glfw/include",
+  "vendor/raygui",
+]
+defines = ["PLATFORM_DESKTOP_GLFW", "_GLFW_WIN32", "GRAPHICS_API_OPENGL_33", "UNICODE"]
+links = ["opengl32", "gdi32", "winmm"]
+
+[native.macos]
+c_sources = [
+  "native/src/rcore_impl.c",
+  "native/src/rshapes_impl.c",
+  "native/src/rtextures_impl.c",
+  "native/src/rtext_impl.c",
+  "native/src/rmodels_impl.c",
+  "native/src/raudio_impl.c",
+  "native/src/raygui_impl.c",
+  "native/src/raylib_pengu_extra.c",
+]
+objc_sources = ["native/src/rglfw_impl.c"]
+include_dirs = [
+  "vendor/raylib/src",
+  "vendor/raylib/src/external/glfw/include",
+  "vendor/raygui",
+]
+defines = ["PLATFORM_DESKTOP_GLFW", "_GLFW_COCOA", "GRAPHICS_API_OPENGL_33"]
+frameworks = ["OpenGL", "Cocoa", "IOKit", "CoreAudio", "CoreVideo", "QuartzCore"]
+
+[native.android]
+c_sources = [
+  "native/src/rcore_impl.c",
+  "native/src/rshapes_impl.c",
+  "native/src/rtextures_impl.c",
+  "native/src/rtext_impl.c",
+  "native/src/rmodels_impl.c",
+  "native/src/raudio_impl.c",
+  "native/src/raygui_impl.c",
+  "native/src/raylib_pengu_extra.c",
+]
+include_dirs = [
+  "vendor/raylib/src",
+  "vendor/raygui",
+]
+defines = ["PLATFORM_ANDROID", "GRAPHICS_API_OPENGL_ES2"]
+links = ["android", "log", "EGL", "GLESv2", "OpenSLES", "m", "dl"]
+link_args = ["-Wl,--wrap=fopen"]
+
+[native.emscripten]
+c_sources = [
+  "native/src/rcore_impl.c",
+  "native/src/rshapes_impl.c",
+  "native/src/rtextures_impl.c",
+  "native/src/rtext_impl.c",
+  "native/src/rmodels_impl.c",
+  "native/src/raudio_impl.c",
+  "native/src/raygui_impl.c",
+  "native/src/raylib_pengu_extra.c",
+]
+include_dirs = [
+  "vendor/raylib/src",
+  "vendor/raygui",
+]
+defines = ["PLATFORM_WEB", "GRAPHICS_API_OPENGL_ES2"]
+cflags = ["-sUSE_GLFW=3"]
+link_args = ["-sUSE_GLFW=3", "-sASYNCIFY", "-sEXPORTED_RUNTIME_METHODS=ccall"]
+
+[android]
+package = "apk"
+application_id = "org.pengu.raylib"
+label = "PenguScript Raylib"
+orientation = "landscape"
 
 [binding]
 

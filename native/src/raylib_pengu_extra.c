@@ -4,8 +4,14 @@
 // los punteros temporales, los búferes acotados y los guards globales de
 // ventana/audio en C. Solo se usan desde los wrappers seguros.
 #include <limits.h>
-#include <pthread.h>
 #include <stdatomic.h>
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__) && !defined(__EMSCRIPTEN_THREADS__)
+// Sin hilos: los locks son no-op.
+#else
+#include <pthread.h>
+#endif
 #include <stdarg.h>
 #include <time.h>
 #include <stdint.h>
@@ -21,10 +27,28 @@
 
 #include <stddef.h>
 
-// Comprobación ABI de LP64 Linux usada por los bindings generados. El C shim
+#if defined(_WIN32)
+typedef SRWLOCK rp_mutex_t;
+#define RP_MUTEX_INITIALIZER SRWLOCK_INIT
+#define rp_mutex_lock(m) AcquireSRWLockExclusive(m)
+#define rp_mutex_unlock(m) ReleaseSRWLockExclusive(m)
+#elif defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__) && !defined(__EMSCRIPTEN_THREADS__)
+typedef int rp_mutex_t;
+#define RP_MUTEX_INITIALIZER 0
+#define rp_mutex_lock(m) ((void)(m))
+#define rp_mutex_unlock(m) ((void)(m))
+#else
+typedef pthread_mutex_t rp_mutex_t;
+#define RP_MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
+#define rp_mutex_lock(m) pthread_mutex_lock(m)
+#define rp_mutex_unlock(m) pthread_mutex_unlock(m)
+#endif
+
+// Comprobación ABI en plataformas de 64 bits (LP64 y LLP64) usadas por los
+// bindings generados. Las plataformas de 32 bits no comparten estos tamaños. El C shim
 // cruza estas estructuras por valor: si una cabecera cambia el layout, falla
 // aquí en tiempo de compilación.
-#if defined(__linux__) && defined(__x86_64__)
+#if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__) || defined(_WIN32) || defined(__EMSCRIPTEN__)) && (defined(__x86_64__) || defined(__aarch64__) || defined(_M_X64) || defined(__wasm64__))
 _Static_assert(sizeof(Image) == 24, "ABI Image");
 _Static_assert(offsetof(Image, width) == 8 && offsetof(Image, height) == 12, "ABI Image campos");
 _Static_assert(sizeof(Texture) == 20, "ABI Texture");
@@ -417,7 +441,7 @@ typedef struct RpMusicOwned {
 } RpMusicOwned;
 
 static RpMusicOwned *rp_music_owned = NULL;
-static pthread_mutex_t rp_music_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_music_mutex = RP_MUTEX_INITIALIZER;
 
 Music rp_music_stream_from_memory(const char *fileType, const char *data, size_t len) {
     Music empty = { 0 };
@@ -439,16 +463,16 @@ Music rp_music_stream_from_memory(const char *fileType, const char *data, size_t
     }
     node->ctxData = music.ctxData;
     node->data = copy;
-    pthread_mutex_lock(&rp_music_mutex);
+    rp_mutex_lock(&rp_music_mutex);
     node->next = rp_music_owned;
     rp_music_owned = node;
-    pthread_mutex_unlock(&rp_music_mutex);
+    rp_mutex_unlock(&rp_music_mutex);
     return music;
 }
 
 void rp_unload_music_stream(Music music) {
     RpMusicOwned *node = NULL;
-    pthread_mutex_lock(&rp_music_mutex);
+    rp_mutex_lock(&rp_music_mutex);
     RpMusicOwned **link = &rp_music_owned;
     while (*link != NULL) {
         if ((*link)->ctxData == music.ctxData) {
@@ -458,7 +482,7 @@ void rp_unload_music_stream(Music music) {
         }
         link = &(*link)->next;
     }
-    pthread_mutex_unlock(&rp_music_mutex);
+    rp_mutex_unlock(&rp_music_mutex);
     UnloadMusicStream(music);
     if (node != NULL) {
         free(node->data);
@@ -523,7 +547,7 @@ int rp_gui_text_input_box(Rectangle bounds, const char *title, const char *messa
 }
 
 static char *rp_tooltip_copy = NULL;
-static pthread_mutex_t rp_tooltip_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_tooltip_mutex = RP_MUTEX_INITIALIZER;
 
 void rp_gui_set_tooltip(const char *text) {
     char *copy = NULL;
@@ -532,11 +556,11 @@ void rp_gui_set_tooltip(const char *text) {
         copy = (char *)malloc(len + 1);
         if (copy != NULL) memcpy(copy, text, len + 1);
     }
-    pthread_mutex_lock(&rp_tooltip_mutex);
+    rp_mutex_lock(&rp_tooltip_mutex);
     char *old = rp_tooltip_copy;
     rp_tooltip_copy = copy;
     GuiSetTooltip(rp_tooltip_copy);
-    pthread_mutex_unlock(&rp_tooltip_mutex);
+    rp_mutex_unlock(&rp_tooltip_mutex);
     free(old);
 }
 
@@ -899,7 +923,7 @@ typedef struct RpImageEntry {
     Image image;
 } RpImageEntry;
 
-static pthread_mutex_t rp_image_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_image_mutex = RP_MUTEX_INITIALIZER;
 static RpImageEntry *rp_images = NULL;
 static size_t rp_image_count = 0;
 static size_t rp_image_capacity = 0;
@@ -914,12 +938,12 @@ static RpImageEntry *rp_image_find_locked(uint64_t id) {
 }
 
 uint64_t rp_image_register(Image image) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     if (rp_image_count == rp_image_capacity) {
         size_t nueva = rp_image_capacity == 0 ? 16 : rp_image_capacity * 2;
         RpImageEntry *tmp = (RpImageEntry *)realloc(rp_images, nueva * sizeof(RpImageEntry));
         if (tmp == NULL) {
-            pthread_mutex_unlock(&rp_image_mutex);
+            rp_mutex_unlock(&rp_image_mutex);
             if (IsImageValid(image)) UnloadImage(image);
             return 0;
         }
@@ -931,99 +955,99 @@ uint64_t rp_image_register(Image image) {
     rp_images[rp_image_count].id = id;
     rp_images[rp_image_count].image = image;
     rp_image_count++;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return id;
 }
 
 Image rp_image_get(uint64_t id) {
     Image none = { 0 };
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     Image copy = entry != NULL ? entry->image : none;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return copy;
 }
 
 int rp_image_valid(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     int ok = entry != NULL && IsImageValid(entry->image);
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return ok;
 }
 
 int rp_image_width(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     int value = entry != NULL ? entry->image.width : 0;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return value;
 }
 
 int rp_image_height(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     int value = entry != NULL ? entry->image.height : 0;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return value;
 }
 
 int rp_image_format(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     int value = entry != NULL ? entry->image.format : 0;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return value;
 }
 
 uint64_t rp_image_duplicate(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     Image copy = { 0 };
     if (entry != NULL && IsImageValid(entry->image)) copy = ImageCopy(entry->image);
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     if (!IsImageValid(copy)) return 0;
     return rp_image_register(copy);
 }
 
 Image rp_image_copy_value(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     Image copy = { 0 };
     if (entry != NULL && IsImageValid(entry->image)) copy = ImageCopy(entry->image);
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return copy;
 }
 
 int rp_image_commit(uint64_t id, Image nueva) {
     if (!IsImageValid(nueva)) return 0;
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     if (entry == NULL) {
-        pthread_mutex_unlock(&rp_image_mutex);
+        rp_mutex_unlock(&rp_image_mutex);
         UnloadImage(nueva);
         return 0;
     }
     if (IsImageValid(entry->image)) UnloadImage(entry->image);
     entry->image = nueva;
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return 1;
 }
 
 void rp_image_release(uint64_t id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     if (entry != NULL) {
         if (IsImageValid(entry->image)) UnloadImage(entry->image);
         *entry = rp_images[rp_image_count - 1];
         rp_image_count--;
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
 }
 
 int rp_update_texture_from_image(Texture2D texture, uint64_t image_id) {
     if (!IsTextureValid(texture)) return 0;
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
     if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL &&
@@ -1032,7 +1056,7 @@ int rp_update_texture_from_image(Texture2D texture, uint64_t image_id) {
         UpdateTexture(texture, entry->image.data);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return ok;
 }
 
@@ -1046,7 +1070,7 @@ typedef struct RpMaterialEntry {
     Material material;
 } RpMaterialEntry;
 
-static pthread_mutex_t rp_material_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_material_mutex = RP_MUTEX_INITIALIZER;
 static RpMaterialEntry *rp_materials = NULL;
 static size_t rp_material_count = 0;
 static size_t rp_material_capacity = 0;
@@ -1061,12 +1085,12 @@ static RpMaterialEntry *rp_material_find_locked(uint64_t id) {
 }
 
 uint64_t rp_material_register(Material material) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     if (rp_material_count == rp_material_capacity) {
         size_t nueva = rp_material_capacity == 0 ? 8 : rp_material_capacity * 2;
         RpMaterialEntry *tmp = (RpMaterialEntry *)realloc(rp_materials, nueva * sizeof(RpMaterialEntry));
         if (tmp == NULL) {
-            pthread_mutex_unlock(&rp_material_mutex);
+            rp_mutex_unlock(&rp_material_mutex);
             if (IsMaterialValid(material)) UnloadMaterial(material);
             return 0;
         }
@@ -1078,95 +1102,95 @@ uint64_t rp_material_register(Material material) {
     rp_materials[rp_material_count].id = id;
     rp_materials[rp_material_count].material = material;
     rp_material_count++;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return id;
 }
 
 Material rp_material_get(uint64_t id) {
     Material none = { 0 };
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     Material copy = entry != NULL ? entry->material : none;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return copy;
 }
 
 int rp_material_valid(uint64_t id) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     int ok = entry != NULL && IsMaterialValid(entry->material);
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return ok;
 }
 
 int rp_material_maps_valid(uint64_t id) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     int ok = entry != NULL && entry->material.maps != NULL;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return ok;
 }
 
 void rp_material_set_texture(uint64_t id, int mapType, Texture2D texture) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && entry->material.maps != NULL && mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT)
         entry->material.maps[mapType].texture = texture;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 void rp_material_set_color(uint64_t id, int mapType, Color color) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && entry->material.maps != NULL && mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT)
         entry->material.maps[mapType].color = color;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 Color rp_material_get_color(uint64_t id, int mapType) {
     Color none = { 0, 0, 0, 0 };
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     Color result = none;
     if (entry != NULL && entry->material.maps != NULL && mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT)
         result = entry->material.maps[mapType].color;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return result;
 }
 
 void rp_material_set_value(uint64_t id, int mapType, float value) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && entry->material.maps != NULL && mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT)
         entry->material.maps[mapType].value = value;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 float rp_material_get_value(uint64_t id, int mapType) {
     float result = 0.0f;
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && entry->material.maps != NULL && mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT)
         result = entry->material.maps[mapType].value;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return result;
 }
 
 void rp_material_set_param(uint64_t id, int index, float value) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && index >= 0 && index < RP_MATERIAL_PARAM_COUNT)
         entry->material.params[index] = value;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 float rp_material_get_param(uint64_t id, int index) {
     float result = 0.0f;
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && index >= 0 && index < RP_MATERIAL_PARAM_COUNT)
         result = entry->material.params[index];
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
     return result;
 }
 
@@ -1183,7 +1207,7 @@ static void rp_material_detach_owned(Material *material) {
 }
 
 void rp_material_release(uint64_t id) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL) {
         if (IsMaterialValid(entry->material)) {
@@ -1193,7 +1217,7 @@ void rp_material_release(uint64_t id) {
         *entry = rp_materials[rp_material_count - 1];
         rp_material_count--;
     }
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 typedef struct RpModelEntry {
@@ -1201,7 +1225,7 @@ typedef struct RpModelEntry {
     Model model;
 } RpModelEntry;
 
-static pthread_mutex_t rp_model_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_model_mutex = RP_MUTEX_INITIALIZER;
 static RpModelEntry *rp_models = NULL;
 static size_t rp_model_count = 0;
 static size_t rp_model_capacity = 0;
@@ -1216,12 +1240,12 @@ static RpModelEntry *rp_model_find_locked(uint64_t id) {
 }
 
 uint64_t rp_model_register(Model model) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     if (rp_model_count == rp_model_capacity) {
         size_t nueva = rp_model_capacity == 0 ? 8 : rp_model_capacity * 2;
         RpModelEntry *tmp = (RpModelEntry *)realloc(rp_models, nueva * sizeof(RpModelEntry));
         if (tmp == NULL) {
-            pthread_mutex_unlock(&rp_model_mutex);
+            rp_mutex_unlock(&rp_model_mutex);
             if (IsModelValid(model)) UnloadModel(model);
             return 0;
         }
@@ -1233,54 +1257,54 @@ uint64_t rp_model_register(Model model) {
     rp_models[rp_model_count].id = id;
     rp_models[rp_model_count].model = model;
     rp_model_count++;
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return id;
 }
 
 Model rp_model_get(uint64_t id) {
     Model none = { 0 };
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     Model copy = entry != NULL ? entry->model : none;
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return copy;
 }
 
 int rp_model_valid(uint64_t id) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = entry != NULL && IsModelValid(entry->model);
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_mesh_count(uint64_t id) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int n = entry != NULL ? entry->model.meshCount : 0;
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return n;
 }
 
 int rp_model_material_count(uint64_t id) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int n = entry != NULL ? entry->model.materialCount : 0;
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return n;
 }
 
 BoundingBox rp_model_bounding_box(uint64_t id) {
     BoundingBox none = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     BoundingBox box = entry != NULL ? GetModelBoundingBox(entry->model) : none;
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return box;
 }
 
 int rp_model_set_texture(uint64_t id, int materialId, int mapType, Texture2D texture) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
@@ -1288,12 +1312,12 @@ int rp_model_set_texture(uint64_t id, int materialId, int mapType, Texture2D tex
         SetMaterialTexture(&entry->model.materials[materialId], mapType, texture);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_set_color(uint64_t id, int materialId, int mapType, Color color) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
@@ -1301,12 +1325,12 @@ int rp_model_set_color(uint64_t id, int materialId, int mapType, Color color) {
         entry->model.materials[materialId].maps[mapType].color = color;
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_set_value(uint64_t id, int materialId, int mapType, float value) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
@@ -1314,12 +1338,12 @@ int rp_model_set_value(uint64_t id, int materialId, int mapType, float value) {
         entry->model.materials[materialId].maps[mapType].value = value;
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_set_param(uint64_t id, int materialId, int index, float value) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
@@ -1327,12 +1351,12 @@ int rp_model_set_param(uint64_t id, int materialId, int index, float value) {
         entry->model.materials[materialId].params[index] = value;
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_set_mesh_material(uint64_t id, int meshId, int materialId) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.meshMaterial != NULL && meshId >= 0 && meshId < entry->model.meshCount &&
@@ -1340,12 +1364,12 @@ int rp_model_set_mesh_material(uint64_t id, int meshId, int materialId) {
         SetModelMeshMaterial(&entry->model, meshId, materialId);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 void rp_model_release(uint64_t id) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     if (entry != NULL) {
         if (IsModelValid(entry->model)) {
@@ -1357,7 +1381,7 @@ void rp_model_release(uint64_t id) {
         *entry = rp_models[rp_model_count - 1];
         rp_model_count--;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
 }
 
 // ---------------------------------------------------------------------------
@@ -1412,13 +1436,13 @@ void rp_scissor_end(void) {
 
 // Portapapeles de imagen usando el registro opaco de imágenes.
 int rp_clipboard_set_image(uint64_t image_id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
     if (entry != NULL && IsImageValid(entry->image)) {
         ok = SetClipboardImage(entry->image) ? 1 : 0;
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return ok;
 }
 
@@ -1431,7 +1455,7 @@ uint64_t rp_clipboard_get_image(void) {
 int rp_update_texture_rec_from_image(Texture2D texture, Rectangle rec, uint64_t image_id, int srcX, int srcY) {
     if (!IsTextureValid(texture)) return 0;
     if (rec.width <= 0 || rec.height <= 0) return 0;
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
     if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL &&
@@ -1456,19 +1480,19 @@ int rp_update_texture_rec_from_image(Texture2D texture, Rectangle rec, uint64_t 
             }
         }
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return ok;
 }
 
 void rp_material_set_shader(uint64_t id, Shader shader) {
-    pthread_mutex_lock(&rp_material_mutex);
+    rp_mutex_lock(&rp_material_mutex);
     RpMaterialEntry *entry = rp_material_find_locked(id);
     if (entry != NULL && entry->material.maps != NULL) entry->material.shader = shader;
-    pthread_mutex_unlock(&rp_material_mutex);
+    rp_mutex_unlock(&rp_material_mutex);
 }
 
 int rp_model_set_shader(uint64_t id, int materialId, Shader shader) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.materials != NULL &&
@@ -1476,12 +1500,12 @@ int rp_model_set_shader(uint64_t id, int materialId, Shader shader) {
         entry->model.materials[materialId].shader = shader;
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_generate_tangents(uint64_t id, int meshId) {
-    pthread_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_model_mutex);
     RpModelEntry *entry = rp_model_find_locked(id);
     int ok = 0;
     if (entry != NULL && entry->model.meshes != NULL &&
@@ -1489,7 +1513,7 @@ int rp_model_generate_tangents(uint64_t id, int meshId) {
         GenMeshTangents(&entry->model.meshes[meshId]);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
@@ -1502,14 +1526,14 @@ int rp_mesh_update_buffer(Mesh mesh, int index, const char *data, size_t dataLen
 }
 
 int rp_window_set_icon(uint64_t image_id) {
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(image_id);
     int ok = 0;
     if (entry != NULL && IsImageValid(entry->image)) {
         SetWindowIcon(entry->image);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return ok;
 }
 
@@ -1523,7 +1547,7 @@ typedef struct RpAnimSetEntry {
     int count;
 } RpAnimSetEntry;
 
-static pthread_mutex_t rp_anim_mutex = PTHREAD_MUTEX_INITIALIZER;
+static rp_mutex_t rp_anim_mutex = RP_MUTEX_INITIALIZER;
 static RpAnimSetEntry *rp_anim_sets = NULL;
 static size_t rp_anim_count = 0;
 static size_t rp_anim_capacity = 0;
@@ -1542,12 +1566,12 @@ uint64_t rp_model_animations_load(const char *fileName) {
     int count = 0;
     ModelAnimation *animations = LoadModelAnimations(fileName, &count);
     if (animations == NULL || count <= 0) return 0;
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     if (rp_anim_count == rp_anim_capacity) {
         size_t nueva = rp_anim_capacity == 0 ? 4 : rp_anim_capacity * 2;
         RpAnimSetEntry *tmp = (RpAnimSetEntry *)realloc(rp_anim_sets, nueva * sizeof(RpAnimSetEntry));
         if (tmp == NULL) {
-            pthread_mutex_unlock(&rp_anim_mutex);
+            rp_mutex_unlock(&rp_anim_mutex);
             UnloadModelAnimations(animations, count);
             return 0;
         }
@@ -1560,33 +1584,33 @@ uint64_t rp_model_animations_load(const char *fileName) {
     rp_anim_sets[rp_anim_count].animations = animations;
     rp_anim_sets[rp_anim_count].count = count;
     rp_anim_count++;
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
     return id;
 }
 
 void rp_model_animations_release(uint64_t id) {
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpAnimSetEntry *entry = rp_anim_find_locked(id);
     if (entry != NULL) {
         UnloadModelAnimations(entry->animations, entry->count);
         *entry = rp_anim_sets[rp_anim_count - 1];
         rp_anim_count--;
     }
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
 }
 
 int rp_model_animations_count(uint64_t id) {
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpAnimSetEntry *entry = rp_anim_find_locked(id);
     int n = entry != NULL ? entry->count : 0;
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
     return n;
 }
 
 int rp_model_animations_name(uint64_t id, int index, char *buffer, size_t bufferLen) {
     if (buffer == NULL || bufferLen == 0) return 0;
     buffer[0] = '\0';
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpAnimSetEntry *entry = rp_anim_find_locked(id);
     int ok = 0;
     if (entry != NULL && index >= 0 && index < entry->count) {
@@ -1594,46 +1618,46 @@ int rp_model_animations_name(uint64_t id, int index, char *buffer, size_t buffer
         buffer[bufferLen - 1] = '\0';
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
     return ok;
 }
 
 int rp_model_animations_bone_count(uint64_t id, int index) {
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpAnimSetEntry *entry = rp_anim_find_locked(id);
     int n = 0;
     if (entry != NULL && index >= 0 && index < entry->count) n = (int)entry->animations[index].boneCount;
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
     return n;
 }
 
 int rp_model_animations_keyframe_count(uint64_t id, int index) {
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpAnimSetEntry *entry = rp_anim_find_locked(id);
     int n = 0;
     if (entry != NULL && index >= 0 && index < entry->count) n = entry->animations[index].keyframeCount;
-    pthread_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
     return n;
 }
 
 int rp_model_animation_valid(uint64_t modelId, uint64_t animId, int index) {
-    pthread_mutex_lock(&rp_model_mutex);
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpModelEntry *model = rp_model_find_locked(modelId);
     RpAnimSetEntry *set = rp_anim_find_locked(animId);
     int ok = 0;
     if (model != NULL && set != NULL && index >= 0 && index < set->count && IsModelValid(model->model)) {
         ok = IsModelAnimationValid(model->model, set->animations[index]) ? 1 : 0;
     }
-    pthread_mutex_unlock(&rp_anim_mutex);
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
 int rp_model_animation_update(uint64_t modelId, uint64_t animId, int index, float frame) {
     if (frame < 0.0f || frame != frame) return 0;
-    pthread_mutex_lock(&rp_model_mutex);
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpModelEntry *model = rp_model_find_locked(modelId);
     RpAnimSetEntry *set = rp_anim_find_locked(animId);
     int ok = 0;
@@ -1642,8 +1666,8 @@ int rp_model_animation_update(uint64_t modelId, uint64_t animId, int index, floa
         UpdateModelAnimation(model->model, set->animations[index], frame);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_anim_mutex);
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
@@ -1651,8 +1675,8 @@ int rp_model_animation_update_ex(uint64_t modelId, uint64_t animId, int indexA, 
                                  int indexB, float frameB, float blend) {
     if (frameA < 0.0f || frameB < 0.0f || frameA != frameA || frameB != frameB || blend != blend) return 0;
     if (blend < 0.0f || blend > 1.0f) return 0;
-    pthread_mutex_lock(&rp_model_mutex);
-    pthread_mutex_lock(&rp_anim_mutex);
+    rp_mutex_lock(&rp_model_mutex);
+    rp_mutex_lock(&rp_anim_mutex);
     RpModelEntry *model = rp_model_find_locked(modelId);
     RpAnimSetEntry *set = rp_anim_find_locked(animId);
     int ok = 0;
@@ -1664,8 +1688,8 @@ int rp_model_animation_update_ex(uint64_t modelId, uint64_t animId, int indexA, 
                                set->animations[indexB], frameB, blend);
         ok = 1;
     }
-    pthread_mutex_unlock(&rp_anim_mutex);
-    pthread_mutex_unlock(&rp_model_mutex);
+    rp_mutex_unlock(&rp_anim_mutex);
+    rp_mutex_unlock(&rp_model_mutex);
     return ok;
 }
 
@@ -1805,7 +1829,7 @@ uint8_t rp_byte_array_get(const uint8_t *data, int index) {
 
 int rp_image_colors_to_buffer(uint64_t id, Color *out, int capacity) {
     if (out == NULL || capacity <= 0) return 0;
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     int count = 0;
     if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL) {
@@ -1818,13 +1842,13 @@ int rp_image_colors_to_buffer(uint64_t id, Color *out, int capacity) {
             UnloadImageColors(colors);
         }
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return count;
 }
 
 Color rp_image_color_at(uint64_t id, int index) {
     Color none = { 0, 0, 0, 0 };
-    pthread_mutex_lock(&rp_image_mutex);
+    rp_mutex_lock(&rp_image_mutex);
     RpImageEntry *entry = rp_image_find_locked(id);
     Color result = none;
     if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL && index >= 0) {
@@ -1835,7 +1859,7 @@ Color rp_image_color_at(uint64_t id, int index) {
             result = GetImageColor(entry->image, x, y);
         }
     }
-    pthread_mutex_unlock(&rp_image_mutex);
+    rp_mutex_unlock(&rp_image_mutex);
     return result;
 }
 

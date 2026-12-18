@@ -76,12 +76,45 @@ The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
 
 ## Requirements
 
-- PenguScript **0.4.0 or newer** (`pengu`).
-- A C++20 compiler and OpenGL/X11 development headers on Linux.
+- PenguScript **0.4.0 or newer** with per-platform `[native.*]` layers (`defines`,
+  `cflags`, `objc_sources`, `frameworks`, `link_args`) and `--target-os`/
+  `--target-arch` for native cross-builds.
+- A C++20 compiler; on Linux, OpenGL/X11 development headers.
+- Windows x64 cross-builds: MinGW-w64 (`x86_64-w64-mingw32-g++`/`gcc` and `ar`).
+- macOS: Xcode Command Line Tools/clang (Objective-C/Cocoa).
+- Emscripten 4.0+ (`em++`/`emcc`) and Node.js for the `.cjs` headless output.
+- Android: NDK r29+ and, for APKs, Android SDK `build-tools` + `platform` +
+  JDK (`keytool`/`apksigner`) and `zip`.
 - `clang` only if you want to regenerate the bindings.
 - raylib `6.5-dev` (commit `13c0b0b0`) and raygui `5.1-dev` (commit `592ca127`)
   are vendored in `vendor/` and compiled from source through
-  `[native].c_sources`. No `.a` files or setup scripts are required.
+  `[native.<os>].c_sources`. No `.a` files or setup scripts are required.
+
+## Supported platforms
+
+| Platform | Build command | Status |
+|----------|---------------|--------|
+| Linux x64 X11 (GLFW) | `pengu build app.pengu --release` | Verified (primary, Xvfb CI) |
+| Windows x64 (MinGW-w64) | `pengu build app.pengu --target-os windows` | Native layers/frameworks configured; runtime not verified yet |
+| macOS x64/arm64 (Cocoa) | `pengu build app.pengu --target-os macos` (or native host) | Objective-C/frameworks configured; runtime not verified yet |
+| Emscripten / WebAssembly | `pengu build app.pengu --platform emscripten` | Builds `.cjs`/`.wasm` + `.html`; Node headless tests pass, browser GPU runtime not verified |
+| Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) | `pengu build app.pengu --platform android` | NativeActivity APK builds; device/emulator runtime not verified |
+
+Android APK packaging is configured in `pengu.toml`:
+
+```toml
+[android]
+package = "apk"
+application_id = "org.example.raylibapp"
+label = "Raylib App"
+orientation = "landscape"
+```
+
+Run `pengu run app.pengu --platform android --device <serial>` to install and
+launch the APK. For WebAssembly, pass `--out build/app.html` for a browser shell,
+or use the default `.cjs` + `.wasm` with Node. The Emscripten layer enables
+GLFW and `ASYNCIFY`, so the normal blocking `while not window.should_close()`
+loop works in the browser.
 
 ## Adding to a new project
 
@@ -387,7 +420,9 @@ etc.), and wrap those calls in your own safe helpers where possible.
   bindings with explicit `unsafe`. PenguScript 0.4.0 does not support C
   callbacks returning `string` safely, so loading file-text callbacks are not
   wrapped (saving text is). The package is verified on Linux x64 LP64 with
-  Xvfb CI and does not claim Android/wasm support.
+  Xvfb CI; Windows/macOS/Android/WebAssembly layers are present and buildable,
+  but only Linux has full runtime/CI coverage. See the platform table above for
+  the exact verification level of each platform.
 
 ## Documentation
 

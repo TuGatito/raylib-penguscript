@@ -8,9 +8,13 @@ metadata de `raylib-penguscript`.
 - `pengu` 0.4.0 o posterior (en este entorno suele estar en
   `../PenguScript/dist/pengu`; puedes pasarlo con `PENGU=/ruta/pengu`).
 - Compilador de C++20 y cabeceras de desarrollo de OpenGL/X11 en Linux.
+- Para otros targets: MinGW-w64 (Windows x64), clang/Xcode (macOS), emsdk
+  (Emscripten) o NDK + Android SDK (Android). Las capas viven en
+  `[native.linux]`, `[native.windows]`, `[native.macos]`, `[native.android]` y
+  `[native.emscripten]`.
 - No hace falta preparar `.a` ni enlaces locales: raylib `6.5-dev` y raygui
-  `5.1-dev` están vendorizados y se compilan con `[native].c_sources`. Tampoco
-  hay scripts de instalación.
+  `5.1-dev` están vendorizados y se compilan con `[native.<os>].c_sources`.
+  Tampoco hay scripts de instalación.
 
 ## Script principal
 
@@ -112,8 +116,8 @@ metadata vive en `pengu.toml`:
   `native/raylib_pengu_extra.d.pengu` es el shim propio, no generado.
 
 `pengu audit --unsafe` inventaría los usos de `unsafe`/`extern`/`raw` de los
-wrappers para revisión. El shim C incluye `_Static_assert` de layout LP64 de
-las estructuras que cruza o expone la capa nativa (`Image`, `Texture`, `Font`,
+wrappers para revisión. El shim C incluye `_Static_assert` de layout de 64 bits
+(LP64/LLP64) de las estructuras que cruza o expone la capa nativa (`Image`, `Texture`, `Font`,
 `AudioStream`, `RenderTexture`, `Color`, vectores, `Matrix`, `Rectangle`,
 `Camera3D`, `Camera2D`, `Mesh`, `Shader`, `Material`, `Model`,
 `ModelAnimation`, `Ray`, `RayCollision`, `BoundingBox`, `Wave`, `Sound`,
