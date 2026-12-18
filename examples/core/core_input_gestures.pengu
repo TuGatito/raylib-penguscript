@@ -1,0 +1,127 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - input gestures
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 1.4, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_GESTURE_STRINGS = 20
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+gesture_to_string = (gesture: rl::Gesture) -> string
+  if gesture == rl::Gesture::GESTURE_TAP
+    "GESTURE TAP"
+  else if gesture == rl::Gesture::GESTURE_DOUBLETAP
+    "GESTURE DOUBLETAP"
+  else if gesture == rl::Gesture::GESTURE_HOLD
+    "GESTURE HOLD"
+  else if gesture == rl::Gesture::GESTURE_DRAG
+    "GESTURE DRAG"
+  else if gesture == rl::Gesture::GESTURE_SWIPE_RIGHT
+    "GESTURE SWIPE RIGHT"
+  else if gesture == rl::Gesture::GESTURE_SWIPE_LEFT
+    "GESTURE SWIPE LEFT"
+  else if gesture == rl::Gesture::GESTURE_SWIPE_UP
+    "GESTURE SWIPE UP"
+  else if gesture == rl::Gesture::GESTURE_SWIPE_DOWN
+    "GESTURE SWIPE DOWN"
+  else if gesture == rl::Gesture::GESTURE_PINCH_IN
+    "GESTURE PINCH IN"
+  else if gesture == rl::Gesture::GESTURE_PINCH_OUT
+    "GESTURE PINCH OUT"
+  else
+    ""
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - input gestures")
+
+  mut touch_position = rl::Vector2(float::from(0.0), float::from(0.0))
+  touch_area = rect(220, 10, SCREEN_WIDTH - 230, SCREEN_HEIGHT - 20)
+
+  mut gesture_strings: vector<string> = []
+  mut gestures_count: int = 0
+
+  mut current_gesture = rl::Gesture::GESTURE_NONE
+  mut last_gesture = rl::Gesture::GESTURE_NONE
+
+  -- window.set_gestures_enabled(0b0000000000001001) -- Enable only some gestures to be detected
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    last_gesture = current_gesture
+    detected_gesture = rl::Gesture::try_from(window.current_gesture())
+    if detected_gesture.is_some()
+      current_gesture = detected_gesture.value()
+    else
+      current_gesture = rl::Gesture::GESTURE_NONE
+    if window.touch_count() > 0
+      touch_position = window.touch_position(0)
+    else
+      touch_position = rl::Vector2(float::from(0.0), float::from(0.0))
+
+    if penguray::check_collision_point_rec(touch_position, touch_area) and current_gesture != rl::Gesture::GESTURE_NONE
+      if current_gesture != last_gesture
+        -- Store gesture string
+        gesture_strings.push(gesture_to_string(current_gesture))
+        gestures_count += 1
+
+        -- Reset gestures strings
+        if gestures_count >= MAX_GESTURE_STRINGS
+          gesture_strings.clear()
+          gestures_count = 0
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_rectangle(touch_area, rl::GRAY)
+    frame.draw_rectangle(rect(225, 15, SCREEN_WIDTH - 240, SCREEN_HEIGHT - 30), rl::RAYWHITE)
+
+    frame.draw_text("GESTURES TEST AREA", SCREEN_WIDTH - 270, SCREEN_HEIGHT - 40, 20, penguray::fade(rl::GRAY, float::from(0.5)))
+
+    for i in 0..<gestures_count
+      if i % 2 == 0
+        frame.draw_rectangle(rect(10, 30 + 20 * i, 200, 20), penguray::fade(rl::LIGHTGRAY, float::from(0.5)))
+      else
+        frame.draw_rectangle(rect(10, 30 + 20 * i, 200, 20), penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+
+      if i < gestures_count - 1
+        frame.draw_text(gesture_strings[i], 35, 36 + 20 * i, 10, rl::DARKGRAY)
+      else
+        frame.draw_text(gesture_strings[i], 35, 36 + 20 * i, 10, rl::MAROON)
+
+    frame.draw_rectangle_lines(rect(10, 29, 200, SCREEN_HEIGHT - 50), float::from(1.0), rl::GRAY)
+    frame.draw_text("DETECTED GESTURES", 50, 15, 10, rl::GRAY)
+
+    if current_gesture != rl::Gesture::GESTURE_NONE
+      frame.draw_circle(touch_position, float::from(30.0), rl::MAROON)
+    ----------------------------------------------------------------------------------

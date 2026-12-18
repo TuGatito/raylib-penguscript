@@ -1,0 +1,64 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - 3d camera mode
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 1.0, last time updated with raylib 1.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - 3d camera mode")
+
+  -- Define the camera to look into our 3d world
+  camera = pengucam::camera(rl::Vector3(float::from(0.0), float::from(10.0), float::from(10.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  cube_position = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- TODO: Update your variables here
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_cube(cube_position, float::from(2.0), float::from(2.0), float::from(2.0), rl::RED)
+      m.draw_cube_wires(cube_position, float::from(2.0), float::from(2.0), float::from(2.0), rl::MAROON)
+      m.draw_grid(10, float::from(1.0))
+
+    camera.with(ref(frame), draw_scene)
+
+    frame.draw_text("Welcome to the third dimension!", 10, 40, 20, rl::DARKGRAY)
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

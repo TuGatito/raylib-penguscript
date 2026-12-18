@@ -1,0 +1,198 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - window flags
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 3.5, last time updated with raylib 3.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Window flag bits mirror rl::ConfigFlags; the penguray window-state helpers
+-- currently take a uint32_t mask rather than the enum value.
+const FLAG_VSYNC_HINT: uint32_t = 64
+const FLAG_FULLSCREEN_MODE: uint32_t = 2
+const FLAG_WINDOW_RESIZABLE: uint32_t = 4
+const FLAG_WINDOW_UNDECORATED: uint32_t = 8
+const FLAG_WINDOW_HIDDEN: uint32_t = 128
+const FLAG_WINDOW_MINIMIZED: uint32_t = 512
+const FLAG_WINDOW_MAXIMIZED: uint32_t = 1024
+const FLAG_WINDOW_UNFOCUSED: uint32_t = 2048
+const FLAG_WINDOW_TOPMOST: uint32_t = 4096
+const FLAG_WINDOW_ALWAYS_RUN: uint32_t = 256
+const FLAG_WINDOW_TRANSPARENT: uint32_t = 16
+const FLAG_WINDOW_HIGHDPI: uint32_t = 8192
+const FLAG_BORDERLESS_WINDOWED_MODE: uint32_t = 32768
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+toggle_window_flag = (flag: uint32_t) -> void
+  if penguray::window_state(flag)
+    penguray::clear_window_state(flag)
+  else
+    penguray::set_window_state(flag)
+
+draw_flag_line = (frame: ref<penguray::FrameGuard>, active: bool, on_text: string, off_text: string, y: int) -> void
+  if active
+    frame.draw_text(on_text, 10, y, 10, rl::LIME)
+  else
+    frame.draw_text(off_text, 10, y, 10, rl::MAROON)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------
+  -- Possible window flags
+  -- FLAG_VSYNC_HINT
+  -- FLAG_FULLSCREEN_MODE    -> not working properly -> wrong scaling!
+  -- FLAG_WINDOW_RESIZABLE
+  -- FLAG_WINDOW_UNDECORATED
+  -- FLAG_WINDOW_TRANSPARENT
+  -- FLAG_WINDOW_HIDDEN
+  -- FLAG_WINDOW_MINIMIZED   -> Not supported on window creation
+  -- FLAG_WINDOW_MAXIMIZED   -> Not supported on window creation
+  -- FLAG_WINDOW_UNFOCUSED
+  -- FLAG_WINDOW_TOPMOST
+  -- FLAG_WINDOW_HIGHDPI     -> errors after minimize-resize, fb size is recalculated
+  -- FLAG_WINDOW_ALWAYS_RUN
+  -- FLAG_MSAA_4X_HINT
+
+  -- Set configuration flags for window creation
+  -- window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - window flags", FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT | FLAG_WINDOW_HIGHDPI)
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - window flags")
+
+  mut ball_position = rl::Vector2(float::from(window.width()) / float::from(2.0), float::from(window.height()) / float::from(2.0))
+  mut ball_speed = rl::Vector2(float::from(5.0), float::from(4.0))
+  ball_radius = float::from(20.0)
+
+  mut frames_counter = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_F)
+      window.toggle_fullscreen()
+      -- modifies window size when scaling!
+
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      toggle_window_flag(FLAG_WINDOW_RESIZABLE)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_D)
+      toggle_window_flag(FLAG_WINDOW_UNDECORATED)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_H)
+      if not penguray::window_state(FLAG_WINDOW_HIDDEN)
+        penguray::set_window_state(FLAG_WINDOW_HIDDEN)
+
+      frames_counter = 0
+
+    if penguray::window_state(FLAG_WINDOW_HIDDEN)
+      frames_counter += 1
+      if frames_counter >= 240
+        penguray::clear_window_state(FLAG_WINDOW_HIDDEN)
+        -- Show window after 3 seconds
+
+    if window.key_pressed(rl::KeyboardKey::KEY_N)
+      if not penguray::window_state(FLAG_WINDOW_MINIMIZED)
+        window.minimize()
+
+      frames_counter = 0
+
+    if penguray::window_state(FLAG_WINDOW_MINIMIZED)
+      frames_counter += 1
+      if frames_counter >= 240
+        window.restore()
+        -- Restore window after 3 seconds
+        frames_counter = 0
+
+    if window.key_pressed(rl::KeyboardKey::KEY_M)
+      -- NOTE: Requires FLAG_WINDOW_RESIZABLE enabled!
+      if penguray::window_state(FLAG_WINDOW_MAXIMIZED)
+        window.restore()
+      else
+        window.maximize()
+
+    if window.key_pressed(rl::KeyboardKey::KEY_U)
+      toggle_window_flag(FLAG_WINDOW_UNFOCUSED)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_T)
+      toggle_window_flag(FLAG_WINDOW_TOPMOST)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_A)
+      toggle_window_flag(FLAG_WINDOW_ALWAYS_RUN)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_V)
+      toggle_window_flag(FLAG_VSYNC_HINT)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_B)
+      window.toggle_borderless()
+
+    -- Bouncing ball logic
+    ball_position.x += ball_speed.x
+    ball_position.y += ball_speed.y
+    if ball_position.x >= (float::from(window.width()) - ball_radius) or ball_position.x <= ball_radius
+      ball_speed.x *= float::from(-1.0)
+    if ball_position.y >= (float::from(window.height()) - ball_radius) or ball_position.y <= ball_radius
+      ball_speed.y *= float::from(-1.0)
+    -----------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------
+    frame = window.begin_frame()
+
+    if penguray::window_state(FLAG_WINDOW_TRANSPARENT)
+      frame.clear_background(rl::BLANK)
+    else
+      frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_circle(ball_position, ball_radius, rl::MAROON)
+    frame.draw_rectangle_lines(rect(0, 0, window.width(), window.height()), float::from(4.0), rl::RAYWHITE)
+
+    frame.draw_circle(window.mouse_position(), float::from(10.0), rl::DARKBLUE)
+
+    frame.draw_fps(10, 10)
+
+    frame.draw_text("Screen Size: [#{window.width()}, #{window.height()}]", 10, 40, 10, rl::GREEN)
+
+    -- Draw window state info
+    frame.draw_text("Following flags can be set after window creation:", 10, 60, 10, rl::GRAY)
+
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_FULLSCREEN_MODE), "[F] FLAG_FULLSCREEN_MODE: on", "[F] FLAG_FULLSCREEN_MODE: off", 80)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_RESIZABLE), "[R] FLAG_WINDOW_RESIZABLE: on", "[R] FLAG_WINDOW_RESIZABLE: off", 100)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_UNDECORATED), "[D] FLAG_WINDOW_UNDECORATED: on", "[D] FLAG_WINDOW_UNDECORATED: off", 120)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_HIDDEN), "[H] FLAG_WINDOW_HIDDEN: on", "[H] FLAG_WINDOW_HIDDEN: off (hides for 3 seconds)", 140)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_MINIMIZED), "[N] FLAG_WINDOW_MINIMIZED: on", "[N] FLAG_WINDOW_MINIMIZED: off (restores after 3 seconds)", 160)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_MAXIMIZED), "[M] FLAG_WINDOW_MAXIMIZED: on", "[M] FLAG_WINDOW_MAXIMIZED: off", 180)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_UNFOCUSED), "[G] FLAG_WINDOW_UNFOCUSED: on", "[G] FLAG_WINDOW_UNFOCUSED: off", 200)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_TOPMOST), "[T] FLAG_WINDOW_TOPMOST: on", "[T] FLAG_WINDOW_TOPMOST: off", 220)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_ALWAYS_RUN), "[A] FLAG_WINDOW_ALWAYS_RUN: on", "[A] FLAG_WINDOW_ALWAYS_RUN: off", 240)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_VSYNC_HINT), "[V] FLAG_VSYNC_HINT: on", "[V] FLAG_VSYNC_HINT: off", 260)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_BORDERLESS_WINDOWED_MODE), "[B] FLAG_BORDERLESS_WINDOWED_MODE: on", "[B] FLAG_BORDERLESS_WINDOWED_MODE: off", 280)
+
+    frame.draw_text("Following flags can only be set before window creation:", 10, 320, 10, rl::GRAY)
+
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_HIGHDPI), "FLAG_WINDOW_HIGHDPI: on", "FLAG_WINDOW_HIGHDPI: off", 340)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_WINDOW_TRANSPARENT), "FLAG_WINDOW_TRANSPARENT: on", "FLAG_WINDOW_TRANSPARENT: off", 360)
+    draw_flag_line(ref(frame), penguray::window_state(FLAG_MSAA_4X_HINT), "FLAG_MSAA_4X_HINT: on", "FLAG_MSAA_4X_HINT: off", 380)
+    -----------------------------------------------------

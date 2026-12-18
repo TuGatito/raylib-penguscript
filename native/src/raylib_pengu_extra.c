@@ -1891,3 +1891,220 @@ void rp_free_text(char *text) {
 void rp_free_bytes(uint8_t *data) {
     free(data);
 }
+
+
+int rp_int_array_get(const int *data, int index) {
+    if (data == NULL || index < 0) return 0;
+    return data[index];
+}
+
+uint32_t rp_u32_array_get(const uint32_t *data, int index) {
+    if (data == NULL || index < 0) return 0;
+    return data[index];
+}
+
+int rp_path_list_count(FilePathList list) {
+    return (int)list.count;
+}
+
+int rp_path_list_path(FilePathList list, int index, char *buffer, size_t bufferLen) {
+    if (buffer == NULL || bufferLen == 0) return 0;
+    buffer[0] = '\0';
+    if (index < 0 || (unsigned int)index >= list.count || list.paths == NULL) return 0;
+    snprintf(buffer, bufferLen, "%s", list.paths[index]);
+    buffer[bufferLen - 1] = '\0';
+    return 1;
+}
+
+
+int rp_save_storage_value(unsigned int position, int value) {
+    unsigned int count = position + 1u;
+    if (count > 4096u) return 0;
+    unsigned char data[4096 * 4];
+    memset(data, 0, sizeof(data));
+    FILE *file = fopen("storage.data", "rb");
+    size_t size = 0;
+    if (file != NULL) {
+        size = fread(data, 1, sizeof(data), file);
+        fclose(file);
+    }
+    size_t needed = (size_t)count * 4u;
+    if (size < needed) size = needed;
+    if (size > sizeof(data)) size = sizeof(data);
+    uint32_t raw = (uint32_t)value;
+    size_t offset = (size_t)position * 4u;
+    data[offset + 0] = (unsigned char)(raw & 0xffu);
+    data[offset + 1] = (unsigned char)((raw >> 8) & 0xffu);
+    data[offset + 2] = (unsigned char)((raw >> 16) & 0xffu);
+    data[offset + 3] = (unsigned char)((raw >> 24) & 0xffu);
+    file = fopen("storage.data", "wb");
+    if (file == NULL) return 0;
+    size_t written = fwrite(data, 1, size, file);
+    fclose(file);
+    return written == size ? 1 : 0;
+}
+
+int rp_load_storage_value(unsigned int position) {
+    if (position >= 4096u) return 0;
+    unsigned char data[4];
+    FILE *file = fopen("storage.data", "rb");
+    if (file == NULL) return 0;
+    if (fseek(file, (long)((size_t)position * 4u), SEEK_SET) != 0) {
+        fclose(file);
+        return 0;
+    }
+    size_t got = fread(data, 1, 4, file);
+    fclose(file);
+    if (got != 4) return 0;
+    uint32_t raw = (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+    return (int)raw;
+}
+
+
+static AutomationEventList rp_automation_list;
+static int rp_automation_ready = 0;
+
+int rp_automation_load(const char *fileName) {
+    if (rp_automation_ready) UnloadAutomationEventList(rp_automation_list);
+    rp_automation_ready = 0;
+    rp_automation_list = LoadAutomationEventList((fileName != NULL && fileName[0] != '\0') ? fileName : NULL);
+    if (rp_automation_list.events == NULL) return 0;
+    rp_automation_ready = 1;
+    SetAutomationEventList(&rp_automation_list);
+    return 1;
+}
+
+void rp_automation_unload(void) {
+    if (rp_automation_ready) {
+        UnloadAutomationEventList(rp_automation_list);
+        rp_automation_ready = 0;
+    }
+}
+
+int rp_automation_count(void) {
+    return rp_automation_ready ? (int)rp_automation_list.count : 0;
+}
+
+uint32_t rp_automation_event_frame(int index) {
+    if (!rp_automation_ready || index < 0 || (unsigned int)index >= rp_automation_list.count) return 0;
+    return rp_automation_list.events[index].frame;
+}
+
+uint32_t rp_automation_event_type(int index) {
+    if (!rp_automation_ready || index < 0 || (unsigned int)index >= rp_automation_list.count) return 0;
+    return rp_automation_list.events[index].type;
+}
+
+int rp_automation_event_param(int index, int param) {
+    if (!rp_automation_ready || index < 0 || (unsigned int)index >= rp_automation_list.count || param < 0 || param >= 4) return 0;
+    return rp_automation_list.events[index].params[param];
+}
+
+int rp_automation_play(int index) {
+    if (!rp_automation_ready || index < 0 || (unsigned int)index >= rp_automation_list.count) return 0;
+    PlayAutomationEvent(rp_automation_list.events[index]);
+    return 1;
+}
+
+int rp_automation_export(const char *fileName) {
+    if (!rp_automation_ready || fileName == NULL || fileName[0] == '\0') return 0;
+    return ExportAutomationEventList(rp_automation_list, fileName) ? 1 : 0;
+}
+
+void rp_automation_set_base_frame(int frame) {
+    SetAutomationEventBaseFrame(frame);
+}
+
+void rp_automation_start_recording(void) {
+    StartAutomationEventRecording();
+}
+
+void rp_automation_stop_recording(void) {
+    StopAutomationEventRecording();
+}
+
+static VrStereoConfig rp_vr_config;
+static VrDeviceInfo rp_vr_device;
+static int rp_vr_ready = 0;
+static int rp_vr_active = 0;
+
+int rp_vr_load_oculus_cv1(void) {
+    if (rp_vr_ready) UnloadVrStereoConfig(rp_vr_config);
+    memset(&rp_vr_device, 0, sizeof(rp_vr_device));
+    rp_vr_device.hResolution = 2160;
+    rp_vr_device.vResolution = 1200;
+    rp_vr_device.hScreenSize = 0.133793f;
+    rp_vr_device.vScreenSize = 0.0669f;
+    rp_vr_device.eyeToScreenDistance = 0.041f;
+    rp_vr_device.lensSeparationDistance = 0.07f;
+    rp_vr_device.interpupillaryDistance = 0.07f;
+    rp_vr_device.lensDistortionValues[0] = 1.0f;
+    rp_vr_device.lensDistortionValues[1] = 0.22f;
+    rp_vr_device.lensDistortionValues[2] = 0.24f;
+    rp_vr_device.lensDistortionValues[3] = 0.0f;
+    rp_vr_device.chromaAbCorrection[0] = 0.996f;
+    rp_vr_device.chromaAbCorrection[1] = -0.004f;
+    rp_vr_device.chromaAbCorrection[2] = 1.014f;
+    rp_vr_device.chromaAbCorrection[3] = 0.0f;
+    rp_vr_config = LoadVrStereoConfig(rp_vr_device);
+    rp_vr_ready = 1;
+    return 1;
+}
+
+void rp_vr_unload(void) {
+    if (rp_vr_ready) {
+        UnloadVrStereoConfig(rp_vr_config);
+        rp_vr_ready = 0;
+    }
+}
+
+int rp_vr_begin(void) {
+    if (!rp_vr_ready || rp_vr_active) return 0;
+    rp_vr_active = 1;
+    BeginVrStereoMode(rp_vr_config);
+    return 1;
+}
+
+void rp_vr_end(void) {
+    if (!rp_vr_active) return;
+    EndVrStereoMode();
+    rp_vr_active = 0;
+}
+
+Vector2 rp_vr_vec2(int which) {
+    Vector2 zero = { 0.0f, 0.0f };
+    if (!rp_vr_ready) return zero;
+    const float *values = NULL;
+    if (which == 0) values = rp_vr_config.leftLensCenter;
+    else if (which == 1) values = rp_vr_config.rightLensCenter;
+    else if (which == 2) values = rp_vr_config.leftScreenCenter;
+    else if (which == 3) values = rp_vr_config.rightScreenCenter;
+    else if (which == 4) values = rp_vr_config.scale;
+    else if (which == 5) values = rp_vr_config.scaleIn;
+    if (values == NULL) return zero;
+    Vector2 result = { values[0], values[1] };
+    return result;
+}
+
+Vector4 rp_vr_vec4(int which) {
+    Vector4 result = { 0.0f, 0.0f, 0.0f, 0.0f };
+    if (which == 0) {
+        result.x = rp_vr_device.lensDistortionValues[0];
+        result.y = rp_vr_device.lensDistortionValues[1];
+        result.z = rp_vr_device.lensDistortionValues[2];
+        result.w = rp_vr_device.lensDistortionValues[3];
+    } else if (which == 1) {
+        result.x = rp_vr_device.chromaAbCorrection[0];
+        result.y = rp_vr_device.chromaAbCorrection[1];
+        result.z = rp_vr_device.chromaAbCorrection[2];
+        result.w = rp_vr_device.chromaAbCorrection[3];
+    }
+    return result;
+}
+
+
+void rp_u32_hex(uint32_t value, char *buffer, size_t bufferLen) {
+    if (buffer == NULL || bufferLen == 0) return;
+    snprintf(buffer, bufferLen, "%08X", value);
+    buffer[bufferLen - 1] = '\0';
+}

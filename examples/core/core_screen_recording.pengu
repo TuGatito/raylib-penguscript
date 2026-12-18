@@ -1,0 +1,122 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - screen recording
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+-- NOTE: PenguScript's safe API has no GIF encoder wrapper (msf_gif is not
+-- exposed), so this safe adaptation records the same sampled frames as a
+-- numbered PNG sequence in the application directory instead of a GIF.
+
+invoke "std/float"
+invoke "std/io"
+invoke "std/math"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GIF_RECORD_FRAMERATE = 5
+-- Record framerate, we get a frame every N frames
+const MAX_SINEWAVE_POINTS = 256
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - screen recording")
+  app_dir = penguray::get_application_directory()
+
+  mut recording = false
+  -- Recording state
+  mut record_frame_counter = 0
+  -- Frames counter between captures
+  mut saved_frames = 0
+  -- Saved PNG frame count
+
+  mut circle_position = rl::Vector2(float::from(0.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  mut time_counter = float::from(0.0)
+
+  -- Get sine wave points for line drawing
+  mut sine_points: vector<rl::Vector2> = []
+  for i in 0..<MAX_SINEWAVE_POINTS
+    x = float::from(i * SCREEN_WIDTH) / float::from(180.0)
+    phase = (2.0 * math::pi / 1.5) * (1.0 / 60.0) * (i as double)
+    -- Calculate for 60 fps
+    y = float::from(SCREEN_HEIGHT) / float::from(2.0) + float::from(150.0 * math::sin(phase))
+    sine_points.push(rl::Vector2(x, y))
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Update circle sinusoidal movement
+    time_counter += penguray::frame_time()
+    circle_position.x += float::from(SCREEN_WIDTH) / float::from(180.0)
+    phase = (2.0 * math::pi / 1.5) * (time_counter as double)
+    circle_position.y = float::from(SCREEN_HEIGHT) / float::from(2.0) + float::from(150.0 * math::sin(phase))
+    if circle_position.x > float::from(SCREEN_WIDTH)
+      circle_position.x = float::from(0.0)
+      circle_position.y = float::from(SCREEN_HEIGHT) / float::from(2.0)
+      time_counter = float::from(0.0)
+
+    -- Start-Stop recording on CTRL+R
+    if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL) and window.key_pressed(rl::KeyboardKey::KEY_R)
+      if recording
+        -- Stop current recording
+        recording = false
+        io::println("Finish PNG sequence recording (#{saved_frames} frames)")
+      else
+        -- Start a new recording
+        recording = true
+        record_frame_counter = 0
+        saved_frames = 0
+        io::println("Start PNG sequence recording")
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for i in 0..<(MAX_SINEWAVE_POINTS - 1)
+      frame.draw_line(sine_points[i], sine_points[i + 1], rl::MAROON)
+      frame.draw_circle(sine_points[i], float::from(3.0), rl::MAROON)
+
+    frame.draw_circle(circle_position, float::from(30.0), rl::RED)
+
+    -- Capture one sampled PNG frame (GIF encoder is not wrapped by the safe layer)
+    if recording
+      record_frame_counter += 1
+      if record_frame_counter > GIF_RECORD_FRAMERATE
+        image = penguray::image_from_screen(window)
+        index_text = "#{saved_frames}".pad_start_with(size_t::from(4), '0')
+        path = app_dir + "/screenrecording_" + index_text + ".png"
+        if image.save(path)
+          saved_frames += 1
+          io::println("Saved #{path}")
+        record_frame_counter = 0
+
+    frame.draw_fps(10, 10)
+    if recording
+      frame.draw_text("RECORDING PNG FRAMES: #{saved_frames} (no GIF encoder)", 10, SCREEN_HEIGHT - 24, 10, rl::MAROON)
+    else
+      frame.draw_text("CTRL+R to start/stop PNG frame recording (GIF unavailable)", 10, SCREEN_HEIGHT - 24, 10, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

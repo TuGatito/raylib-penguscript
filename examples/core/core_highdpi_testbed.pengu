@@ -1,0 +1,104 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - highdpi testbed
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Ramon Santamaria (@raysan5) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+combine_flags = (a: uint32_t, b: uint32_t) -> uint32_t
+  a | b
+
+line = (frame: ref<penguray::FrameGuard>, x1: int, y1: int, x2: int, y2: int, color: rl::Color) -> void
+  frame.draw_line(rl::Vector2(float::from(x1), float::from(y1)), rl::Vector2(float::from(x2), float::from(y2)), color)
+
+pad2 = (value: int) -> string
+  "#{value}".pad_start_with(size_t::from(2), '0')
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  config_flags = combine_flags(rl::ConfigFlags::FLAG_WINDOW_RESIZABLE, rl::ConfigFlags::FLAG_WINDOW_HIGHDPI)
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - highdpi testbed", config_flags)
+
+  mut scale_dpi = window.scale_dpi()
+  mut mouse_pos = window.mouse_position()
+  mut current_monitor = window.current_monitor()
+  mut window_pos = window.position()
+
+  grid_spacing = 40
+  -- Grid spacing in pixels
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    mouse_pos = window.mouse_position()
+    current_monitor = window.current_monitor()
+    scale_dpi = window.scale_dpi()
+    window_pos = window.position()
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      window.toggle_borderless()
+    if window.key_pressed(rl::KeyboardKey::KEY_F)
+      window.toggle_fullscreen()
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw grid
+    for h in 0..<(window.height() / grid_spacing + 1)
+      frame.draw_text(pad2(h * grid_spacing), 4, h * grid_spacing - 4, 10, rl::GRAY)
+      line(ref(frame), 24, h * grid_spacing, window.width(), h * grid_spacing, rl::LIGHTGRAY)
+    for v in 0..<(window.width() / grid_spacing + 1)
+      frame.draw_text(pad2(v * grid_spacing), v * grid_spacing - 10, 4, 10, rl::GRAY)
+      line(ref(frame), v * grid_spacing, 20, v * grid_spacing, window.height(), rl::LIGHTGRAY)
+
+    -- Draw UI info
+    monitor_count = window.monitor_count()
+    monitor_width = window.monitor_width(current_monitor)
+    monitor_height = window.monitor_height(current_monitor)
+    frame.draw_text("CURRENT MONITOR: #{current_monitor + 1}/#{monitor_count} (#{monitor_width}x#{monitor_height})", 50, 50, 20, rl::DARKGRAY)
+    frame.draw_text("WINDOW POSITION: #{int::from(window_pos.x)}x#{int::from(window_pos.y)}", 50, 90, 20, rl::DARKGRAY)
+    frame.draw_text("SCREEN SIZE: #{window.width()}x#{window.height()}", 50, 130, 20, rl::DARKGRAY)
+    frame.draw_text("RENDER SIZE: #{window.render_width()}x#{window.render_height()}", 50, 170, 20, rl::DARKGRAY)
+    frame.draw_text("SCALE FACTOR: #{scale_dpi.x.to_fixed(2)}x#{scale_dpi.y.to_fixed(2)}", 50, 210, 20, rl::GRAY)
+
+    -- Draw reference rectangles, top-left and bottom-right corners
+    frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(30.0), float::from(60.0)), rl::RED)
+    frame.draw_rectangle(rl::Rectangle(float::from(window.width() - 30), float::from(window.height() - 60), float::from(30.0), float::from(60.0)), rl::BLUE)
+
+    -- Draw mouse position
+    frame.draw_circle(window.mouse_position(), float::from(20.0), rl::MAROON)
+    frame.draw_rectangle(rl::Rectangle(mouse_pos.x - float::from(25.0), mouse_pos.y, float::from(50.0), float::from(2.0)), rl::BLACK)
+    frame.draw_rectangle(rl::Rectangle(mouse_pos.x, mouse_pos.y - float::from(25.0), float::from(2.0), float::from(50.0)), rl::BLACK)
+    text_y = if mouse_pos.y > float::from(window.height() - 60) then int::from(mouse_pos.y) - 46 else int::from(mouse_pos.y) + 30
+    frame.draw_text("[#{window.mouse_x()},#{window.mouse_y()}]", int::from(mouse_pos.x) - 44, text_y, 20, rl::BLACK)
+    ------------------------------------------------------------------------------------

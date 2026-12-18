@@ -1,0 +1,94 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - render texture
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - render texture")
+
+  -- Define a render texture to render
+  render_texture_width = 300
+  render_texture_height = 300
+  target = penguray::render_texture(window, render_texture_width, render_texture_height)
+
+  mut ball_position = rl::Vector2(float::from(render_texture_width) / float::from(2.0), float::from(render_texture_height) / float::from(2.0))
+  mut ball_speed = rl::Vector2(float::from(5.0), float::from(4.0))
+  ball_radius = 20
+
+  mut rotation = float::from(0.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Ball movement logic
+    ball_position.x += ball_speed.x
+    ball_position.y += ball_speed.y
+
+    -- Check walls collision for bouncing
+    if(ball_position.x >= float::from(render_texture_width - ball_radius)) or(ball_position.x <= float::from(ball_radius))
+      ball_speed.x *= float::from(-1.0)
+    if(ball_position.y >= float::from(render_texture_height - ball_radius)) or(ball_position.y <= float::from(ball_radius))
+      ball_speed.y *= float::from(-1.0)
+
+    -- Render texture rotation
+    rotation += float::from(0.5)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Draw our scene to the render texture
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::SKYBLUE)
+
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(20.0), float::from(20.0)), rl::RED)
+      m.draw_circle(ball_position, float::from(ball_radius), rl::MAROON)
+
+    target.with(ref(frame), draw_scene)
+
+    -- Draw render texture to main framebuffer
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw our render texture with rotation applied
+    -- NOTE 1: We set the origin of the texture to the center of the render texture
+    -- NOTE 2: We flip vertically the texture setting negative source rectangle height
+    texture_width = float::from(target.width())
+    texture_height = float::from(target.height())
+    source = rl::Rectangle(float::from(0.0), float::from(0.0), texture_width, -texture_height)
+    destination = rl::Rectangle(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0), texture_width, texture_height)
+    origin = rl::Vector2(texture_width / float::from(2.0), texture_height / float::from(2.0))
+    target.draw_pro(ref(frame), source, destination, origin, rotation, rl::WHITE)
+
+    frame.draw_text("DRAWING BOUNCING BALL INSIDE RENDER TEXTURE!", 10, SCREEN_HEIGHT - 40, 20, rl::BLACK)
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

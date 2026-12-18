@@ -13,6 +13,9 @@ realm penguray
 invoke "std/assert"
 invoke "std/ffi"
 invoke "std/float"
+invoke "std/fs"
+invoke "std/string"
+invoke "std/format"
 invoke "std/result"
 invoke "../native/raylib.d" as rl
 invoke "../native/raylib_pengu_extra.d" as rlx
@@ -92,8 +95,8 @@ enchanting Window
       rl::WindowShouldClose()
 
   set_target_fps = (fps: int) -> void
-    if fps <= 0
-      assert::fail("set_target_fps needs fps > 0")
+    if fps < 0
+      assert::fail("set_target_fps needs fps >= 0")
     unsafe
       rl::SetTargetFPS(fps)
 
@@ -1890,6 +1893,28 @@ enchanting RenderTextureHandle
       assert::fail("RenderTextureHandle.draw needs a valid resource")
     unsafe
       rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
+
+  draw_rec = (frame: ref<FrameGuard>, crop: rl::Rectangle, position: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.draw_rec needs a valid resource")
+    unsafe
+      rl::DrawTextureRec(@_state.handle.texture, crop, position, tint)
+
+  draw_pro = (frame: ref<FrameGuard>, crop: rl::Rectangle, destination: rl::Rectangle, origin: rl::Vector2, rotation: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.draw_pro needs a valid resource")
+    if not float::is_finite(rotation)
+      assert::fail("rotation must be a finite number")
+    unsafe
+      rl::DrawTexturePro(@_state.handle.texture, crop, destination, origin, rotation, tint)
+
+  set_filter = (filter: int) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.set_filter needs a valid resource")
+    if filter < 0 or filter > 5
+      assert::fail("filter must be between 0 and 5")
+    unsafe
+      rl::SetTextureFilter(@_state.handle.texture, filter)
 
 render_texture = (window: Window, width: int, height: int) -> RenderTextureHandle
   if width <= 0 or width > 16384
@@ -4120,3 +4145,377 @@ try_load_audio_stream = (device: AudioDevice, sample_rate: uint32_t, sample_size
     result::ok<AudioStreamHandle, string>(stream)
   else
     result::err<AudioStreamHandle, string>("could not create the audio stream")
+
+-- ===========================================================================
+-- Additional safe helpers for core examples
+-- ===========================================================================
+
+save_file_text = (path: string, text: string) -> bool
+  if path.is_empty()
+    assert::fail("save_file_text needs a path")
+  fs::write_string(path, text)
+
+load_file_text = (path: string) -> string
+  if path.is_empty()
+    assert::fail("load_file_text needs a path")
+  fs::read_or(path, "")
+
+save_file_bytes = (path: string, data: vector<uint8_t>) -> bool
+  if path.is_empty()
+    assert::fail("save_file_bytes needs a path")
+  mut contents = data
+  fs::write_bytes(path, ref(contents))
+
+load_file_bytes = (path: string) -> vector<uint8_t>
+  if path.is_empty()
+    assert::fail("load_file_bytes needs a path")
+  mut empty: vector<uint8_t> = []
+  data = fs::read_bytes(path)
+  if data.is_none()
+    return empty
+  data.value()
+
+file_exists = (path: string) -> bool
+  fs::is_file(path)
+
+directory_exists = (path: string) -> bool
+  fs::is_dir(path)
+
+get_working_directory = -> string
+  unsafe
+    rl::GetWorkingDirectory()
+
+get_application_directory = -> string
+  unsafe
+    rl::GetApplicationDirectory()
+
+get_previous_directory = (path: string) -> string
+  unsafe
+    rl::GetPrevDirectoryPath(path)
+
+get_file_name = (path: string) -> string
+  unsafe
+    rl::GetFileName(path)
+
+get_file_name_without_ext = (path: string) -> string
+  unsafe
+    rl::GetFileNameWithoutExt(path)
+
+get_file_extension = (path: string) -> string
+  unsafe
+    rl::GetFileExtension(path)
+
+get_directory_path = (path: string) -> string
+  unsafe
+    rl::GetDirectoryPath(path)
+
+is_file_extension = (path: string, extension: string) -> bool
+  path.to_lower().ends_with(extension.to_lower())
+
+load_directory_files = (path: string, filter: string = "", recursive: bool = false) -> vector<string>
+  mut output: vector<string> = []
+  list = if filter.is_empty() or filter == "*.*"
+    unsafe
+      rl::LoadDirectoryFiles(path)
+  else
+    unsafe
+      rl::LoadDirectoryFilesEx(path, filter, recursive)
+  count = unsafe
+    rlx::rp_path_list_count(list)
+  mut i: int = 0
+  while i < count
+    mut buffer = ffi::cstring("", size_t::from(4096))
+    unsafe
+      rlx::rp_path_list_path(list, i, buffer.ptr(), size_t::from(4096))
+    output.push(buffer.text())
+    i += 1
+  unsafe
+    rl::UnloadDirectoryFiles(list)
+  output
+
+load_dropped_files = -> vector<string>
+  mut output: vector<string> = []
+  dropped = unsafe
+    rl::IsFileDropped()
+  if not dropped
+    return output
+  list = unsafe
+    rl::LoadDroppedFiles()
+  count = unsafe
+    rlx::rp_path_list_count(list)
+  mut i: int = 0
+  while i < count
+    mut buffer = ffi::cstring("", size_t::from(4096))
+    unsafe
+      rlx::rp_path_list_path(list, i, buffer.ptr(), size_t::from(4096))
+    output.push(buffer.text())
+    i += 1
+  unsafe
+    rl::UnloadDroppedFiles(list)
+  output
+
+is_file_dropped = -> bool
+  unsafe
+    rl::IsFileDropped()
+
+save_storage_value = (position: int, value: int) -> bool
+  if position < 0
+    assert::fail("save_storage_value needs position >= 0")
+  unsafe
+    rlx::rp_save_storage_value(uint32_t::from(position), value) != 0
+
+load_storage_value = (position: int) -> int
+  if position < 0
+    assert::fail("load_storage_value needs position >= 0")
+  unsafe
+    rlx::rp_load_storage_value(uint32_t::from(position))
+
+set_window_state = (flag: uint32_t) -> void
+  unsafe
+    rl::SetWindowState(flag)
+
+clear_window_state = (flag: uint32_t) -> void
+  unsafe
+    rl::ClearWindowState(flag)
+
+window_state = (flag: uint32_t) -> bool
+  unsafe
+    rl::IsWindowState(flag)
+
+poll_input_events = -> void
+  unsafe
+    rl::PollInputEvents()
+
+swap_screen_buffer = -> void
+  unsafe
+    rl::SwapScreenBuffer()
+
+key_pressed_any = -> int
+  unsafe
+    rl::GetKeyPressed()
+
+key_name = (key: int) -> string
+  unsafe
+    rl::GetKeyName(key)
+
+key_text = (key: int) -> string
+  unsafe
+    rl::GetKeyName(key)
+
+char_pressed_any = -> int
+  unsafe
+    rl::GetCharPressed()
+
+text_to_lower = (text: string) -> string
+  text.to_lower()
+
+text_subtext = (text: string, position: int, length: int) -> string
+  if position < 0 or length < 0
+    assert::fail("text_subtext needs non-negative position and length")
+  unsafe
+    rl::TextSubtext(text, position, length)
+
+text_find_index = (text: string, search: string) -> int
+  unsafe
+    rl::TextFindIndex(text, search)
+
+random_sequence = (count: int, minimum: int, maximum: int) -> vector<int>
+  if count <= 0
+    assert::fail("random_sequence needs count > 0")
+  if minimum > maximum
+    assert::fail("random_sequence needs minimum <= maximum")
+  mut output: vector<int> = []
+  data = unsafe
+    rl::LoadRandomSequence(uint32_t::from(count), minimum, maximum)
+  mut i: int = 0
+  while i < count
+    value = unsafe
+      rlx::rp_int_array_get(data, i)
+    output.push(value)
+    i += 1
+  unsafe
+    rl::UnloadRandomSequence(data)
+  output
+
+compute_crc32 = (data: string) -> uint32_t
+  unsafe
+    rl::ComputeCRC32(ffi::bytes_ptr(data), int::from(#data))
+
+compute_md5 = (data: string) -> vector<uint32_t>
+  raw = unsafe
+    rl::ComputeMD5(ffi::bytes_ptr(data), int::from(#data))
+  mut values: vector<uint32_t> = []
+  mut i: int = 0
+  while i < 4
+    word = unsafe
+      rlx::rp_u32_array_get(raw, i)
+    values.push(word)
+    i += 1
+  values
+
+compute_sha1 = (data: string) -> vector<uint32_t>
+  raw = unsafe
+    rl::ComputeSHA1(ffi::bytes_ptr(data), int::from(#data))
+  mut values: vector<uint32_t> = []
+  mut i: int = 0
+  while i < 5
+    word = unsafe
+      rlx::rp_u32_array_get(raw, i)
+    values.push(word)
+    i += 1
+  values
+
+compute_sha256 = (data: string) -> vector<uint32_t>
+  raw = unsafe
+    rl::ComputeSHA256(ffi::bytes_ptr(data), int::from(#data))
+  mut values: vector<uint32_t> = []
+  mut i: int = 0
+  while i < 8
+    word = unsafe
+      rlx::rp_u32_array_get(raw, i)
+    values.push(word)
+    i += 1
+  values
+
+encode_base64 = (data: string) -> string
+  mut out_size: int = 0
+  encoded = unsafe
+    rl::EncodeDataBase64(ffi::bytes_ptr(data), int::from(#data), raw<int>(ref(out_size)))
+  if encoded == nullptr
+    return ""
+  text = unsafe
+    ffi::read(encoded)
+  unsafe
+    rlx::rp_free_text(encoded)
+  text
+
+words_to_hex = (values: vector<uint32_t>) -> string
+  mut output = ""
+  for value in values
+    mut part = ffi::cstring("", size_t::from(9))
+    unsafe
+      rlx::rp_u32_hex(value, part.ptr(), size_t::from(9))
+    output += part.text()
+  output
+
+-- ===========================================================================
+-- Animation / playback helpers
+-- ===========================================================================
+
+rune AutomationList
+  private constructor()
+    pass
+
+  destructor
+    unsafe
+      rlx::rp_automation_unload()
+
+automation_list = (path: string = "") -> AutomationList
+  ok = unsafe
+    rlx::rp_automation_load(path)
+  if ok == 0
+    assert::fail("automation_list could not load the automation events")
+  AutomationList()
+
+enchanting AutomationList
+  count = -> int
+    unsafe
+      rlx::rp_automation_count()
+
+  event_frame = (index: int) -> uint32_t
+    if index < 0 or index >= @count()
+      assert::fail("AutomationList.event_frame needs a valid index")
+    unsafe
+      rlx::rp_automation_event_frame(index)
+
+  event_type = (index: int) -> uint32_t
+    if index < 0 or index >= @count()
+      assert::fail("AutomationList.event_type needs a valid index")
+    unsafe
+      rlx::rp_automation_event_type(index)
+
+  event_param = (index: int, param: int) -> int
+    if index < 0 or index >= @count()
+      assert::fail("AutomationList.event_param needs a valid index")
+    if param < 0 or param >= 4
+      assert::fail("AutomationList.event_param needs param between 0 and 3")
+    unsafe
+      rlx::rp_automation_event_param(index, param)
+
+  play = (index: int) -> void
+    if index < 0 or index >= @count()
+      assert::fail("AutomationList.play needs a valid index")
+    unsafe
+      rlx::rp_automation_play(index)
+
+  export_to = (path: string) -> bool
+    if path.is_empty()
+      assert::fail("AutomationList.export_to needs a path")
+    unsafe
+      rlx::rp_automation_export(path) != 0
+
+  start_recording = (base_frame: int = 0) -> void
+    unsafe
+      rlx::rp_automation_set_base_frame(base_frame)
+      rlx::rp_automation_start_recording()
+
+  stop_recording = -> void
+    unsafe
+      rlx::rp_automation_stop_recording()
+
+rune VrDevice
+  private constructor()
+    pass
+
+  destructor
+    unsafe
+      rlx::rp_vr_unload()
+
+load_vr_oculus_cv1 = -> VrDevice
+  ok = unsafe
+    rlx::rp_vr_load_oculus_cv1()
+  if ok == 0
+    assert::fail("load_vr_oculus_cv1 could not create the VR stereo configuration")
+  VrDevice()
+
+enchanting VrDevice
+  left_lens_center = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(0)
+
+  right_lens_center = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(1)
+
+  left_screen_center = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(2)
+
+  right_screen_center = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(3)
+
+  scale = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(4)
+
+  scale_in = -> rl::Vector2
+    unsafe
+      rlx::rp_vr_vec2(5)
+
+  lens_distortion = -> rl::Vector4
+    unsafe
+      rlx::rp_vr_vec4(0)
+
+  chroma_ab_correction = -> rl::Vector4
+    unsafe
+      rlx::rp_vr_vec4(1)
+
+with_vr_stereo = (frame: ref<FrameGuard>, device: VrDevice, draw: function<(ref<FrameGuard>) -> void>) -> void
+  ok = unsafe
+    rlx::rp_vr_begin()
+  if ok == 0
+    assert::fail("with_vr_stereo needs an active frame and cannot be nested")
+  draw(frame)
+  unsafe
+    rlx::rp_vr_end()

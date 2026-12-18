@@ -1,0 +1,239 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - undo redo
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const MAX_UNDO_STATES = 26
+-- Maximum undo states supported for the ring buffer
+const GRID_CELL_SIZE = 24
+const MAX_GRID_CELLS_X = 30
+const MAX_GRID_CELLS_Y = 13
+
+rect_i = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+draw_rect_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, width: int, height: int, color: rl::Color) -> void
+  frame.draw_rectangle(rect_i(x, y, width, height), color)
+
+same_color = (a: rl::Color, b: rl::Color) -> bool
+  a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+-- Draw undo system visualization logic
+-- NOTE: Visualizing the ring buffer array, every square can store a player state
+draw_undo_buffer = (frame: ref<penguray::FrameGuard>, position: rl::Vector2, first_undo_index: int, last_undo_index: int, current_undo_index: int, slot_size: int) -> void
+  px = int::from(position.x)
+  py = int::from(position.y)
+
+  -- Draw index marks
+  draw_rect_i(frame, px + 8 + slot_size * current_undo_index, py - 10, 8, 8, rl::RED)
+  frame.draw_rectangle_lines(rect_i(px + 2 + slot_size * first_undo_index, py + 27, 8, 8), float::from(1.0), rl::BLACK)
+  draw_rect_i(frame, px + 14 + slot_size * last_undo_index, py + 27, 8, 8, rl::BLACK)
+
+  -- Draw background gray slots
+  for i in 0..<MAX_UNDO_STATES
+    draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::LIGHTGRAY)
+    frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::GRAY)
+
+  -- Draw occupied slots: firstUndoIndex --> lastUndoIndex
+  if first_undo_index <= last_undo_index
+    for i in first_undo_index..<(last_undo_index + 1)
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::SKYBLUE)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::BLUE)
+  else if last_undo_index < first_undo_index
+    for i in first_undo_index..<MAX_UNDO_STATES
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::SKYBLUE)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::BLUE)
+    for i in 0..<(last_undo_index + 1)
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::SKYBLUE)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::BLUE)
+
+  -- Draw occupied slots: firstUndoIndex --> currentUndoIndex
+  if first_undo_index < current_undo_index
+    for i in first_undo_index..<current_undo_index
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::GREEN)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::LIME)
+  else if current_undo_index < first_undo_index
+    for i in first_undo_index..<MAX_UNDO_STATES
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::GREEN)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::LIME)
+    for i in 0..<current_undo_index
+      draw_rect_i(frame, px + slot_size * i, py, slot_size, slot_size, rl::GREEN)
+      frame.draw_rectangle_lines(rect_i(px + slot_size * i, py, slot_size, slot_size), float::from(1.0), rl::LIME)
+
+  -- Draw current selected UNDO slot
+  draw_rect_i(frame, px + slot_size * current_undo_index, py, slot_size, slot_size, rl::GOLD)
+  frame.draw_rectangle_lines(rect_i(px + slot_size * current_undo_index, py, slot_size, slot_size), float::from(1.0), rl::ORANGE)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(800, 450, "raylib [core] example - undo redo")
+
+  -- Undo/redo system variables
+  mut current_undo_index = 0
+  mut first_undo_index = 0
+  mut last_undo_index = 0
+  mut undo_frame_counter = 0
+  undo_info_pos = rl::Vector2(float::from(110.0), float::from(400.0))
+
+  -- Player state
+  mut player_cell_x = 10
+  mut player_cell_y = 10
+  mut player_color = rl::RED
+
+  -- Undo buffer storing MAX_UNDO_STATES states (parallel arrays)
+  mut state_x: vector<int> = []
+  mut state_y: vector<int> = []
+  mut state_color: vector<rl::Color> = []
+  for _ in 0..<MAX_UNDO_STATES
+    state_x.push(player_cell_x)
+    state_y.push(player_cell_y)
+    state_color.push(player_color)
+
+  -- Grid variables
+  grid_pos = rl::Vector2(float::from(40.0), float::from(60.0))
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- Player movement logic
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      player_cell_x += 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      player_cell_x -= 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      player_cell_y -= 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      player_cell_y += 1
+
+    -- Make sure player does not go out of bounds
+    if player_cell_x < 0
+      player_cell_x = 0
+    else if player_cell_x >= MAX_GRID_CELLS_X
+      player_cell_x = MAX_GRID_CELLS_X - 1
+    if player_cell_y < 0
+      player_cell_y = 0
+    else if player_cell_y >= MAX_GRID_CELLS_Y
+      player_cell_y = MAX_GRID_CELLS_Y - 1
+
+    -- Player color change logic
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      player_color = rl::Color(uint8_t::from(penguray::random_value(20, 255)), uint8_t::from(penguray::random_value(20, 220)), uint8_t::from(penguray::random_value(20, 240)), uint8_t::from(255))
+
+    -- Undo state change logic
+    undo_frame_counter += 1
+
+    -- Waiting a number of frames before checking if we should store a new state snapshot
+    if undo_frame_counter >= 2
+    -- Checking every 2 frames
+      if state_x[current_undo_index] != player_cell_x or state_y[current_undo_index] != player_cell_y or not same_color(state_color[current_undo_index], player_color)
+        -- Move cursor to next available position of the undo ring buffer to record state
+        current_undo_index += 1
+        if current_undo_index >= MAX_UNDO_STATES
+          current_undo_index = 0
+        if current_undo_index == first_undo_index
+          first_undo_index += 1
+        if first_undo_index >= MAX_UNDO_STATES
+          first_undo_index = 0
+
+        state_x[current_undo_index] = player_cell_x
+        state_y[current_undo_index] = player_cell_y
+        state_color[current_undo_index] = player_color
+        last_undo_index = current_undo_index
+
+      undo_frame_counter = 0
+
+    -- Recover previous state from buffer: CTRL+Z
+    if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL) and window.key_pressed(rl::KeyboardKey::KEY_Z)
+      if current_undo_index != first_undo_index
+        current_undo_index -= 1
+        if current_undo_index < 0
+          current_undo_index = MAX_UNDO_STATES - 1
+
+        if state_x[current_undo_index] != player_cell_x or state_y[current_undo_index] != player_cell_y or not same_color(state_color[current_undo_index], player_color)
+          player_cell_x = state_x[current_undo_index]
+          player_cell_y = state_y[current_undo_index]
+          player_color = state_color[current_undo_index]
+
+    -- Recover next state from buffer: CTRL+Y
+    if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL) and window.key_pressed(rl::KeyboardKey::KEY_Y)
+      if current_undo_index != last_undo_index
+        mut next_undo_index = current_undo_index + 1
+        if next_undo_index >= MAX_UNDO_STATES
+          next_undo_index = 0
+
+        if next_undo_index != first_undo_index
+          current_undo_index = next_undo_index
+
+          if state_x[current_undo_index] != player_cell_x or state_y[current_undo_index] != player_cell_y or not same_color(state_color[current_undo_index], player_color)
+            player_cell_x = state_x[current_undo_index]
+            player_cell_y = state_y[current_undo_index]
+            player_color = state_color[current_undo_index]
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw controls info
+    frame.draw_text("[ARROWS] MOVE PLAYER - [SPACE] CHANGE PLAYER COLOR", 40, 20, 20, rl::DARKGRAY)
+
+    gx = int::from(grid_pos.x)
+    gy = int::from(grid_pos.y)
+
+    -- Draw player visited cells recorded by undo
+    if last_undo_index > first_undo_index
+      for i in first_undo_index..<current_undo_index
+        draw_rect_i(ref(frame), gx + state_x[i] * GRID_CELL_SIZE, gy + state_y[i] * GRID_CELL_SIZE, GRID_CELL_SIZE, GRID_CELL_SIZE, rl::LIGHTGRAY)
+    else if first_undo_index > last_undo_index
+      if current_undo_index < MAX_UNDO_STATES and current_undo_index > last_undo_index
+        for i in first_undo_index..<current_undo_index
+          draw_rect_i(ref(frame), gx + state_x[i] * GRID_CELL_SIZE, gy + state_y[i] * GRID_CELL_SIZE, GRID_CELL_SIZE, GRID_CELL_SIZE, rl::LIGHTGRAY)
+      else
+        for i in first_undo_index..<MAX_UNDO_STATES
+          draw_rect_i(ref(frame), gx + state_x[i] * GRID_CELL_SIZE, gy + state_y[i] * GRID_CELL_SIZE, GRID_CELL_SIZE, GRID_CELL_SIZE, rl::LIGHTGRAY)
+        for i in 0..<current_undo_index
+          draw_rect_i(ref(frame), gx + state_x[i] * GRID_CELL_SIZE, gy + state_y[i] * GRID_CELL_SIZE, GRID_CELL_SIZE, GRID_CELL_SIZE, rl::LIGHTGRAY)
+
+    -- Draw game grid
+    for y in 0..<(MAX_GRID_CELLS_Y + 1)
+      frame.draw_line(rl::Vector2(float::from(gx), float::from(gy + y * GRID_CELL_SIZE)), rl::Vector2(float::from(gx + MAX_GRID_CELLS_X * GRID_CELL_SIZE), float::from(gy + y * GRID_CELL_SIZE)), rl::GRAY)
+    for x in 0..<(MAX_GRID_CELLS_X + 1)
+      frame.draw_line(rl::Vector2(float::from(gx + x * GRID_CELL_SIZE), float::from(gy)), rl::Vector2(float::from(gx + x * GRID_CELL_SIZE), float::from(gy + MAX_GRID_CELLS_Y * GRID_CELL_SIZE)), rl::GRAY)
+
+    -- Draw player
+    draw_rect_i(ref(frame), gx + player_cell_x * GRID_CELL_SIZE, gy + player_cell_y * GRID_CELL_SIZE, GRID_CELL_SIZE + 1, GRID_CELL_SIZE + 1, player_color)
+
+    -- Draw undo system buffer info
+    frame.draw_text("UNDO STATES:", int::from(undo_info_pos.x) - 85, int::from(undo_info_pos.y) + 9, 10, rl::DARKGRAY)
+    draw_undo_buffer(ref(frame), undo_info_pos, first_undo_index, last_undo_index, current_undo_index, 24)
+    ----------------------------------------------------------------------------------

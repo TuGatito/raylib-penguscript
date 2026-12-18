@@ -1,0 +1,167 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - input actions
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Jett (@JettMonstersGoBoom) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jett (@JettMonstersGoBoom)
+--
+-- *******************************************************************************************
+
+-- Simple example for decoding input as actions, allowing remapping of input to different keys or gamepad buttons
+-- For example instead of using `window.key_down(KEY_LEFT)`, you can use `is_action_down(ACTION_LEFT)`
+-- which can be reassigned to e.g. KEY_A and also assigned to a gamepad button. The action will trigger with either gamepad or keys
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- ActionType
+const NO_ACTION = 0
+const ACTION_UP = 1
+const ACTION_DOWN = 2
+const ACTION_LEFT = 3
+const ACTION_RIGHT = 4
+const ACTION_FIRE = 5
+const MAX_ACTION = 6
+
+-- Gamepad button values mirror rl::GamepadButton; penguray's gamepad methods
+-- currently take the numeric button index rather than the enum.
+const GAMEPAD_BUTTON_LEFT_FACE_UP = 1
+const GAMEPAD_BUTTON_LEFT_FACE_RIGHT = 2
+const GAMEPAD_BUTTON_LEFT_FACE_DOWN = 3
+const GAMEPAD_BUTTON_LEFT_FACE_LEFT = 4
+const GAMEPAD_BUTTON_RIGHT_FACE_UP = 5
+const GAMEPAD_BUTTON_RIGHT_FACE_RIGHT = 6
+const GAMEPAD_BUTTON_RIGHT_FACE_DOWN = 7
+const GAMEPAD_BUTTON_RIGHT_FACE_LEFT = 8
+
+-- Key and button inputs
+rune ActionInput
+  key: rl::KeyboardKey
+  button: int
+
+  constructor(key: rl::KeyboardKey, button: int)
+    @key = key
+    @button = button
+
+-- Check action key/button pressed
+-- NOTE: Combines key pressed and gamepad button pressed in one action
+is_action_pressed = (window: penguray::Window, input: ActionInput, gamepad_index: int) -> bool
+  window.key_pressed(input.key) or window.gamepad_button_pressed(gamepad_index, input.button)
+
+-- Check action key/button released
+-- NOTE: Combines key released and gamepad button released in one action
+is_action_released = (window: penguray::Window, input: ActionInput, gamepad_index: int) -> bool
+  window.key_released(input.key) or window.gamepad_button_released(gamepad_index, input.button)
+
+-- Check action key/button down
+-- NOTE: Combines key down and gamepad button down in one action
+is_action_down = (window: penguray::Window, input: ActionInput, gamepad_index: int) -> bool
+  window.key_down(input.key) or window.gamepad_button_down(gamepad_index, input.button)
+
+-- Set the "default" keyset
+-- NOTE: Here WASD and gamepad buttons on the left side for movement
+set_actions_default = ( mut inputs: vector<ActionInput>) -> void
+  inputs[ACTION_UP] = ActionInput(rl::KeyboardKey::KEY_W, GAMEPAD_BUTTON_LEFT_FACE_UP)
+  inputs[ACTION_DOWN] = ActionInput(rl::KeyboardKey::KEY_S, GAMEPAD_BUTTON_LEFT_FACE_DOWN)
+  inputs[ACTION_LEFT] = ActionInput(rl::KeyboardKey::KEY_A, GAMEPAD_BUTTON_LEFT_FACE_LEFT)
+  inputs[ACTION_RIGHT] = ActionInput(rl::KeyboardKey::KEY_D, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)
+  inputs[ACTION_FIRE] = ActionInput(rl::KeyboardKey::KEY_SPACE, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+
+-- Set the "alternate" keyset
+-- NOTE: Here cursor keys and gamepad buttons on the right side for movement
+set_actions_cursor = ( mut inputs: vector<ActionInput>) -> void
+  inputs[ACTION_UP] = ActionInput(rl::KeyboardKey::KEY_UP, GAMEPAD_BUTTON_RIGHT_FACE_UP)
+  inputs[ACTION_DOWN] = ActionInput(rl::KeyboardKey::KEY_DOWN, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+  inputs[ACTION_LEFT] = ActionInput(rl::KeyboardKey::KEY_LEFT, GAMEPAD_BUTTON_RIGHT_FACE_LEFT)
+  inputs[ACTION_RIGHT] = ActionInput(rl::KeyboardKey::KEY_RIGHT, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+  inputs[ACTION_FIRE] = ActionInput(rl::KeyboardKey::KEY_SPACE, GAMEPAD_BUTTON_LEFT_FACE_DOWN)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - input actions")
+
+  -- Set default actions
+  mut action_set: int = 0
+  mut gamepad_index: int = 0
+  -- Gamepad default index
+  mut action_inputs: vector<ActionInput> = []
+  for _ in 0..<MAX_ACTION
+    action_inputs.push(ActionInput(rl::KeyboardKey::KEY_NULL, 0))
+
+  set_actions_default( mut action_inputs)
+  mut release_action = false
+
+  mut position = rl::Vector2(float::from(400.0), float::from(200.0))
+  size = rl::Vector2(float::from(40.0), float::from(40.0))
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    gamepad_index = 0
+    -- Set gamepad being checked
+
+    if is_action_down(window, action_inputs[ACTION_UP], gamepad_index)
+      position.y -= float::from(2.0)
+    if is_action_down(window, action_inputs[ACTION_DOWN], gamepad_index)
+      position.y += float::from(2.0)
+    if is_action_down(window, action_inputs[ACTION_LEFT], gamepad_index)
+      position.x -= float::from(2.0)
+    if is_action_down(window, action_inputs[ACTION_RIGHT], gamepad_index)
+      position.x += float::from(2.0)
+    if is_action_pressed(window, action_inputs[ACTION_FIRE], gamepad_index)
+      position.x = (float::from(SCREEN_WIDTH) - size.x) / float::from(2.0)
+      position.y = (float::from(SCREEN_HEIGHT) - size.y) / float::from(2.0)
+
+    -- Register release action for one frame
+    release_action = false
+    if is_action_released(window, action_inputs[ACTION_FIRE], gamepad_index)
+      release_action = true
+
+    -- Switch control scheme by pressing TAB
+    if window.key_pressed(rl::KeyboardKey::KEY_TAB)
+      if action_set == 0
+        action_set = 1
+      else
+        action_set = 0
+      if action_set == 0
+        set_actions_default( mut action_inputs)
+      else
+        set_actions_cursor( mut action_inputs)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::GRAY)
+
+    mut player_color = rl::RED
+    if release_action
+      player_color = rl::BLUE
+    frame.draw_rectangle(rl::Rectangle(position.x, position.y, size.x, size.y), player_color)
+
+    if action_set == 0
+      frame.draw_text("Current input set: WASD (default)", 10, 10, 20, rl::WHITE)
+    else
+      frame.draw_text("Current input set: Arrow keys", 10, 10, 20, rl::WHITE)
+    frame.draw_text("Use TAB key to toggles Actions keyset", 10, 50, 20, rl::GREEN)
+    ----------------------------------------------------------------------------------

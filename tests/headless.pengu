@@ -4,6 +4,7 @@
 
 invoke "std/io"
 invoke "std/test"
+invoke "std/string"
 invoke "../native/raylib.d" as rl
 invoke "../src/penguray"
 invoke "../src/pengugui"
@@ -231,5 +232,14 @@ main = -> void
   test::is_true(camara_rig.fovy() == float::from(45.0) and camara_rig.projection() == 0, "camera: fovy/proyección por defecto incorrectos")
   camara_rig_parcial = pengucam::camera(rl::Vector3(float::from(7.0), float::from(8.0), float::from(9.0)))
   test::is_true(camara_rig_parcial.position().x == float::from(7.0) and camara_rig_parcial.target().z == float::from(-1.0) and camara_rig_parcial.fovy() == float::from(45.0), "camera: parámetros opcionales incorrectos")
+
+  -- Utilidades seguras de datos: hashes, Base64 y secuencias aleatorias.
+  test::is_true(penguray::encode_base64("hello") == "aGVsbG8=", "encode_base64 incorrecto")
+  test::equal<uint32_t>(penguray::compute_crc32("hello"), uint32_t::from(907060870), "compute_crc32 incorrecto")
+  test::is_true(penguray::words_to_hex(penguray::compute_md5("hello")).to_lower() == "2a40415d762a4bbc919d71b992c51710", "compute_md5 incorrecto")
+  secuencia = penguray::random_sequence(8, 1, 10)
+  test::equal<size_t>(#secuencia, size_t::from(8), "random_sequence no devolvió la cantidad pedida")
+  for numero in secuencia
+    test::is_true(numero >= 1 and numero <= 10, "random_sequence devolvió un valor fuera de rango")
 
   io::println("headless: ok")

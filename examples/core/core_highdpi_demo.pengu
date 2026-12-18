@@ -1,0 +1,126 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - highdpi demo
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.5
+--
+--   Example contributed by Jonathan Marler (@marler8997) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jonathan Marler (@marler8997)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+combine_flags = (a: uint32_t, b: uint32_t) -> uint32_t
+  a | b
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+draw_text_center = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, x: int, y: int, font_size: int, color: rl::Color) -> void
+  size = font.measure(text, float::from(font_size), float::from(3.0))
+  pos = rl::Vector2(float::from(x) - size.x / float::from(2.0), float::from(y) - size.y / float::from(2.0))
+  font.draw(frame, text, pos, float::from(font_size), float::from(3.0), color)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  -- Remove FLAG_WINDOW_HIGHDPI to compare with automatic DPI scaling disabled
+  config_flags = combine_flags(rl::ConfigFlags::FLAG_WINDOW_HIGHDPI, rl::ConfigFlags::FLAG_WINDOW_RESIZABLE)
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - highdpi demo", config_flags)
+  window.set_min_size(450, 450)
+  font = penguray::default_font(window)
+
+  logical_grid_desc_y = 120
+  logical_grid_label_y = logical_grid_desc_y + 30
+  logical_grid_top = logical_grid_label_y + 30
+  logical_grid_bottom = logical_grid_top + 80
+  pixel_grid_top = logical_grid_bottom - 20
+  pixel_grid_bottom = pixel_grid_top + 80
+  pixel_grid_label_y = pixel_grid_bottom + 30
+  pixel_grid_desc_y = pixel_grid_label_y + 30
+  cell_size = 50
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    monitor_count = window.monitor_count()
+
+    if monitor_count > 1 and window.key_pressed(rl::KeyboardKey::KEY_N)
+      window.set_monitor((window.current_monitor() + 1) % monitor_count)
+
+    current_monitor = window.current_monitor()
+    dpi_scale = window.scale_dpi()
+    render_width = window.render_width()
+
+    -- The monitor DPI scale can differ from the actual render scale when HiDPI is disabled
+    render_to_logical_x = if render_width > 0 then float::from(window.width()) / float::from(render_width) else float::from(1.0)
+    pixel_cell_width = int::from(float::from(cell_size) * render_to_logical_x)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    window_center = window.width() / 2
+    draw_text_center(ref(frame), font, "Dpi Scale: #{dpi_scale.x.to_fixed(6)}", window_center, 30, 40, rl::DARKGRAY)
+    draw_text_center(ref(frame), font, "Monitor: #{current_monitor + 1}/#{monitor_count} ([N] next monitor)", window_center, 70, 20, rl::LIGHTGRAY)
+    draw_text_center(ref(frame), font, "Window is #{window.width()} \"logical points\" wide", window_center, logical_grid_desc_y, 20, rl::ORANGE)
+
+    mut odd = true
+    mut i = cell_size
+    while i < window.width()
+      if odd
+        frame.draw_rectangle(rl::Rectangle(float::from(i), float::from(logical_grid_top), float::from(cell_size), float::from(logical_grid_bottom - logical_grid_top)), rl::ORANGE)
+
+      draw_text_center(ref(frame), font, "#{i}", i, logical_grid_label_y, 10, rl::LIGHTGRAY)
+      frame.draw_line(rl::Vector2(float::from(i), float::from(logical_grid_label_y + 10)), rl::Vector2(float::from(i), float::from(logical_grid_bottom)), rl::GRAY)
+      i += cell_size
+      odd = not odd
+
+    odd = true
+    min_text_space = 30
+    mut last_text_x = -min_text_space
+    mut i_pixel = cell_size
+    while i_pixel < render_width
+      x = int::from(float::from(i_pixel) * render_to_logical_x)
+      if odd
+        frame.draw_rectangle(rl::Rectangle(float::from(x), float::from(pixel_grid_top), float::from(pixel_cell_width), float::from(pixel_grid_bottom - pixel_grid_top)), rl::Color(0, 121, 241, 100))
+
+      frame.draw_line(rl::Vector2(float::from(x), float::from(pixel_grid_top)), rl::Vector2(float::from(x), float::from(pixel_grid_label_y - 10)), rl::GRAY)
+
+      if(x - last_text_x) >= min_text_space
+        draw_text_center(ref(frame), font, "#{i_pixel}", x, pixel_grid_label_y, 10, rl::LIGHTGRAY)
+        last_text_x = x
+
+      i_pixel += cell_size
+      odd = not odd
+
+    draw_text_center(ref(frame), font, "Window is #{render_width} \"physical pixels\" wide", window_center, pixel_grid_desc_y, 20, rl::BLUE)
+
+    text = "Can you see this?"
+    size = font.measure(text, float::from(20.0), float::from(3.0))
+    pos = rl::Vector2(float::from(window.width()) - size.x - float::from(5.0), float::from(window.height()) - size.y - float::from(5.0))
+    font.draw(ref(frame), text, pos, float::from(20.0), float::from(3.0), rl::LIGHTGRAY)
+    ----------------------------------------------------------------------------------

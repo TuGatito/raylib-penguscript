@@ -1,0 +1,57 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - window web
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 1.3, last time updated with raylib 5.5
+--
+--   This example has been adapted to compile for PLATFORM_WEB and PLATFORM_DESKTOP
+--   As you will notice, code structure is slightly different to the other examples
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+--------------------------------------------------------------------------------------
+-- Module Functions Definition
+--------------------------------------------------------------------------------------
+
+update_draw_frame = (window: penguray::Window) -> void
+  -- Update
+  ------------------------------------------------------------------------------------
+  -- TODO: Update your variables here
+  ------------------------------------------------------------------------------------
+
+  -- Draw
+  ------------------------------------------------------------------------------------
+  frame = window.begin_frame()
+  frame.clear_background(rl::RAYWHITE)
+  frame.draw_text("Welcome to raylib web structure!", 220, 200, 20, rl::SKYBLUE)
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - window web")
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second (desktop flow)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop (the same update/draw function is also ready for a web main loop)
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    update_draw_frame(window)
+  ----------------------------------------------------------------------------------------

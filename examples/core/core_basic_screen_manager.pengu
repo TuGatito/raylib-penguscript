@@ -1,0 +1,112 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - basic screen manager
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   NOTE: This example illustrates a very simple screen manager based on a states machines
+--
+--   Example originally created with raylib 4.0, last time updated with raylib 4.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------------
+-- Types and Structures Definition
+------------------------------------------------------------------------------------------
+omen GameScreen
+  LOGO = 0
+  TITLE = 1
+  GAMEPLAY = 2
+  ENDING = 3
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - basic screen manager")
+
+  mut current_screen = GameScreen::LOGO
+
+  -- TODO: Initialize all required variables and load all required data here!
+
+  mut frames_counter = 0
+  -- Useful to count frames
+
+  window.set_target_fps(60)
+  -- Set desired framerate (frames-per-second)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    tap_detected = window.gesture_detected(rl::Gesture::GESTURE_TAP)
+    if current_screen == GameScreen::LOGO
+      -- TODO: Update LOGO screen variables here!
+
+      frames_counter += 1
+      -- Count frames
+
+      -- Wait for 2 seconds (120 frames) before jumping to TITLE screen
+      if frames_counter > 120
+        current_screen = GameScreen::TITLE
+    else if current_screen == GameScreen::TITLE
+      -- TODO: Update TITLE screen variables here!
+
+      -- Press enter to change to GAMEPLAY screen
+      if window.key_pressed(rl::KeyboardKey::KEY_ENTER) or tap_detected
+        current_screen = GameScreen::GAMEPLAY
+    else if current_screen == GameScreen::GAMEPLAY
+      -- TODO: Update GAMEPLAY screen variables here!
+
+      -- Press enter to change to ENDING screen
+      if window.key_pressed(rl::KeyboardKey::KEY_ENTER) or tap_detected
+        current_screen = GameScreen::ENDING
+    else if current_screen == GameScreen::ENDING
+      -- TODO: Update ENDING screen variables here!
+
+      -- Press enter to return to TITLE screen
+      if window.key_pressed(rl::KeyboardKey::KEY_ENTER) or tap_detected
+        current_screen = GameScreen::TITLE
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if current_screen == GameScreen::LOGO
+      -- TODO: Draw LOGO screen here!
+      frame.draw_text("LOGO SCREEN", 20, 20, 40, rl::LIGHTGRAY)
+      frame.draw_text("WAIT for 2 SECONDS...", 290, 220, 20, rl::GRAY)
+    else if current_screen == GameScreen::TITLE
+      -- TODO: Draw TITLE screen here!
+      frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::GREEN)
+      frame.draw_text("TITLE SCREEN", 20, 20, 40, rl::DARKGREEN)
+      frame.draw_text("PRESS ENTER or TAP to JUMP to GAMEPLAY SCREEN", 120, 220, 20, rl::DARKGREEN)
+    else if current_screen == GameScreen::GAMEPLAY
+      -- TODO: Draw GAMEPLAY screen here!
+      frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::PURPLE)
+      frame.draw_text("GAMEPLAY SCREEN", 20, 20, 40, rl::MAROON)
+      frame.draw_text("PRESS ENTER or TAP to JUMP to ENDING SCREEN", 130, 220, 20, rl::MAROON)
+    else if current_screen == GameScreen::ENDING
+      -- TODO: Draw ENDING screen here!
+      frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::BLUE)
+      frame.draw_text("ENDING SCREEN", 20, 20, 40, rl::DARKBLUE)
+      frame.draw_text("PRESS ENTER or TAP to RETURN to TITLE SCREEN", 120, 220, 20, rl::DARKBLUE)
+    ------------------------------------------------------------------------------------

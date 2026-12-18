@@ -1,0 +1,103 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - directory files
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Hugo ARNAL (@hugoarnal) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Hugo ARNAL (@hugoarnal)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_FILEPATH_SIZE = 1024
+const FILE_FILTER = "DIRS*;.png;.c"
+
+-- GuiTextAlignment::TEXT_ALIGN_LEFT (pengugui style values are numeric)
+const TEXT_ALIGN_LEFT = 0
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - directory files")
+
+  mut directory = penguray::get_working_directory()
+
+  -- Load file-paths on current working directory
+  -- NOTE: load_directory_files loads files and directories by default;
+  -- the final filter selects directories and .png/.c files.
+  mut files = penguray::load_directory_files(directory, FILE_FILTER, false)
+
+  mut btn_back_pressed = false
+
+  mut list_scroll_index: int = 0
+  mut list_item_active: int = -1
+  mut list_item_focused: int = -1
+
+  base_size = penguray::default_font(window).base_size()
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if btn_back_pressed
+      directory = penguray::get_previous_directory(directory)
+      files = penguray::load_directory_files(directory, FILE_FILTER, false)
+
+      list_scroll_index = 0
+      list_item_active = -1
+      list_item_focused = -1
+
+    if list_item_active >= 0 and list_item_active < int::from(#files) and penguray::directory_exists(files[list_item_active])
+      directory = files[list_item_active]
+      files = penguray::load_directory_files(directory, FILE_FILTER, false)
+
+      list_scroll_index = 0
+      list_item_active = -1
+      list_item_focused = -1
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    btn_back_pressed = pengugui::is_pressed(pengugui::button(ref(frame), rect(40, 10, 48, 28), "<"))
+
+    pengugui::set_default_style(ref(frame), gui::GuiDefaultProperty::TEXT_SIZE, base_size * 2)
+    pengugui::label(ref(frame), rect(40 + 48 + 10, 10, 700, 28), directory)
+    pengugui::set_default_style(ref(frame), gui::GuiDefaultProperty::TEXT_SIZE, base_size)
+
+    pengugui::set_control_style(ref(frame), gui::GuiControl::LISTVIEW, gui::GuiControlProperty::TEXT_ALIGNMENT, TEXT_ALIGN_LEFT)
+    pengugui::set_control_style(ref(frame), gui::GuiControl::LISTVIEW, gui::GuiControlProperty::TEXT_PADDING, 40)
+
+    mut list_text = ""
+    for i in 0..<int::from(#files)
+      if i > 0
+        list_text += ";"
+      list_text += files[i]
+
+    list_result = pengugui::list_view(ref(frame), rl::Rectangle(float::from(0.0), float::from(50.0), float::from(window.width()), float::from(window.height() - 50)), list_text, mut list_scroll_index, mut list_item_active)
+    ----------------------------------------------------------------------------------

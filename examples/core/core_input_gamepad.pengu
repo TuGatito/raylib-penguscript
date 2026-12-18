@@ -1,0 +1,350 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - input gamepad
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   NOTE: This example requires a Gamepad connected to the system
+--         raylib is configured to work with the following gamepads:
+--                - Xbox 360 Controller (Xbox 360, Xbox One)
+--                - PLAYSTATION(R)3 Controller
+--         Check raylib.h for buttons configuration
+--
+--   Example originally created with raylib 1.1, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+-- NOTE: Gamepad name ID depends on drivers and OS
+const XBOX_ALIAS_1 = "xbox"
+const XBOX_ALIAS_2 = "x-box"
+const PS_ALIAS_1 = "playstation"
+const PS_ALIAS_2 = "sony"
+
+gamepad_id = (value: int) -> int
+  value
+
+button_down = (window: penguray::Window, gamepad: int, button: int) -> bool
+  window.gamepad_button_down(gamepad, button)
+
+axis_movement = (window: penguray::Window, gamepad: int, axis: int) -> float
+  window.gamepad_axis_movement(gamepad, axis)
+
+draw_circle_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, radius: int, color: rl::Color) -> void
+  frame.draw_circle(rl::Vector2(float::from(x), float::from(y)), float::from(radius), color)
+
+draw_rect_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, width: int, height: int, color: rl::Color) -> void
+  frame.draw_rectangle(rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height)), color)
+
+draw_rounded_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, width: int, height: int, roundness: float, segments: int, color: rl::Color) -> void
+  frame.draw_rectangle_rounded(rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height)), roundness, segments, color)
+
+draw_xbox_buttons = (frame: ref<penguray::FrameGuard>, window: penguray::Window, gamepad: int, left_x: float, left_y: float, right_x: float, right_y: float, left_trigger: float, right_trigger: float) -> void
+  -- Draw buttons: xbox home
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE)
+    draw_circle_i(frame, 394, 89, 19, rl::RED)
+
+  -- Draw buttons: basic
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_RIGHT)
+    draw_circle_i(frame, 436, 150, 9, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_LEFT)
+    draw_circle_i(frame, 352, 150, 9, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_LEFT)
+    draw_circle_i(frame, 501, 151, 15, rl::BLUE)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+    draw_circle_i(frame, 536, 187, 15, rl::LIME)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+    draw_circle_i(frame, 572, 151, 15, rl::MAROON)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_UP)
+    draw_circle_i(frame, 536, 115, 15, rl::GOLD)
+
+  -- Draw buttons: d-pad
+  draw_rect_i(frame, 317, 202, 19, 71, rl::BLACK)
+  draw_rect_i(frame, 293, 228, 69, 19, rl::BLACK)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_UP)
+    draw_rect_i(frame, 317, 202, 19, 26, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_DOWN)
+    draw_rect_i(frame, 317, 202 + 45, 19, 26, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_LEFT)
+    draw_rect_i(frame, 292, 228, 25, 19, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_RIGHT)
+    draw_rect_i(frame, 292 + 44, 228, 26, 19, rl::RED)
+
+  -- Draw buttons: left-right back
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_TRIGGER_1)
+    draw_circle_i(frame, 259, 61, 20, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_TRIGGER_1)
+    draw_circle_i(frame, 536, 61, 20, rl::RED)
+
+  -- Draw axis: left joystick
+  mut left_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_THUMB)
+    left_gamepad_color = rl::RED
+  draw_circle_i(frame, 259, 152, 39, rl::BLACK)
+  draw_circle_i(frame, 259, 152, 34, rl::LIGHTGRAY)
+  draw_circle_i(frame, 259 + int::from(left_x * float::from(20.0)), 152 + int::from(left_y * float::from(20.0)), 25, left_gamepad_color)
+
+  -- Draw axis: right joystick
+  mut right_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_THUMB)
+    right_gamepad_color = rl::RED
+  draw_circle_i(frame, 461, 237, 38, rl::BLACK)
+  draw_circle_i(frame, 461, 237, 33, rl::LIGHTGRAY)
+  draw_circle_i(frame, 461 + int::from(right_x * float::from(20.0)), 237 + int::from(right_y * float::from(20.0)), 25, right_gamepad_color)
+
+  -- Draw axis: left-right triggers
+  draw_rect_i(frame, 170, 30, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 604, 30, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 170, 30, 15, int::from(((float::from(1.0) + left_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+  draw_rect_i(frame, 604, 30, 15, int::from(((float::from(1.0) + right_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+
+draw_ps_buttons = (frame: ref<penguray::FrameGuard>, window: penguray::Window, gamepad: int, left_x: float, left_y: float, right_x: float, right_y: float, left_trigger: float, right_trigger: float) -> void
+  -- Draw buttons: ps
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE)
+    draw_circle_i(frame, 396, 222, 13, rl::RED)
+
+  -- Draw buttons: basic
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_LEFT)
+    draw_rect_i(frame, 328, 170, 32, 13, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_RIGHT)
+    frame.draw_triangle(rl::Vector2(float::from(436.0), float::from(168.0)), rl::Vector2(float::from(436.0), float::from(185.0)), rl::Vector2(float::from(464.0), float::from(177.0)), rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_UP)
+    draw_circle_i(frame, 557, 144, 13, rl::LIME)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+    draw_circle_i(frame, 586, 173, 13, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+    draw_circle_i(frame, 557, 203, 13, rl::VIOLET)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_LEFT)
+    draw_circle_i(frame, 527, 173, 13, rl::PINK)
+
+  -- Draw buttons: d-pad
+  draw_rect_i(frame, 225, 132, 24, 84, rl::BLACK)
+  draw_rect_i(frame, 195, 161, 84, 25, rl::BLACK)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_UP)
+    draw_rect_i(frame, 225, 132, 24, 29, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_DOWN)
+    draw_rect_i(frame, 225, 132 + 54, 24, 30, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_LEFT)
+    draw_rect_i(frame, 195, 161, 30, 25, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_RIGHT)
+    draw_rect_i(frame, 195 + 54, 161, 30, 25, rl::RED)
+
+  -- Draw buttons: left-right back buttons
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_TRIGGER_1)
+    draw_circle_i(frame, 239, 82, 20, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_TRIGGER_1)
+    draw_circle_i(frame, 557, 82, 20, rl::RED)
+
+  -- Draw axis: left joystick
+  mut left_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_THUMB)
+    left_gamepad_color = rl::RED
+  draw_circle_i(frame, 319, 255, 35, rl::BLACK)
+  draw_circle_i(frame, 319, 255, 31, rl::LIGHTGRAY)
+  draw_circle_i(frame, 319 + int::from(left_x * float::from(20.0)), 255 + int::from(left_y * float::from(20.0)), 25, left_gamepad_color)
+
+  -- Draw axis: right joystick
+  mut right_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_THUMB)
+    right_gamepad_color = rl::RED
+  draw_circle_i(frame, 475, 255, 35, rl::BLACK)
+  draw_circle_i(frame, 475, 255, 31, rl::LIGHTGRAY)
+  draw_circle_i(frame, 475 + int::from(right_x * float::from(20.0)), 255 + int::from(right_y * float::from(20.0)), 25, right_gamepad_color)
+
+  -- Draw axis: left-right triggers
+  draw_rect_i(frame, 169, 48, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 611, 48, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 169, 48, 15, int::from(((float::from(1.0) + left_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+  draw_rect_i(frame, 611, 48, 15, int::from(((float::from(1.0) + right_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+
+draw_generic_buttons = (frame: ref<penguray::FrameGuard>, window: penguray::Window, gamepad: int, left_x: float, left_y: float, right_x: float, right_y: float, left_trigger: float, right_trigger: float) -> void
+  -- Draw background: generic
+  draw_rounded_i(frame, 175, 110, 460, 220, float::from(0.3), 16, rl::DARKGRAY)
+
+  -- Draw buttons: basic
+  draw_circle_i(frame, 365, 170, 12, rl::RAYWHITE)
+  draw_circle_i(frame, 405, 170, 12, rl::RAYWHITE)
+  draw_circle_i(frame, 445, 170, 12, rl::RAYWHITE)
+  draw_circle_i(frame, 516, 191, 17, rl::RAYWHITE)
+  draw_circle_i(frame, 551, 227, 17, rl::RAYWHITE)
+  draw_circle_i(frame, 587, 191, 17, rl::RAYWHITE)
+  draw_circle_i(frame, 551, 155, 17, rl::RAYWHITE)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_LEFT)
+    draw_circle_i(frame, 365, 170, 10, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE)
+    draw_circle_i(frame, 405, 170, 10, rl::GREEN)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_MIDDLE_RIGHT)
+    draw_circle_i(frame, 445, 170, 10, rl::BLUE)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_LEFT)
+    draw_circle_i(frame, 516, 191, 15, rl::GOLD)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_DOWN)
+    draw_circle_i(frame, 551, 227, 15, rl::BLUE)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)
+    draw_circle_i(frame, 587, 191, 15, rl::GREEN)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_FACE_UP)
+    draw_circle_i(frame, 551, 155, 15, rl::RED)
+
+  -- Draw buttons: d-pad
+  draw_rect_i(frame, 245, 145, 28, 88, rl::RAYWHITE)
+  draw_rect_i(frame, 215, 174, 88, 29, rl::RAYWHITE)
+  draw_rect_i(frame, 247, 147, 24, 84, rl::BLACK)
+  draw_rect_i(frame, 217, 176, 84, 25, rl::BLACK)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_UP)
+    draw_rect_i(frame, 247, 147, 24, 29, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_DOWN)
+    draw_rect_i(frame, 247, 147 + 54, 24, 30, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_LEFT)
+    draw_rect_i(frame, 217, 176, 30, 25, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_FACE_RIGHT)
+    draw_rect_i(frame, 217 + 54, 176, 30, 25, rl::RED)
+
+  -- Draw buttons: left-right back
+  draw_rounded_i(frame, 215, 98, 100, 10, float::from(0.5), 16, rl::DARKGRAY)
+  draw_rounded_i(frame, 495, 98, 100, 10, float::from(0.5), 16, rl::DARKGRAY)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_TRIGGER_1)
+    draw_rounded_i(frame, 215, 98, 100, 10, float::from(0.5), 16, rl::RED)
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_TRIGGER_1)
+    draw_rounded_i(frame, 495, 98, 100, 10, float::from(0.5), 16, rl::RED)
+
+  -- Draw axis: left joystick
+  mut left_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_LEFT_THUMB)
+    left_gamepad_color = rl::RED
+  draw_circle_i(frame, 345, 260, 40, rl::BLACK)
+  draw_circle_i(frame, 345, 260, 35, rl::LIGHTGRAY)
+  draw_circle_i(frame, 345 + int::from(left_x * float::from(20.0)), 260 + int::from(left_y * float::from(20.0)), 25, left_gamepad_color)
+
+  -- Draw axis: right joystick
+  mut right_gamepad_color = rl::BLACK
+  if button_down(window, gamepad, rl::GamepadButton::GAMEPAD_BUTTON_RIGHT_THUMB)
+    right_gamepad_color = rl::RED
+  draw_circle_i(frame, 465, 260, 40, rl::BLACK)
+  draw_circle_i(frame, 465, 260, 35, rl::LIGHTGRAY)
+  draw_circle_i(frame, 465 + int::from(right_x * float::from(20.0)), 260 + int::from(right_y * float::from(20.0)), 25, right_gamepad_color)
+
+  -- Draw axis: left-right triggers
+  draw_rect_i(frame, 151, 110, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 644, 110, 15, 70, rl::GRAY)
+  draw_rect_i(frame, 151, 110, 15, int::from(((float::from(1.0) + left_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+  draw_rect_i(frame, 644, 110, 15, int::from(((float::from(1.0) + right_trigger) / float::from(2.0)) * float::from(70.0)), rl::RED)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  msaa_flag = gamepad_id(rl::ConfigFlags::FLAG_MSAA_4X_HINT)
+  -- FLAG_MSAA_4X_HINT before window creation
+  window = penguray::Window(800, 450, "raylib [core] example - input gamepad", uint32_t::from(msaa_flag))
+
+  tex_ps3_pad = penguray::load_texture(window, "resources/ps3.png")
+  tex_xbox_pad = penguray::load_texture(window, "resources/xbox.png")
+
+  -- Set axis deadzones
+  left_stick_deadzone_x = float::from(0.1)
+  left_stick_deadzone_y = float::from(0.1)
+  right_stick_deadzone_x = float::from(0.1)
+  right_stick_deadzone_y = float::from(0.1)
+  left_trigger_deadzone = float::from(-0.9)
+  right_trigger_deadzone = float::from(-0.9)
+
+  mut vibrate_button = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  mut gamepad = 0
+  -- which gamepad to display
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT) and gamepad > 0
+      gamepad -= 1
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT) and gamepad < 3
+    -- Safe API supports gamepads 0..3
+      gamepad += 1
+    mouse_position = window.mouse_position()
+
+    vibrate_button = rl::Rectangle(float::from(10), float::from(70 + 20 * window.gamepad_axis_count(gamepad) + 20), float::from(75.0), float::from(24.0))
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and penguray::check_collision_point_rec(mouse_position, vibrate_button)
+      window.set_gamepad_vibration(gamepad, float::from(1.0), float::from(1.0), float::from(1.0))
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if window.gamepad_available(gamepad)
+      gamepad_name = window.gamepad_name(gamepad)
+      frame.draw_text("GP#{gamepad}: #{gamepad_name}", 10, 10, 10, rl::BLACK)
+
+      -- Get axis values
+      mut left_stick_x = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_LEFT_X)
+      mut left_stick_y = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_LEFT_Y)
+      mut right_stick_x = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_RIGHT_X)
+      mut right_stick_y = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_RIGHT_Y)
+      mut left_trigger = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_LEFT_TRIGGER)
+      mut right_trigger = axis_movement(window, gamepad, rl::GamepadAxis::GAMEPAD_AXIS_RIGHT_TRIGGER)
+
+      -- Calculate deadzones
+      if left_stick_x > -left_stick_deadzone_x and left_stick_x < left_stick_deadzone_x
+        left_stick_x = float::from(0.0)
+      if left_stick_y > -left_stick_deadzone_y and left_stick_y < left_stick_deadzone_y
+        left_stick_y = float::from(0.0)
+      if right_stick_x > -right_stick_deadzone_x and right_stick_x < right_stick_deadzone_x
+        right_stick_x = float::from(0.0)
+      if right_stick_y > -right_stick_deadzone_y and right_stick_y < right_stick_deadzone_y
+        right_stick_y = float::from(0.0)
+      if left_trigger < left_trigger_deadzone
+        left_trigger = float::from(-1.0)
+      if right_trigger < right_trigger_deadzone
+        right_trigger = float::from(-1.0)
+
+      lowered_name = penguray::text_to_lower(gamepad_name)
+      if penguray::text_find_index(lowered_name, XBOX_ALIAS_1) > -1 or penguray::text_find_index(lowered_name, XBOX_ALIAS_2) > -1
+        if tex_xbox_pad.is_valid()
+          tex_xbox_pad.draw(ref(frame), 0, 0, rl::DARKGRAY)
+        draw_xbox_buttons(ref(frame), window, gamepad, left_stick_x, left_stick_y, right_stick_x, right_stick_y, left_trigger, right_trigger)
+      else if penguray::text_find_index(lowered_name, PS_ALIAS_1) > -1 or penguray::text_find_index(lowered_name, PS_ALIAS_2) > -1
+        if tex_ps3_pad.is_valid()
+          tex_ps3_pad.draw(ref(frame), 0, 0, rl::DARKGRAY)
+        draw_ps_buttons(ref(frame), window, gamepad, left_stick_x, left_stick_y, right_stick_x, right_stick_y, left_trigger, right_trigger)
+      else
+        draw_generic_buttons(ref(frame), window, gamepad, left_stick_x, left_stick_y, right_stick_x, right_stick_y, left_trigger, right_trigger)
+
+      axis_count = window.gamepad_axis_count(gamepad)
+      frame.draw_text("DETECTED AXIS [#{axis_count}]:", 10, 50, 10, rl::MAROON)
+
+      for i in 0..<axis_count
+        axis_value = axis_movement(window, gamepad, i)
+        frame.draw_text("AXIS #{i}: #{axis_value.to_fixed(2)}", 20, 70 + 20 * i, 10, rl::DARKGRAY)
+
+      -- Draw vibrate button
+      frame.draw_rectangle(vibrate_button, rl::SKYBLUE)
+      frame.draw_text("VIBRATE", int::from(vibrate_button.x) + 14, int::from(vibrate_button.y) + 1, 10, rl::DARKGRAY)
+
+      pressed_button = window.gamepad_button_pressed_any()
+      if pressed_button != gamepad_id(rl::GamepadButton::GAMEPAD_BUTTON_UNKNOWN)
+        frame.draw_text("DETECTED BUTTON: #{pressed_button}", 10, 430, 10, rl::RED)
+      else
+        frame.draw_text("DETECTED BUTTON: NONE", 10, 430, 10, rl::GRAY)
+    else
+      frame.draw_text("GP#{gamepad}: NOT DETECTED", 10, 10, 10, rl::GRAY)
+      if tex_xbox_pad.is_valid()
+        tex_xbox_pad.draw(ref(frame), 0, 0, rl::LIGHTGRAY)
+    ----------------------------------------------------------------------------------

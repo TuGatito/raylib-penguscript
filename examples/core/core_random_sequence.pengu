@@ -1,0 +1,128 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - random sequence
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.0
+--
+--   Example contributed by Dalton Overmyer (@REDl3east) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Dalton Overmyer (@REDl3east)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Types and Structures Definition
+rune ColorRect
+  color: rl::Color
+  rect: rl::Rectangle
+
+  constructor(color: rl::Color, rect: rl::Rectangle)
+    @color = color
+    @rect = rect
+
+generate_random_color = -> rl::Color
+  rl::Color(uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), 255)
+
+generate_random_color_rect_sequence = (rect_count: int, rect_width: float, screen_width: float, screen_height: float) -> vector<ColorRect>
+  mut rectangles: vector<ColorRect> = []
+
+  seq = penguray::random_sequence(rect_count, 0, rect_count - 1)
+  rect_seq_width = float::from(rect_count) * rect_width
+  start_x = (screen_width - rect_seq_width) * float::from(0.5)
+
+  for i in 0..<rect_count
+    rect_height = int::from(pengumath::Remap(float::from(seq[i]), float::from(0.0), float::from(rect_count - 1), float::from(0.0), screen_height))
+
+    rectangles.push(ColorRect(generate_random_color(), rl::Rectangle(start_x + float::from(i) * rect_width, screen_height - float::from(rect_height), rect_width, float::from(rect_height))))
+
+  rectangles
+
+shuffle_color_rect_sequence = ( mut rectangles: vector<ColorRect>, rect_count: int) -> void
+  seq = penguray::random_sequence(rect_count, 0, rect_count - 1)
+
+  for i1 in 0..<rect_count
+    mut r1 = rectangles[i1]
+    mut r2 = rectangles[seq[i1]]
+
+    -- Swap only the color and height
+    tmp_color = r1.color
+    tmp_height = r1.rect.height
+    tmp_y = r1.rect.y
+
+    r1.color = r2.color
+    r1.rect.height = r2.rect.height
+    r1.rect.y = r2.rect.y
+
+    r2.color = tmp_color
+    r2.rect.height = tmp_height
+    r2.rect.y = tmp_y
+
+    rectangles[i1] = r1
+    rectangles[seq[i1]] = r2
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - random sequence")
+
+  mut rect_count: int = 20
+  mut rect_size = float::from(SCREEN_WIDTH) / float::from(rect_count)
+  mut rectangles = generate_random_color_rect_sequence(rect_count, rect_size, float::from(SCREEN_WIDTH), float::from(0.75) * float::from(SCREEN_HEIGHT))
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      shuffle_color_rect_sequence( mut rectangles, rect_count)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      rect_count += 1
+      rect_size = float::from(SCREEN_WIDTH) / float::from(rect_count)
+
+      -- Re-generate random sequence with new count
+      rectangles = generate_random_color_rect_sequence(rect_count, rect_size, float::from(SCREEN_WIDTH), float::from(0.75) * float::from(SCREEN_HEIGHT))
+
+    if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      if rect_count >= 4
+        rect_count -= 1
+        rect_size = float::from(SCREEN_WIDTH) / float::from(rect_count)
+
+        -- Re-generate random sequence with new count
+        rectangles = generate_random_color_rect_sequence(rect_count, rect_size, float::from(SCREEN_WIDTH), float::from(0.75) * float::from(SCREEN_HEIGHT))
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for i in 0..<rect_count
+      frame.draw_rectangle(rectangles[i].rect, rectangles[i].color)
+
+    frame.draw_text("Press SPACE to shuffle the current sequence", 10, SCREEN_HEIGHT - 96, 20, rl::BLACK)
+    frame.draw_text("Press UP to add a rectangle and generate a new sequence", 10, SCREEN_HEIGHT - 64, 20, rl::BLACK)
+    frame.draw_text("Press DOWN to remove a rectangle and generate a new sequence", 10, SCREEN_HEIGHT - 32, 20, rl::BLACK)
+
+    frame.draw_text("Count: #{rect_count} rectangles", 10, 10, 20, rl::MAROON)
+
+    frame.draw_fps(SCREEN_WIDTH - 80, 10)
+    ----------------------------------------------------------------------------------

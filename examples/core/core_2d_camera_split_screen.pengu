@@ -1,0 +1,146 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - 2d camera split screen
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Addapted from the core_3d_camera_split_screen example:
+--       https://github.com/raysan5/raylib/blob/master/examples/core/core_3d_camera_split_screen.c
+--
+--   Example originally created with raylib 4.5, last time updated with raylib 4.5
+--
+--   Example contributed by Gabriel dos Santos Sanches (@gabrielssanches) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Gabriel dos Santos Sanches (@gabrielssanches)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 440
+const PLAYER_SIZE = 40
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - 2d camera split screen")
+
+  mut player1 = penguray::rectangle(float::from(200.0), float::from(200.0), float::from(PLAYER_SIZE), float::from(PLAYER_SIZE))
+  mut player2 = penguray::rectangle(float::from(250.0), float::from(200.0), float::from(PLAYER_SIZE), float::from(PLAYER_SIZE))
+
+  mut camera1 = penguray::camera2d(rl::Vector2(float::from(200.0), float::from(200.0)), rl::Vector2(player1.x, player1.y), float::from(0.0), float::from(1.0))
+  mut camera2 = penguray::camera2d(rl::Vector2(float::from(200.0), float::from(200.0)), rl::Vector2(player2.x, player2.y), float::from(0.0), float::from(1.0))
+
+  rt_screen_camera1 = penguray::render_texture(window, SCREEN_WIDTH / 2, SCREEN_HEIGHT)
+  rt_screen_camera2 = penguray::render_texture(window, SCREEN_WIDTH / 2, SCREEN_HEIGHT)
+
+  -- Build a flipped rectangle the size of the split view to use for drawing later
+  rec_split_screen = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(rt_screen_camera1.width()), -float::from(rt_screen_camera1.height()))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_down(rl::KeyboardKey::KEY_S)
+      player1.y += float::from(3.0)
+    else if window.key_down(rl::KeyboardKey::KEY_W)
+      player1.y -= float::from(3.0)
+    if window.key_down(rl::KeyboardKey::KEY_D)
+      player1.x += float::from(3.0)
+    else if window.key_down(rl::KeyboardKey::KEY_A)
+      player1.x -= float::from(3.0)
+
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      player2.y -= float::from(3.0)
+    else if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      player2.y += float::from(3.0)
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      player2.x += float::from(3.0)
+    else if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      player2.x -= float::from(3.0)
+
+    camera1.target = rl::Vector2(player1.x, player1.y)
+    camera2.target = rl::Vector2(player2.x, player2.y)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    draw_scene1 = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+
+      draw_world1 = (w: ref<penguray::FrameGuard>) -> void
+        -- Draw full scene with first camera
+        for i in 0..<(SCREEN_WIDTH / PLAYER_SIZE + 1)
+          x = float::from(PLAYER_SIZE * i)
+          w.draw_line(rl::Vector2(x, float::from(0.0)), rl::Vector2(x, float::from(SCREEN_HEIGHT)), rl::LIGHTGRAY)
+
+        for i in 0..<(SCREEN_HEIGHT / PLAYER_SIZE + 1)
+          y = float::from(PLAYER_SIZE * i)
+          w.draw_line(rl::Vector2(float::from(0.0), y), rl::Vector2(float::from(SCREEN_WIDTH), y), rl::LIGHTGRAY)
+
+        for i in 0..<(SCREEN_WIDTH / PLAYER_SIZE)
+          for j in 0..<(SCREEN_HEIGHT / PLAYER_SIZE)
+            w.draw_text("[#{i},#{j}]", 10 + PLAYER_SIZE * i, 15 + PLAYER_SIZE * j, 10, rl::LIGHTGRAY)
+
+        w.draw_rectangle(player1, rl::RED)
+        w.draw_rectangle(player2, rl::BLUE)
+
+      penguray::with_mode2d(m, camera1, draw_world1)
+
+      overlay_width = window.width() / 2
+      m.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(overlay_width), float::from(30.0)), penguray::fade(rl::RAYWHITE, float::from(0.6)))
+      m.draw_text("PLAYER1: W/S/A/D to move", 10, 10, 10, rl::MAROON)
+
+    rt_screen_camera1.with(ref(frame), draw_scene1)
+
+    draw_scene2 = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+
+      draw_world2 = (w: ref<penguray::FrameGuard>) -> void
+        -- Draw full scene with second camera
+        for i in 0..<(SCREEN_WIDTH / PLAYER_SIZE + 1)
+          x = float::from(PLAYER_SIZE * i)
+          w.draw_line(rl::Vector2(x, float::from(0.0)), rl::Vector2(x, float::from(SCREEN_HEIGHT)), rl::LIGHTGRAY)
+
+        for i in 0..<(SCREEN_HEIGHT / PLAYER_SIZE + 1)
+          y = float::from(PLAYER_SIZE * i)
+          w.draw_line(rl::Vector2(float::from(0.0), y), rl::Vector2(float::from(SCREEN_WIDTH), y), rl::LIGHTGRAY)
+
+        for i in 0..<(SCREEN_WIDTH / PLAYER_SIZE)
+          for j in 0..<(SCREEN_HEIGHT / PLAYER_SIZE)
+            w.draw_text("[#{i},#{j}]", 10 + PLAYER_SIZE * i, 15 + PLAYER_SIZE * j, 10, rl::LIGHTGRAY)
+
+        w.draw_rectangle(player1, rl::RED)
+        w.draw_rectangle(player2, rl::BLUE)
+
+      penguray::with_mode2d(m, camera2, draw_world2)
+
+      overlay_width = window.width() / 2
+      m.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(overlay_width), float::from(30.0)), penguray::fade(rl::RAYWHITE, float::from(0.6)))
+      m.draw_text("PLAYER2: UP/DOWN/LEFT/RIGHT to move", 10, 10, 10, rl::DARKBLUE)
+
+    rt_screen_camera2.with(ref(frame), draw_scene2)
+
+    -- Draw both views render textures to the screen side by side
+    frame.clear_background(rl::BLACK)
+    rt_screen_camera1.draw_rec(ref(frame), rec_split_screen, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+    rt_screen_camera2.draw_rec(ref(frame), rec_split_screen, rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(0.0)), rl::WHITE)
+    frame.draw_rectangle(penguray::rectangle(float::from(window.width() / 2 - 2), float::from(0.0), float::from(4.0), float::from(window.height())), rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

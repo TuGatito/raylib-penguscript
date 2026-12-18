@@ -1,0 +1,78 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - storage values
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 1.4, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Storage file
+const STORAGE_DATA_FILE = "storage.data"
+
+-- NOTE: Storage positions must start with 0, directly related to file memory layout
+const STORAGE_POSITION_SCORE = 0
+const STORAGE_POSITION_HISCORE = 1
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - storage values")
+
+  mut score: int = 0
+  mut hiscore: int = 0
+  mut frames_counter: int = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      score = penguray::random_value(1000, 2000)
+      hiscore = penguray::random_value(2000, 4000)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+      saved_score = penguray::save_storage_value(STORAGE_POSITION_SCORE, score)
+      saved_hiscore = penguray::save_storage_value(STORAGE_POSITION_HISCORE, hiscore)
+    else if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      -- NOTE: If requested position could not be found, value 0 is returned
+      score = penguray::load_storage_value(STORAGE_POSITION_SCORE)
+      hiscore = penguray::load_storage_value(STORAGE_POSITION_HISCORE)
+
+    frames_counter += 1
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("SCORE: #{score}", 280, 130, 40, rl::MAROON)
+    frame.draw_text("HI-SCORE: #{hiscore}", 210, 200, 50, rl::BLACK)
+
+    frame.draw_text("frames: #{frames_counter}", 10, 10, 20, rl::LIME)
+
+    frame.draw_text("Press R to generate random numbers", 220, 40, 20, rl::LIGHTGRAY)
+    frame.draw_text("Press ENTER to SAVE values", 250, 310, 20, rl::LIGHTGRAY)
+    frame.draw_text("Press SPACE to LOAD values", 252, 350, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

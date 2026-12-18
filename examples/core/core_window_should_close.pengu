@@ -1,0 +1,71 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - window should close
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - window should close")
+
+  window.set_exit_key(rl::KeyboardKey::KEY_NULL)
+  -- Disable KEY_ESCAPE to close window, X-button still works
+
+  mut exit_window_requested = false
+  -- Flag to request window to exit
+  mut exit_window = false
+  -- Flag to set window to exit
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not exit_window
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Detect if X-button or KEY_ESCAPE have been pressed to close window
+    if window.should_close() or window.key_pressed(rl::KeyboardKey::KEY_ESCAPE)
+      exit_window_requested = true
+
+    if exit_window_requested
+      -- A request for close window has been issued, we can save data before closing
+      -- or just show a message asking for confirmation
+
+      if window.key_pressed(rl::KeyboardKey::KEY_Y)
+        exit_window = true
+      else if window.key_pressed(rl::KeyboardKey::KEY_N)
+        exit_window_requested = false
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if exit_window_requested
+      frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(100.0), float::from(SCREEN_WIDTH), float::from(200.0)), rl::BLACK)
+      frame.draw_text("Are you sure you want to exit program? [Y/N]", 40, 180, 30, rl::WHITE)
+    else
+      frame.draw_text("Try to close the window to get confirmation message!", 120, 200, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

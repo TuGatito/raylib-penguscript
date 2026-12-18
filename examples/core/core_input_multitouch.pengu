@@ -1,0 +1,70 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - input multitouch
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 2.1, last time updated with raylib 2.5
+--
+--   Example contributed by Berni (@Berni8k) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Berni (@Berni8k) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_TOUCH_POINTS = 10
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - input multitouch")
+
+  mut touch_positions: vector<rl::Vector2> = []
+  for _ in 0..<MAX_TOUCH_POINTS
+    touch_positions.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Get the touch point count (how many fingers are touching the screen)
+    mut touch_count = window.touch_count()
+    -- Clamp touch points available (set the maximum touch points allowed)
+    if touch_count > MAX_TOUCH_POINTS
+      touch_count = MAX_TOUCH_POINTS
+    -- Get touch points positions
+    for i in 0..<touch_count
+      touch_positions[i] = window.touch_position(i)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for i in 0..<touch_count
+      position = touch_positions[i]
+      -- Make sure point is not (0, 0) as this means there is no touch for it
+      if position.x > float::from(0.0) and position.y > float::from(0.0)
+        -- Draw circle and touch index number
+        frame.draw_circle(position, float::from(34.0), rl::ORANGE)
+        frame.draw_text("#{i}", int::from(position.x) - 10, int::from(position.y) - 70, 40, rl::BLACK)
+
+    frame.draw_text("touch the screen at multiple locations to get multiple balls", 10, 10, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

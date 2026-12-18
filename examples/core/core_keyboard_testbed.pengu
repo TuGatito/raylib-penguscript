@@ -1,0 +1,360 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - keyboard testbed
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: raylib defined keys refer to ENG-US Keyboard layout,
+--   mapping to other layouts is up to the user
+--
+--   Example originally created with raylib 5.6, last time updated with raylib 5.6
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/io"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const KEY_REC_SPACING = 4
+-- Space in pixels between key rectangles
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+-- Get keyboard keycode as text (US keyboard)
+get_key_text = (key: rl::KeyboardKey) -> string
+  if key == rl::KeyboardKey::KEY_NULL
+    return ""
+  if key == rl::KeyboardKey::KEY_APOSTROPHE
+    return "'"
+  if key == rl::KeyboardKey::KEY_COMMA
+    return ","
+  if key == rl::KeyboardKey::KEY_MINUS
+    return "-"
+  if key == rl::KeyboardKey::KEY_PERIOD
+    return "."
+  if key == rl::KeyboardKey::KEY_SLASH
+    return "/"
+  if key == rl::KeyboardKey::KEY_ZERO
+    return "0"
+  if key == rl::KeyboardKey::KEY_ONE
+    return "1"
+  if key == rl::KeyboardKey::KEY_TWO
+    return "2"
+  if key == rl::KeyboardKey::KEY_THREE
+    return "3"
+  if key == rl::KeyboardKey::KEY_FOUR
+    return "4"
+  if key == rl::KeyboardKey::KEY_FIVE
+    return "5"
+  if key == rl::KeyboardKey::KEY_SIX
+    return "6"
+  if key == rl::KeyboardKey::KEY_SEVEN
+    return "7"
+  if key == rl::KeyboardKey::KEY_EIGHT
+    return "8"
+  if key == rl::KeyboardKey::KEY_NINE
+    return "9"
+  if key == rl::KeyboardKey::KEY_SEMICOLON
+    return ";"
+  if key == rl::KeyboardKey::KEY_EQUAL
+    return "="
+  if key == rl::KeyboardKey::KEY_A
+    return "A"
+  if key == rl::KeyboardKey::KEY_B
+    return "B"
+  if key == rl::KeyboardKey::KEY_C
+    return "C"
+  if key == rl::KeyboardKey::KEY_D
+    return "D"
+  if key == rl::KeyboardKey::KEY_E
+    return "E"
+  if key == rl::KeyboardKey::KEY_F
+    return "F"
+  if key == rl::KeyboardKey::KEY_G
+    return "G"
+  if key == rl::KeyboardKey::KEY_H
+    return "H"
+  if key == rl::KeyboardKey::KEY_I
+    return "I"
+  if key == rl::KeyboardKey::KEY_J
+    return "J"
+  if key == rl::KeyboardKey::KEY_K
+    return "K"
+  if key == rl::KeyboardKey::KEY_L
+    return "L"
+  if key == rl::KeyboardKey::KEY_M
+    return "M"
+  if key == rl::KeyboardKey::KEY_N
+    return "N"
+  if key == rl::KeyboardKey::KEY_O
+    return "O"
+  if key == rl::KeyboardKey::KEY_P
+    return "P"
+  if key == rl::KeyboardKey::KEY_Q
+    return "Q"
+  if key == rl::KeyboardKey::KEY_R
+    return "R"
+  if key == rl::KeyboardKey::KEY_S
+    return "S"
+  if key == rl::KeyboardKey::KEY_T
+    return "T"
+  if key == rl::KeyboardKey::KEY_U
+    return "U"
+  if key == rl::KeyboardKey::KEY_V
+    return "V"
+  if key == rl::KeyboardKey::KEY_W
+    return "W"
+  if key == rl::KeyboardKey::KEY_X
+    return "X"
+  if key == rl::KeyboardKey::KEY_Y
+    return "Y"
+  if key == rl::KeyboardKey::KEY_Z
+    return "Z"
+  if key == rl::KeyboardKey::KEY_LEFT_BRACKET
+    return "["
+  if key == rl::KeyboardKey::KEY_BACKSLASH
+    return "\\"
+  if key == rl::KeyboardKey::KEY_RIGHT_BRACKET
+    return "]"
+  if key == rl::KeyboardKey::KEY_GRAVE
+    return "`"
+  if key == rl::KeyboardKey::KEY_SPACE
+    return "SPACE"
+  if key == rl::KeyboardKey::KEY_ESCAPE
+    return "ESC"
+  if key == rl::KeyboardKey::KEY_ENTER
+    return "ENTER"
+  if key == rl::KeyboardKey::KEY_TAB
+    return "TAB"
+  if key == rl::KeyboardKey::KEY_BACKSPACE
+    return "BACK"
+  if key == rl::KeyboardKey::KEY_INSERT
+    return "INS"
+  if key == rl::KeyboardKey::KEY_DELETE
+    return "DEL"
+  if key == rl::KeyboardKey::KEY_RIGHT
+    return "RIGHT"
+  if key == rl::KeyboardKey::KEY_LEFT
+    return "LEFT"
+  if key == rl::KeyboardKey::KEY_DOWN
+    return "DOWN"
+  if key == rl::KeyboardKey::KEY_UP
+    return "UP"
+  if key == rl::KeyboardKey::KEY_PAGE_UP
+    return "PGUP"
+  if key == rl::KeyboardKey::KEY_PAGE_DOWN
+    return "PGDOWN"
+  if key == rl::KeyboardKey::KEY_HOME
+    return "HOME"
+  if key == rl::KeyboardKey::KEY_END
+    return "END"
+  if key == rl::KeyboardKey::KEY_CAPS_LOCK
+    return "CAPS"
+  if key == rl::KeyboardKey::KEY_SCROLL_LOCK
+    return "LOCK"
+  if key == rl::KeyboardKey::KEY_NUM_LOCK
+    return "NUMLOCK"
+  if key == rl::KeyboardKey::KEY_PRINT_SCREEN
+    return "PRINTSCR"
+  if key == rl::KeyboardKey::KEY_PAUSE
+    return "PAUSE"
+  if key == rl::KeyboardKey::KEY_F1
+    return "F1"
+  if key == rl::KeyboardKey::KEY_F2
+    return "F2"
+  if key == rl::KeyboardKey::KEY_F3
+    return "F3"
+  if key == rl::KeyboardKey::KEY_F4
+    return "F4"
+  if key == rl::KeyboardKey::KEY_F5
+    return "F5"
+  if key == rl::KeyboardKey::KEY_F6
+    return "F6"
+  if key == rl::KeyboardKey::KEY_F7
+    return "F7"
+  if key == rl::KeyboardKey::KEY_F8
+    return "F8"
+  if key == rl::KeyboardKey::KEY_F9
+    return "F9"
+  if key == rl::KeyboardKey::KEY_F10
+    return "F10"
+  if key == rl::KeyboardKey::KEY_F11
+    return "F11"
+  if key == rl::KeyboardKey::KEY_F12
+    return "F12"
+  if key == rl::KeyboardKey::KEY_LEFT_SHIFT
+    return "LSHIFT"
+  if key == rl::KeyboardKey::KEY_LEFT_CONTROL
+    return "LCTRL"
+  if key == rl::KeyboardKey::KEY_LEFT_ALT
+    return "LALT"
+  if key == rl::KeyboardKey::KEY_LEFT_SUPER
+    return "WIN"
+  if key == rl::KeyboardKey::KEY_RIGHT_SHIFT
+    return "RSHIFT"
+  if key == rl::KeyboardKey::KEY_RIGHT_CONTROL
+    return "RCTRL"
+  if key == rl::KeyboardKey::KEY_RIGHT_ALT
+    return "ALTGR"
+  if key == rl::KeyboardKey::KEY_RIGHT_SUPER
+    return "RSUPER"
+  if key == rl::KeyboardKey::KEY_KB_MENU
+    return "KBMENU"
+  if key == rl::KeyboardKey::KEY_KP_0
+    return "KP0"
+  if key == rl::KeyboardKey::KEY_KP_1
+    return "KP1"
+  if key == rl::KeyboardKey::KEY_KP_2
+    return "KP2"
+  if key == rl::KeyboardKey::KEY_KP_3
+    return "KP3"
+  if key == rl::KeyboardKey::KEY_KP_4
+    return "KP4"
+  if key == rl::KeyboardKey::KEY_KP_5
+    return "KP5"
+  if key == rl::KeyboardKey::KEY_KP_6
+    return "KP6"
+  if key == rl::KeyboardKey::KEY_KP_7
+    return "KP7"
+  if key == rl::KeyboardKey::KEY_KP_8
+    return "KP8"
+  if key == rl::KeyboardKey::KEY_KP_9
+    return "KP9"
+  if key == rl::KeyboardKey::KEY_KP_DECIMAL
+    return "KPDEC"
+  if key == rl::KeyboardKey::KEY_KP_DIVIDE
+    return "KPDIV"
+  if key == rl::KeyboardKey::KEY_KP_MULTIPLY
+    return "KPMUL"
+  if key == rl::KeyboardKey::KEY_KP_SUBTRACT
+    return "KPSUB"
+  if key == rl::KeyboardKey::KEY_KP_ADD
+    return "KPADD"
+  if key == rl::KeyboardKey::KEY_KP_ENTER
+    return "KPENTER"
+  if key == rl::KeyboardKey::KEY_KP_EQUAL
+    return "KPEQU"
+  penguray::key_name(key)
+
+-- Draw keyboard key
+draw_keyboard_key = (frame: ref<penguray::FrameGuard>, window: penguray::Window, bounds: rl::Rectangle, key: rl::KeyboardKey) -> void
+  text = get_key_text(key)
+  if key == rl::KeyboardKey::KEY_NULL
+    frame.draw_rectangle_lines(bounds, float::from(2.0), rl::LIGHTGRAY)
+  else
+    if window.key_down(key)
+      frame.draw_rectangle_lines(bounds, float::from(2.0), rl::MAROON)
+      frame.draw_text(text, int::from(bounds.x) + 4, int::from(bounds.y) + 4, 10, rl::MAROON)
+    else
+      frame.draw_rectangle_lines(bounds, float::from(2.0), rl::DARKGRAY)
+      frame.draw_text(text, int::from(bounds.x) + 4, int::from(bounds.y) + 4, 10, rl::DARKGRAY)
+
+  if penguray::check_collision_point_rec(window.mouse_position(), bounds)
+    frame.draw_rectangle(bounds, penguray::fade(rl::RED, float::from(0.2)))
+    frame.draw_rectangle_lines(bounds, float::from(3.0), rl::RED)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(800, 450, "raylib [core] example - keyboard testbed", uint32_t::from(0), rl::KeyboardKey::KEY_NULL)
+  -- Avoid exit on KEY_ESCAPE
+
+  -- Keyboard line 01
+  line01_key_widths: vector<int> = [45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 62, 45]
+  line01_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_ESCAPE, rl::KeyboardKey::KEY_F1, rl::KeyboardKey::KEY_F2, rl::KeyboardKey::KEY_F3, rl::KeyboardKey::KEY_F4, rl::KeyboardKey::KEY_F5, rl::KeyboardKey::KEY_F6, rl::KeyboardKey::KEY_F7, rl::KeyboardKey::KEY_F8, rl::KeyboardKey::KEY_F9, rl::KeyboardKey::KEY_F10, rl::KeyboardKey::KEY_F11, rl::KeyboardKey::KEY_F12, rl::KeyboardKey::KEY_PRINT_SCREEN, rl::KeyboardKey::KEY_PAUSE]
+
+  -- Keyboard line 02
+  line02_key_widths: vector<int> = [25, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 82, 45]
+  line02_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_GRAVE, rl::KeyboardKey::KEY_ONE, rl::KeyboardKey::KEY_TWO, rl::KeyboardKey::KEY_THREE, rl::KeyboardKey::KEY_FOUR, rl::KeyboardKey::KEY_FIVE, rl::KeyboardKey::KEY_SIX, rl::KeyboardKey::KEY_SEVEN, rl::KeyboardKey::KEY_EIGHT, rl::KeyboardKey::KEY_NINE, rl::KeyboardKey::KEY_ZERO, rl::KeyboardKey::KEY_MINUS, rl::KeyboardKey::KEY_EQUAL, rl::KeyboardKey::KEY_BACKSPACE, rl::KeyboardKey::KEY_DELETE]
+
+  -- Keyboard line 03
+  line03_key_widths: vector<int> = [50, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 57, 45]
+  line03_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_TAB, rl::KeyboardKey::KEY_Q, rl::KeyboardKey::KEY_W, rl::KeyboardKey::KEY_E, rl::KeyboardKey::KEY_R, rl::KeyboardKey::KEY_T, rl::KeyboardKey::KEY_Y, rl::KeyboardKey::KEY_U, rl::KeyboardKey::KEY_I, rl::KeyboardKey::KEY_O, rl::KeyboardKey::KEY_P, rl::KeyboardKey::KEY_LEFT_BRACKET, rl::KeyboardKey::KEY_RIGHT_BRACKET, rl::KeyboardKey::KEY_BACKSLASH, rl::KeyboardKey::KEY_INSERT]
+
+  -- Keyboard line 04
+  line04_key_widths: vector<int> = [68, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 88, 45]
+  line04_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_CAPS_LOCK, rl::KeyboardKey::KEY_A, rl::KeyboardKey::KEY_S, rl::KeyboardKey::KEY_D, rl::KeyboardKey::KEY_F, rl::KeyboardKey::KEY_G, rl::KeyboardKey::KEY_H, rl::KeyboardKey::KEY_J, rl::KeyboardKey::KEY_K, rl::KeyboardKey::KEY_L, rl::KeyboardKey::KEY_SEMICOLON, rl::KeyboardKey::KEY_APOSTROPHE, rl::KeyboardKey::KEY_ENTER, rl::KeyboardKey::KEY_PAGE_UP]
+
+  -- Keyboard line 05
+  line05_key_widths: vector<int> = [80, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 76, 45, 45]
+  line05_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_LEFT_SHIFT, rl::KeyboardKey::KEY_Z, rl::KeyboardKey::KEY_X, rl::KeyboardKey::KEY_C, rl::KeyboardKey::KEY_V, rl::KeyboardKey::KEY_B, rl::KeyboardKey::KEY_N, rl::KeyboardKey::KEY_M, rl::KeyboardKey::KEY_COMMA, rl::KeyboardKey::KEY_PERIOD, rl::KeyboardKey::KEY_SLASH, rl::KeyboardKey::KEY_RIGHT_SHIFT, rl::KeyboardKey::KEY_UP, rl::KeyboardKey::KEY_PAGE_DOWN]
+
+  -- Keyboard line 06
+  line06_key_widths: vector<int> = [80, 45, 45, 208, 45, 45, 45, 60, 45, 45, 45]
+  line06_keys: vector<rl::KeyboardKey> = [rl::KeyboardKey::KEY_LEFT_CONTROL, rl::KeyboardKey::KEY_LEFT_SUPER, rl::KeyboardKey::KEY_LEFT_ALT, rl::KeyboardKey::KEY_SPACE, rl::KeyboardKey::KEY_RIGHT_ALT, rl::KeyboardKey::KEY_NULL, rl::KeyboardKey::KEY_NULL, rl::KeyboardKey::KEY_RIGHT_CONTROL, rl::KeyboardKey::KEY_LEFT, rl::KeyboardKey::KEY_DOWN, rl::KeyboardKey::KEY_RIGHT]
+
+  keyboard_offset = rl::Vector2(float::from(26.0), float::from(80.0))
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    key = penguray::key_pressed_any()
+    -- Get pressed keycode
+    if key > 0
+      io::println("KEYBOARD TESTBED: KEY PRESSED:    #{key}")
+
+    ch = penguray::char_pressed_any()
+    -- Get pressed char for text input, using OS mapping
+    if ch > 0
+      io::println("KEYBOARD TESTBED: CHAR PRESSED:   #{ch}")
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("KEYBOARD LAYOUT: ENG-US", 26, 38, 20, rl::LIGHTGRAY)
+
+    -- Keyboard line 01 - 15 keys
+    mut rec_offset_x = 0
+    for i in 0..<15
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y, float::from(line01_key_widths[i]), float::from(30.0)), line01_keys[i])
+      rec_offset_x += line01_key_widths[i] + KEY_REC_SPACING
+
+    -- Keyboard line 02 - 15 keys
+    rec_offset_x = 0
+    for i in 0..<15
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y + float::from(30.0 + KEY_REC_SPACING), float::from(line02_key_widths[i]), float::from(38.0)), line02_keys[i])
+      rec_offset_x += line02_key_widths[i] + KEY_REC_SPACING
+
+    -- Keyboard line 03 - 15 keys
+    rec_offset_x = 0
+    for i in 0..<15
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y + float::from(30.0 + 38.0 + KEY_REC_SPACING * 2), float::from(line03_key_widths[i]), float::from(38.0)), line03_keys[i])
+      rec_offset_x += line03_key_widths[i] + KEY_REC_SPACING
+
+    -- Keyboard line 04 - 14 keys
+    rec_offset_x = 0
+    for i in 0..<14
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y + float::from(30.0 + 38.0 * 2 + KEY_REC_SPACING * 3), float::from(line04_key_widths[i]), float::from(38.0)), line04_keys[i])
+      rec_offset_x += line04_key_widths[i] + KEY_REC_SPACING
+
+    -- Keyboard line 05 - 14 keys
+    rec_offset_x = 0
+    for i in 0..<14
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y + float::from(30.0 + 38.0 * 3 + KEY_REC_SPACING * 4), float::from(line05_key_widths[i]), float::from(38.0)), line05_keys[i])
+      rec_offset_x += line05_key_widths[i] + KEY_REC_SPACING
+
+    -- Keyboard line 06 - 11 keys
+    rec_offset_x = 0
+    for i in 0..<11
+      draw_keyboard_key(ref(frame), window, rl::Rectangle(keyboard_offset.x + float::from(rec_offset_x), keyboard_offset.y + float::from(30.0 + 38.0 * 4 + KEY_REC_SPACING * 5), float::from(line06_key_widths[i]), float::from(38.0)), line06_keys[i])
+      rec_offset_x += line06_key_widths[i] + KEY_REC_SPACING
+    ------------------------------------------------------------------------------------

@@ -1,0 +1,168 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - text file loading
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Aanjishnu Bhattacharyya (@NimComPoo-04) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 0 Aanjishnu Bhattacharyya (@NimComPoo-04)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+chars_slice = (chars: ref<vector<char>>, start: int, end: int) -> string
+  mut out = ""
+  mut i = start
+  while i < end
+    out += "#{chars[i]}"
+    i += 1
+  out
+
+-- Wrap the lines as needed, inserting '\n' at the last valid space when the
+-- measured text exceeds wrap_width.
+wrap_text_lines = (lines: vector<string>, font: penguray::FontHandle, font_size: int, wrap_width: float) -> vector<string>
+  mut wrapped: vector<string> = []
+
+  for line in lines
+    mut line_chars = line.chars()
+    line_len = int::from(#line_chars)
+    mut j = 0
+    mut last_space = 0
+    mut last_wrap_start = 0
+
+    while j <= line_len
+      if j == line_len or line_chars[j] == ' '
+        chunk = chars_slice(ref(line_chars), last_wrap_start, j)
+        if font.measure(chunk, float::from(font_size), float::from(2.0)).x > wrap_width
+          if last_space < line_len
+            line_chars[last_space] = '\n'
+          last_wrap_start = last_space + 1
+        last_space = j
+      j += 1
+
+    mut wrapped_line = ""
+    for c in line_chars
+      wrapped_line += "#{c}"
+    wrapped.push(wrapped_line)
+
+  wrapped
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - text file loading")
+
+  -- Setting up the camera
+  mut camera = penguray::camera2d()
+
+  -- Loading text file from resources/text_file.txt
+  file_name = "resources/text_file.txt"
+  text = penguray::load_file_text(file_name)
+
+  -- Loading all the text lines
+  lines = text.split_lines()
+
+  -- Stylistic choices
+  font_size = 20
+  text_top = 25 + font_size
+  -- Top of the screen from where the text is rendered
+  wrap_width = float::from(SCREEN_WIDTH - 20)
+  font = penguray::default_font(window)
+
+  wrapped_lines = wrap_text_lines(lines, font, font_size, wrap_width)
+
+  -- Calculating the total height so that we can show a scrollbar
+  mut text_height = 0
+
+  for line in wrapped_lines
+    mut measured_text = line
+    if measured_text.is_empty()
+      measured_text = " "
+    size = font.measure(measured_text, float::from(font_size), float::from(2.0))
+    text_height += int::from(size.y) + 10
+
+  -- A simple scrollbar on the side to show how far we have read into the file
+  mut scroll_bar_height = float::from(SCREEN_HEIGHT)
+  if text_height > SCREEN_HEIGHT
+    scroll_bar_height = float::from(SCREEN_HEIGHT) * float::from(100.0) / float::from(text_height - SCREEN_HEIGHT)
+  mut scroll_bar_y = float::from(0.0)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    scroll = window.mouse_wheel()
+    camera.target.y -= scroll * float::from(font_size) * float::from(1.5)
+    -- Choosing an arbitrary speed for scroll
+
+    if camera.target.y < float::from(0.0)
+      camera.target.y = float::from(0.0)
+      -- Snapping to 0 if we go too far back
+
+    -- Ensuring that the camera does not scroll past all text
+    mut max_scroll = float::from(text_height) - float::from(SCREEN_HEIGHT) + float::from(text_top)
+    if max_scroll < float::from(0.0)
+      max_scroll = float::from(0.0)
+    if camera.target.y > max_scroll
+      camera.target.y = max_scroll
+
+    -- Computing the position of the scrollbar depending on the percentage of text covered
+    if text_height > SCREEN_HEIGHT
+      scroll_ratio = (camera.target.y - float::from(text_top)) / float::from(text_height - SCREEN_HEIGHT)
+      scroll_bar_y = pengumath::Lerp(float::from(text_top), float::from(SCREEN_HEIGHT) - scroll_bar_height, scroll_ratio)
+    else
+      scroll_bar_y = float::from(text_top)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_lines = (m: ref<penguray::FrameGuard>) -> void
+      mut t = text_top
+      for i in 0..<wrapped_lines.len()
+        line = wrapped_lines[i]
+        mut measured_text = line
+        if measured_text.is_empty()
+          measured_text = " "
+        size = font.measure(measured_text, float::from(font_size), float::from(2.0))
+
+        m.draw_text(line, 10, t, font_size, rl::RED)
+
+        -- Inserting extra space for real newlines,
+        -- wrapped lines are rendered closer together
+        t += int::from(size.y) + 10
+
+    penguray::with_mode2d(ref(frame), camera, draw_lines)
+
+    -- Header displaying which file is being read currently
+    frame.draw_rectangle(rect(0, 0, SCREEN_WIDTH, text_top - 10), rl::BEIGE)
+    frame.draw_text("File: #{file_name}", 10, 10, font_size, rl::MAROON)
+
+    frame.draw_rectangle(rl::Rectangle(float::from(SCREEN_WIDTH - 5), scroll_bar_y, float::from(5.0), scroll_bar_height), rl::MAROON)
+    ----------------------------------------------------------------------------------

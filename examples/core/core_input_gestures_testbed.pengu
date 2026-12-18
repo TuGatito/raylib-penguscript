@@ -1,0 +1,383 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - input gestures testbed
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 6.0
+--
+--   Example contributed by ubkp (@ubkp) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 ubkp (@ubkp)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const GESTURE_LOG_SIZE = 20
+const MAX_TOUCH_COUNT = 32
+const PI_F = 3.141592653589793
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+-- Get text string for gesture value
+get_gesture_name = (gesture: int) -> string
+  if gesture == 0
+    return "None"
+  if gesture == 1
+    return "Tap"
+  if gesture == 2
+    return "Double Tap"
+  if gesture == 4
+    return "Hold"
+  if gesture == 8
+    return "Drag"
+  if gesture == 16
+    return "Swipe Right"
+  if gesture == 32
+    return "Swipe Left"
+  if gesture == 64
+    return "Swipe Up"
+  if gesture == 128
+    return "Swipe Down"
+  if gesture == 256
+    return "Pinch In"
+  if gesture == 512
+    return "Pinch Out"
+  "Unknown"
+
+-- Get color for gesture value
+get_gesture_color = (gesture: int) -> rl::Color
+  if gesture == 0
+    return rl::BLACK
+  if gesture == 1
+    return rl::BLUE
+  if gesture == 2
+    return rl::SKYBLUE
+  if gesture == 4
+    return rl::BLACK
+  if gesture == 8
+    return rl::LIME
+  if gesture == 16
+    return rl::RED
+  if gesture == 32
+    return rl::RED
+  if gesture == 64
+    return rl::RED
+  if gesture == 128
+    return rl::RED
+  if gesture == 256
+    return rl::VIOLET
+  if gesture == 512
+    return rl::ORANGE
+  rl::BLACK
+
+gesture_id = (value: int) -> int
+  value
+
+draw_rect_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, width: int, height: int, color: rl::Color) -> void
+  frame.draw_rectangle(rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height)), color)
+
+draw_circle_i = (frame: ref<penguray::FrameGuard>, x: int, y: int, radius: int, color: rl::Color) -> void
+  frame.draw_circle(rl::Vector2(float::from(x), float::from(y)), float::from(radius), color)
+
+draw_line_ex_i = (frame: ref<penguray::FrameGuard>, x1: int, y1: int, x2: int, y2: int, thickness: float, color: rl::Color) -> void
+  frame.draw_line_ex(rl::Vector2(float::from(x1), float::from(y1)), rl::Vector2(float::from(x2), float::from(y2)), thickness, color)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(800, 450, "raylib [core] example - input gestures testbed")
+
+  g_none = gesture_id(rl::Gesture::GESTURE_NONE)
+  g_tap = gesture_id(rl::Gesture::GESTURE_TAP)
+  g_doubletap = gesture_id(rl::Gesture::GESTURE_DOUBLETAP)
+  g_hold = gesture_id(rl::Gesture::GESTURE_HOLD)
+  g_drag = gesture_id(rl::Gesture::GESTURE_DRAG)
+  g_swipe_right = gesture_id(rl::Gesture::GESTURE_SWIPE_RIGHT)
+  g_swipe_left = gesture_id(rl::Gesture::GESTURE_SWIPE_LEFT)
+  g_swipe_up = gesture_id(rl::Gesture::GESTURE_SWIPE_UP)
+  g_swipe_down = gesture_id(rl::Gesture::GESTURE_SWIPE_DOWN)
+  g_pinch_in = gesture_id(rl::Gesture::GESTURE_PINCH_IN)
+  g_pinch_out = gesture_id(rl::Gesture::GESTURE_PINCH_OUT)
+
+  message_x = 160
+  message_y = 7
+
+  -- Last gesture variables definitions
+  mut last_gesture = 0
+  last_gesture_x = 165
+  last_gesture_y = 130
+
+  -- Gesture log variables definitions
+  -- NOTE: The gesture log uses an array (as an inverted circular queue) to store the performed gestures
+  mut gesture_log: vector<string> = []
+  for _ in 0..<GESTURE_LOG_SIZE
+    gesture_log.push("")
+  mut gesture_log_index = 0
+  mut previous_gesture = 0
+
+  -- Log mode values:
+  -- - 0 shows repeated events
+  -- - 1 hides repeated events
+  -- - 2 shows repeated events but hide hold events
+  -- - 3 hides repeated events and hide hold events
+  mut log_mode = 1
+
+  mut gesture_color = rl::Color(0, 0, 0, 255)
+  log_button1 = rl::Rectangle(float::from(53.0), float::from(7.0), float::from(48.0), float::from(26.0))
+  log_button2 = rl::Rectangle(float::from(108.0), float::from(7.0), float::from(36.0), float::from(26.0))
+  gesture_log_x = 10
+  gesture_log_y = 10
+
+  -- Protractor variables definitions
+  angle_length = float::from(90.0)
+  mut current_angle_degrees = float::from(0.0)
+  mut final_vector = rl::Vector2(float::from(0.0), float::from(0.0))
+  protractor_position = rl::Vector2(float::from(266.0), float::from(315.0))
+  protractor_x = 266
+  protractor_y = 315
+
+  mut touch_positions: vector<rl::Vector2> = []
+  for _ in 0..<MAX_TOUCH_COUNT
+    touch_positions.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ---------------------------------------------------------------------------------------
+    -- Handle common gestures data
+    current_gesture = window.current_gesture()
+    current_drag_degrees = window.gesture_drag_angle()
+    current_pitch_degrees = window.gesture_pinch_angle()
+    touch_count = window.touch_count()
+
+    -- Handle last gesture
+    if current_gesture != g_none and current_gesture != g_hold and current_gesture != previous_gesture
+      last_gesture = current_gesture
+      -- Filter the meaningful gestures for the display
+
+    -- Handle gesture log
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      if penguray::check_collision_point_rec(window.mouse_position(), log_button1)
+        if log_mode == 3
+          log_mode = 2
+        else if log_mode == 2
+          log_mode = 3
+        else if log_mode == 1
+          log_mode = 0
+        else
+          log_mode = 1
+      else if penguray::check_collision_point_rec(window.mouse_position(), log_button2)
+        if log_mode == 3
+          log_mode = 1
+        else if log_mode == 2
+          log_mode = 0
+        else if log_mode == 1
+          log_mode = 3
+        else
+          log_mode = 2
+
+    mut fill_log = 0
+    -- Gate variable to allow or not the gesture log to be filled
+    if current_gesture != 0
+      if log_mode == 3
+      -- 3 hides repeated events and hide hold events
+        if(current_gesture != g_hold and current_gesture != previous_gesture) or current_gesture < 3
+          fill_log = 1
+      else if log_mode == 2
+      -- 2 shows repeated events but hide hold events
+        if current_gesture != g_hold
+          fill_log = 1
+      else if log_mode == 1
+      -- 1 hides repeated events
+        if current_gesture != previous_gesture
+          fill_log = 1
+      else
+      -- 0 shows repeated events
+        fill_log = 1
+
+    if fill_log != 0
+    -- If one of the conditions from logMode was met, fill the gesture log
+      previous_gesture = current_gesture
+      gesture_color = get_gesture_color(current_gesture)
+      if gesture_log_index <= 0
+        gesture_log_index = GESTURE_LOG_SIZE
+      gesture_log_index -= 1
+
+      -- Copy the gesture respective name to the gesture log array
+      gesture_log[gesture_log_index] = get_gesture_name(current_gesture)
+
+    -- Handle protractor
+    if current_gesture > 255
+    -- Pinch In and Pinch Out
+      current_angle_degrees = current_pitch_degrees
+    else if current_gesture > 15
+    -- Swipe Right, Swipe Left, Swipe Up and Swipe Down
+      current_angle_degrees = current_drag_degrees
+    else if current_gesture > 0
+    -- Tap, Doubletap, Hold and Grab
+      current_angle_degrees = float::from(0.0)
+
+    current_angle_radians = ((current_angle_degrees as double) + 90.0) * math::pi / 180.0
+    -- Convert to radians
+    -- Calculate the final vector for display
+    final_vector = rl::Vector2(float::from((angle_length as double) * math::sin(current_angle_radians)) + protractor_position.x, float::from((angle_length as double) * math::cos(current_angle_radians)) + protractor_position.y)
+
+    -- Handle touch and mouse pointer points
+    mut mouse_position = rl::Vector2(float::from(0.0), float::from(0.0))
+    if current_gesture != g_none
+      if touch_count != 0
+        mut i = 0
+        while i < touch_count and i < MAX_TOUCH_COUNT
+          touch_positions[i] = window.touch_position(i)
+          -- Fill the touch positions
+          i += 1
+      else
+        mouse_position = window.mouse_position()
+    ---------------------------------------------------------------------------------------
+
+    -- Draw
+    ---------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw common elements
+    frame.draw_text("*", message_x + 5, message_y + 5, 10, rl::BLACK)
+    frame.draw_text("Example optimized for Web/HTML5\non Smartphones with Touch Screen.", message_x + 15, message_y + 5, 10, rl::BLACK)
+    frame.draw_text("*", message_x + 5, message_y + 35, 10, rl::BLACK)
+    frame.draw_text("While running on Desktop Web Browsers,\ninspect and turn on Touch Emulation.", message_x + 15, message_y + 35, 10, rl::BLACK)
+
+    -- Draw last gesture
+    frame.draw_text("Last gesture", last_gesture_x + 33, last_gesture_y - 47, 20, rl::BLACK)
+    frame.draw_text("Swipe         Tap       Pinch  Touch", last_gesture_x + 17, last_gesture_y - 18, 10, rl::BLACK)
+    if last_gesture == g_swipe_up
+      draw_rect_i(ref(frame), last_gesture_x + 20, last_gesture_y, 20, 20, rl::RED)
+    else
+      draw_rect_i(ref(frame), last_gesture_x + 20, last_gesture_y, 20, 20, rl::LIGHTGRAY)
+    if last_gesture == g_swipe_left
+      draw_rect_i(ref(frame), last_gesture_x, last_gesture_y + 20, 20, 20, rl::RED)
+    else
+      draw_rect_i(ref(frame), last_gesture_x, last_gesture_y + 20, 20, 20, rl::LIGHTGRAY)
+    if last_gesture == g_swipe_right
+      draw_rect_i(ref(frame), last_gesture_x + 40, last_gesture_y + 20, 20, 20, rl::RED)
+    else
+      draw_rect_i(ref(frame), last_gesture_x + 40, last_gesture_y + 20, 20, 20, rl::LIGHTGRAY)
+    if last_gesture == g_swipe_down
+      draw_rect_i(ref(frame), last_gesture_x + 20, last_gesture_y + 40, 20, 20, rl::RED)
+    else
+      draw_rect_i(ref(frame), last_gesture_x + 20, last_gesture_y + 40, 20, 20, rl::LIGHTGRAY)
+    if last_gesture == g_tap
+      draw_circle_i(ref(frame), last_gesture_x + 80, last_gesture_y + 16, 10, rl::BLUE)
+    else
+      draw_circle_i(ref(frame), last_gesture_x + 80, last_gesture_y + 16, 10, rl::LIGHTGRAY)
+    if last_gesture == g_drag
+      frame.draw_ring(rl::Vector2(float::from(last_gesture_x + 103), float::from(last_gesture_y + 16)), float::from(6.0), float::from(11.0), float::from(0.0), float::from(360.0), 36, rl::LIME)
+    else
+      frame.draw_ring(rl::Vector2(float::from(last_gesture_x + 103), float::from(last_gesture_y + 16)), float::from(6.0), float::from(11.0), float::from(0.0), float::from(360.0), 36, rl::LIGHTGRAY)
+    if last_gesture == g_doubletap
+      draw_circle_i(ref(frame), last_gesture_x + 80, last_gesture_y + 43, 10, rl::SKYBLUE)
+      draw_circle_i(ref(frame), last_gesture_x + 103, last_gesture_y + 43, 10, rl::SKYBLUE)
+    else
+      draw_circle_i(ref(frame), last_gesture_x + 80, last_gesture_y + 43, 10, rl::LIGHTGRAY)
+      draw_circle_i(ref(frame), last_gesture_x + 103, last_gesture_y + 43, 10, rl::LIGHTGRAY)
+    if last_gesture == g_pinch_out
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 122), float::from(last_gesture_y + 16)), rl::Vector2(float::from(last_gesture_x + 137), float::from(last_gesture_y + 26)), rl::Vector2(float::from(last_gesture_x + 137), float::from(last_gesture_y + 6)), rl::ORANGE)
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 147), float::from(last_gesture_y + 6)), rl::Vector2(float::from(last_gesture_x + 147), float::from(last_gesture_y + 26)), rl::Vector2(float::from(last_gesture_x + 162), float::from(last_gesture_y + 16)), rl::ORANGE)
+    else
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 122), float::from(last_gesture_y + 16)), rl::Vector2(float::from(last_gesture_x + 137), float::from(last_gesture_y + 26)), rl::Vector2(float::from(last_gesture_x + 137), float::from(last_gesture_y + 6)), rl::LIGHTGRAY)
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 147), float::from(last_gesture_y + 6)), rl::Vector2(float::from(last_gesture_x + 147), float::from(last_gesture_y + 26)), rl::Vector2(float::from(last_gesture_x + 162), float::from(last_gesture_y + 16)), rl::LIGHTGRAY)
+    if last_gesture == g_pinch_in
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 125), float::from(last_gesture_y + 33)), rl::Vector2(float::from(last_gesture_x + 125), float::from(last_gesture_y + 53)), rl::Vector2(float::from(last_gesture_x + 140), float::from(last_gesture_y + 43)), rl::VIOLET)
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 144), float::from(last_gesture_y + 43)), rl::Vector2(float::from(last_gesture_x + 159), float::from(last_gesture_y + 43)), rl::Vector2(float::from(last_gesture_x + 159), float::from(last_gesture_y + 53)), rl::VIOLET)
+    else
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 125), float::from(last_gesture_y + 33)), rl::Vector2(float::from(last_gesture_x + 125), float::from(last_gesture_y + 53)), rl::Vector2(float::from(last_gesture_x + 140), float::from(last_gesture_y + 43)), rl::LIGHTGRAY)
+      frame.draw_triangle(rl::Vector2(float::from(last_gesture_x + 144), float::from(last_gesture_y + 43)), rl::Vector2(float::from(last_gesture_x + 159), float::from(last_gesture_y + 53)), rl::Vector2(float::from(last_gesture_x + 159), float::from(last_gesture_y + 33)), rl::LIGHTGRAY)
+    for i in 0..<4
+      if touch_count <= i
+        draw_circle_i(ref(frame), last_gesture_x + 180, last_gesture_y + 7 + i * 15, 5, rl::LIGHTGRAY)
+      else
+        draw_circle_i(ref(frame), last_gesture_x + 180, last_gesture_y + 7 + i * 15, 5, gesture_color)
+
+    -- Draw gesture log
+    frame.draw_text("Log", gesture_log_x, gesture_log_y, 20, rl::BLACK)
+
+    -- Loop in both directions to print the gesture log array in inverted order
+    for i in 0..<GESTURE_LOG_SIZE
+      ii = (gesture_log_index + i) % GESTURE_LOG_SIZE
+      if i == 0
+        frame.draw_text(gesture_log[ii], gesture_log_x, gesture_log_y + 410 - i * 20, 20, gesture_color)
+      else
+        frame.draw_text(gesture_log[ii], gesture_log_x, gesture_log_y + 410 - i * 20, 20, rl::LIGHTGRAY)
+    mut log_button1_color = rl::GRAY
+    mut log_button2_color = rl::GRAY
+    if log_mode == 3
+      log_button1_color = rl::MAROON
+      log_button2_color = rl::MAROON
+    else if log_mode == 2
+      log_button1_color = rl::GRAY
+      log_button2_color = rl::MAROON
+    else if log_mode == 1
+      log_button1_color = rl::MAROON
+      log_button2_color = rl::GRAY
+    frame.draw_rectangle(log_button1, log_button1_color)
+    frame.draw_text("Hide", int::from(log_button1.x) + 7, int::from(log_button1.y) + 3, 10, rl::WHITE)
+    frame.draw_text("Repeat", int::from(log_button1.x) + 7, int::from(log_button1.y) + 13, 10, rl::WHITE)
+    frame.draw_rectangle(log_button2, log_button2_color)
+    frame.draw_text("Hide", int::from(log_button1.x) + 62, int::from(log_button1.y) + 3, 10, rl::WHITE)
+    frame.draw_text("Hold", int::from(log_button1.x) + 62, int::from(log_button1.y) + 13, 10, rl::WHITE)
+
+    -- Draw protractor
+    frame.draw_text("Angle", protractor_x + 55, protractor_y + 76, 10, rl::BLACK)
+    angle_string = current_angle_degrees.to_fixed(6)
+    angle_string_dot = penguray::text_find_index(angle_string, ".")
+    angle_string_trim = penguray::text_subtext(angle_string, 0, angle_string_dot + 3)
+    frame.draw_text(angle_string_trim, protractor_x + 55, protractor_y + 92, 20, gesture_color)
+    frame.draw_circle(protractor_position, float::from(80.0), rl::WHITE)
+    draw_line_ex_i(ref(frame), protractor_x - 90, protractor_y, protractor_x + 90, protractor_y, float::from(3.0), rl::LIGHTGRAY)
+    draw_line_ex_i(ref(frame), protractor_x, protractor_y - 90, protractor_x, protractor_y + 90, float::from(3.0), rl::LIGHTGRAY)
+    draw_line_ex_i(ref(frame), protractor_x - 80, protractor_y - 45, protractor_x + 80, protractor_y + 45, float::from(3.0), rl::GREEN)
+    draw_line_ex_i(ref(frame), protractor_x - 80, protractor_y + 45, protractor_x + 80, protractor_y - 45, float::from(3.0), rl::GREEN)
+    frame.draw_text("0", protractor_x + 96, protractor_y - 9, 20, rl::BLACK)
+    frame.draw_text("30", protractor_x + 74, protractor_y - 68, 20, rl::BLACK)
+    frame.draw_text("90", protractor_x - 11, protractor_y - 110, 20, rl::BLACK)
+    frame.draw_text("150", protractor_x - 100, protractor_y - 68, 20, rl::BLACK)
+    frame.draw_text("180", protractor_x - 124, protractor_y - 9, 20, rl::BLACK)
+    frame.draw_text("210", protractor_x - 100, protractor_y + 50, 20, rl::BLACK)
+    frame.draw_text("270", protractor_x - 18, protractor_y + 92, 20, rl::BLACK)
+    frame.draw_text("330", protractor_x + 72, protractor_y + 50, 20, rl::BLACK)
+    if current_angle_degrees != float::from(0.0)
+      frame.draw_line_ex(protractor_position, final_vector, float::from(3.0), gesture_color)
+
+    -- Draw touch and mouse pointer points
+    if current_gesture != g_none
+      if touch_count != 0
+        mut i = 0
+        while i < touch_count and i < MAX_TOUCH_COUNT
+          frame.draw_circle(touch_positions[i], float::from(50.0), penguray::fade(gesture_color, float::from(0.5)))
+          frame.draw_circle(touch_positions[i], float::from(5.0), gesture_color)
+          i += 1
+
+        if touch_count == 2
+          thickness = if current_gesture == g_pinch_out then float::from(8.0) else float::from(12.0)
+          frame.draw_line_ex(touch_positions[0], touch_positions[1], thickness, gesture_color)
+      else
+        frame.draw_circle(mouse_position, float::from(35.0), penguray::fade(gesture_color, float::from(0.5)))
+        frame.draw_circle(mouse_position, float::from(5.0), gesture_color)
+    ---------------------------------------------------------------------------------------

@@ -1,0 +1,151 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - smooth pixelperfect
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 3.7, last time updated with raylib 4.0
+--
+--   Example contributed by Giancamillo Alessandroni (@NotManyIdeasDev) and
+--   reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Giancamillo Alessandroni (@NotManyIdeasDev) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "std/double"
+invoke "std/optional"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const VIRTUAL_SCREEN_WIDTH = 160
+const VIRTUAL_SCREEN_HEIGHT = 90
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  virtual_ratio = float::from(SCREEN_WIDTH) / float::from(VIRTUAL_SCREEN_WIDTH)
+
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - smooth pixelperfect")
+
+  mut world_space_camera = penguray::camera2d()
+  -- Game world camera
+  world_space_camera.zoom = float::from(1.0)
+
+  mut screen_space_camera = penguray::camera2d()
+  -- Smoothing camera
+  screen_space_camera.zoom = float::from(1.0)
+
+  -- Load render texture to draw all our objects
+  target = penguray::render_texture(window, VIRTUAL_SCREEN_WIDTH, VIRTUAL_SCREEN_HEIGHT)
+
+  rec01 = penguray::rectangle(float::from(70.0), float::from(35.0), float::from(20.0), float::from(20.0))
+  rec02 = penguray::rectangle(float::from(90.0), float::from(55.0), float::from(30.0), float::from(10.0))
+  rec03 = penguray::rectangle(float::from(80.0), float::from(65.0), float::from(15.0), float::from(25.0))
+
+  -- The target's height is flipped (in the source Rectangle), due to OpenGL reasons
+  source_rec = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), -float::from(target.height()))
+  mut dest_rec = rl::Rectangle(float::from(SCREEN_WIDTH - SCREEN_WIDTH / 1.25) / float::from(2.0), float::from(SCREEN_HEIGHT - SCREEN_HEIGHT / 1.25) / float::from(2.0), float::from(SCREEN_WIDTH) / float::from(1.25), float::from(SCREEN_HEIGHT) / float::from(1.25))
+
+  origin = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  mut rotation = float::from(0.0)
+
+  mut camera_x = float::from(0.0)
+  mut camera_y = float::from(0.0)
+
+  mut smooth_on = true
+  mut overscan = false
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    rotation += float::from(60.0) * delta
+    -- Rotate the rectangles, 60 degrees per second
+
+    -- Make the camera move to demonstrate the effect
+    time_seconds = penguray::time_now()
+    sin_time = math::sin(time_seconds).to_float().or_else(float::from(0.0))
+    cos_time = math::cos(time_seconds).to_float().or_else(float::from(0.0))
+    camera_x = (sin_time * float::from(50.0)) - float::from(10.0)
+    camera_y = cos_time * float::from(30.0)
+
+    -- Set the camera's target to the values computed above
+    screen_space_camera.target = rl::Vector2(camera_x, camera_y)
+
+    -- Round worldSpace coordinates, keep decimals into screenSpace coordinates
+    world_space_camera.target.x = float::trunc(screen_space_camera.target.x)
+    screen_space_camera.target.x -= world_space_camera.target.x
+    screen_space_camera.target.x *= virtual_ratio
+
+    world_space_camera.target.y = float::trunc(screen_space_camera.target.y)
+    screen_space_camera.target.y -= world_space_camera.target.y
+    screen_space_camera.target.y *= virtual_ratio
+
+    if window.key_pressed(rl::KeyboardKey::KEY_S)
+      smooth_on = not smooth_on
+    if window.key_pressed(rl::KeyboardKey::KEY_O)
+      overscan = not overscan
+
+    if overscan
+      dest_rec = rl::Rectangle(-virtual_ratio, -virtual_ratio, float::from(SCREEN_WIDTH) + (virtual_ratio * float::from(2.0)), float::from(SCREEN_HEIGHT) + (virtual_ratio * float::from(2.0)))
+    else
+      dest_rec = rl::Rectangle(float::from(SCREEN_WIDTH - SCREEN_WIDTH / 1.25) / float::from(2.0), float::from(SCREEN_HEIGHT - SCREEN_HEIGHT / 1.25) / float::from(2.0), float::from(SCREEN_WIDTH) / float::from(1.25), float::from(SCREEN_HEIGHT) / float::from(1.25))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    draw_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+
+      draw_world = (w: ref<penguray::FrameGuard>) -> void
+        w.draw_rectangle_pro(rec01, origin, rotation, rl::BLACK)
+        w.draw_rectangle_pro(rec02, origin, -rotation, rl::RED)
+        w.draw_rectangle_pro(rec03, origin, rotation + float::from(45.0), rl::BLUE)
+
+      penguray::with_mode2d(m, world_space_camera, draw_world)
+
+    target.with(ref(frame), draw_target)
+
+    frame.clear_background(rl::LIGHTGRAY)
+
+    if smooth_on
+      draw_smooth = (m: ref<penguray::FrameGuard>) -> void
+        target.draw_pro(m, source_rec, dest_rec, origin, float::from(0.0), rl::WHITE)
+      penguray::with_mode2d(ref(frame), screen_space_camera, draw_smooth)
+    else
+      target.draw_pro(ref(frame), source_rec, dest_rec, origin, float::from(0.0), rl::WHITE)
+
+    mut smooth_text = "OFF"
+    if smooth_on
+      smooth_text = "ON"
+    mut overscan_text = "OFF"
+    if overscan
+      overscan_text = "ON"
+
+    frame.draw_text("Screen resolution: #{SCREEN_WIDTH}x#{SCREEN_HEIGHT}", 10, 10, 20, rl::DARKBLUE)
+    frame.draw_text("World resolution: #{VIRTUAL_SCREEN_WIDTH}x#{VIRTUAL_SCREEN_HEIGHT}", 10, 40, 20, rl::DARKGREEN)
+    frame.draw_text("Smooth: #{smooth_text}", 10, SCREEN_HEIGHT - 60, 20, rl::RED)
+    frame.draw_text("Overscan: #{overscan_text}", 10, SCREEN_HEIGHT - 30, 20, rl::RED)
+    frame.draw_fps(SCREEN_WIDTH - 95, 10)
+    ------------------------------------------------------------------------------------

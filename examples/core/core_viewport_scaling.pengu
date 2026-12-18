@@ -1,0 +1,259 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - viewport scaling
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by Agnis Aldiņš (@nezvers) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Agnis Aldiņš (@nezvers)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const RESOLUTION_COUNT = 4
+-- For iteration purposes and teaching example
+
+-- Only upscale, useful for pixel art
+const KEEP_ASPECT_INTEGER = 0
+const KEEP_HEIGHT_INTEGER = 1
+const KEEP_WIDTH_INTEGER = 2
+-- Can also downscale
+const KEEP_ASPECT = 3
+const KEEP_HEIGHT = 4
+const KEEP_WIDTH = 5
+-- For iteration purposes and as a teaching example
+const VIEWPORT_TYPE_COUNT = 6
+
+viewport_type_name = (viewport_type: int) -> string
+  if viewport_type == KEEP_ASPECT_INTEGER
+    return "KEEP_ASPECT_INTEGER"
+  if viewport_type == KEEP_HEIGHT_INTEGER
+    return "KEEP_HEIGHT_INTEGER"
+  if viewport_type == KEEP_WIDTH_INTEGER
+    return "KEEP_WIDTH_INTEGER"
+  if viewport_type == KEEP_ASPECT
+    return "KEEP_ASPECT"
+  if viewport_type == KEEP_HEIGHT
+    return "KEEP_HEIGHT"
+  "KEEP_WIDTH"
+
+source_rect_for = (viewport_type: int, screen_width: int, screen_height: int, game_width: int, game_height: int) -> rl::Rectangle
+  sw = float::from(screen_width)
+  sh = float::from(screen_height)
+  gw = float::from(game_width)
+  gh = float::from(game_height)
+
+  if viewport_type == KEEP_ASPECT_INTEGER
+    return rl::Rectangle(float::from(0.0), gh, gw, -gh)
+
+  if viewport_type == KEEP_HEIGHT_INTEGER
+    resize_ratio = sh / gh
+    return rl::Rectangle(float::from(0.0), float::from(0.0), float::from(int::from(sw / resize_ratio)), -gh)
+
+  if viewport_type == KEEP_WIDTH_INTEGER
+    resize_ratio = sw / gw
+    return rl::Rectangle(float::from(0.0), float::from(0.0), gw, float::from(int::from(sh / resize_ratio)))
+
+  if viewport_type == KEEP_ASPECT
+    return rl::Rectangle(float::from(0.0), gh, gw, -gh)
+
+  if viewport_type == KEEP_HEIGHT
+    resize_ratio = sh / gh
+    return rl::Rectangle(float::from(0.0), float::from(0.0), float::from(int::from(sw / resize_ratio)), -gh)
+
+  resize_ratio = sw / gw
+  rl::Rectangle(float::from(0.0), float::from(0.0), gw, float::from(int::from(sh / resize_ratio)))
+
+dest_rect_for = (viewport_type: int, screen_width: int, screen_height: int, game_width: int, game_height: int) -> rl::Rectangle
+  sw = float::from(screen_width)
+  sh = float::from(screen_height)
+  gw = float::from(game_width)
+  gh = float::from(game_height)
+
+  if viewport_type == KEEP_ASPECT_INTEGER
+    ratio_x = screen_width / game_width
+    ratio_y = screen_height / game_height
+    mut resize_ratio = float::from(ratio_x)
+    if ratio_y < ratio_x
+      resize_ratio = float::from(ratio_y)
+    return rl::Rectangle(float::from(int::from((sw - (gw * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (gh * resize_ratio)) * float::from(0.5))), float::from(int::from(gw * resize_ratio)), float::from(int::from(gh * resize_ratio)))
+
+  if viewport_type == KEEP_HEIGHT_INTEGER
+    resize_ratio = sh / gh
+    source_width = float::from(int::from(sw / resize_ratio))
+    return rl::Rectangle(float::from(int::from((sw - (source_width * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (gh * resize_ratio)) * float::from(0.5))), float::from(int::from(source_width * resize_ratio)), float::from(int::from(gh * resize_ratio)))
+
+  if viewport_type == KEEP_WIDTH_INTEGER
+    resize_ratio = sw / gw
+    source_height = float::from(int::from(sh / resize_ratio))
+    return rl::Rectangle(float::from(int::from((sw - (gw * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (source_height * resize_ratio)) * float::from(0.5))), float::from(int::from(gw * resize_ratio)), float::from(int::from(source_height * resize_ratio)))
+
+  if viewport_type == KEEP_ASPECT
+    ratio_x = sw / gw
+    ratio_y = sh / gh
+    mut resize_ratio = ratio_x
+    if ratio_y < ratio_x
+      resize_ratio = ratio_y
+    return rl::Rectangle(float::from(int::from((sw - (gw * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (gh * resize_ratio)) * float::from(0.5))), float::from(int::from(gw * resize_ratio)), float::from(int::from(gh * resize_ratio)))
+
+  if viewport_type == KEEP_HEIGHT
+    resize_ratio = sh / gh
+    source_width = float::from(int::from(sw / resize_ratio))
+    return rl::Rectangle(float::from(int::from((sw - (source_width * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (gh * resize_ratio)) * float::from(0.5))), float::from(int::from(source_width * resize_ratio)), float::from(int::from(gh * resize_ratio)))
+
+  resize_ratio = sw / gw
+  source_height = float::from(int::from(sh / resize_ratio))
+  rl::Rectangle(float::from(int::from((sw - (gw * resize_ratio)) * float::from(0.5))), float::from(int::from((sh - (source_height * resize_ratio)) * float::from(0.5))), float::from(int::from(gw * resize_ratio)), float::from(int::from(source_height * resize_ratio)))
+
+-- Example how to calculate position on RenderTexture
+screen_to_render_texture_position = (point: rl::Vector2, texture_rect: rl::Rectangle, scaled_rect: rl::Rectangle) -> rl::Vector2
+  relative_position = rl::Vector2(point.x - scaled_rect.x, point.y - scaled_rect.y)
+  ratio = rl::Vector2(texture_rect.width / scaled_rect.width, -texture_rect.height / scaled_rect.height)
+  rl::Vector2(relative_position.x * ratio.x, relative_position.y * ratio.x)
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  mut screen_width = 800
+  mut screen_height = 450
+
+  window = penguray::Window(screen_width, screen_height, "raylib [core] example - viewport scaling", rl::ConfigFlags::FLAG_WINDOW_RESIZABLE)
+
+  -- Preset resolutions that could be created by subdividing screen resolution
+  resolution_list: vector<rl::Vector2> = [rl::Vector2(float::from(64.0), float::from(64.0)), rl::Vector2(float::from(256.0), float::from(240.0)), rl::Vector2(float::from(320.0), float::from(180.0)),
+  -- 4K doesn't work with integer scaling but included for example purposes with non-integer scaling
+  rl::Vector2(float::from(3840.0), float::from(2160.0))]
+
+  mut resolution_index: int = 0
+  mut game_width: int = 64
+  mut game_height: int = 64
+
+  mut viewport_type: int = KEEP_ASPECT_INTEGER
+  mut source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+  mut dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+  mut target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+  -- Button rectangles
+  decrease_resolution_button = penguray::rectangle(float::from(200.0), float::from(30.0), float::from(10.0), float::from(10.0))
+  increase_resolution_button = penguray::rectangle(float::from(215.0), float::from(30.0), float::from(10.0), float::from(10.0))
+  decrease_type_button = penguray::rectangle(float::from(200.0), float::from(45.0), float::from(10.0), float::from(10.0))
+  increase_type_button = penguray::rectangle(float::from(215.0), float::from(45.0), float::from(10.0), float::from(10.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.is_resized()
+      screen_width = window.width()
+      screen_height = window.height()
+      source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+    mouse_position = window.mouse_position()
+    mouse_pressed = window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+
+    -- Check buttons and rescale
+    if penguray::check_collision_point_rec(mouse_position, decrease_resolution_button) and mouse_pressed
+      resolution_index = (resolution_index + RESOLUTION_COUNT - 1) % RESOLUTION_COUNT
+      game_width = int::from(resolution_list[resolution_index].x)
+      game_height = int::from(resolution_list[resolution_index].y)
+      screen_width = window.width()
+      screen_height = window.height()
+      source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+    if penguray::check_collision_point_rec(mouse_position, increase_resolution_button) and mouse_pressed
+      resolution_index = (resolution_index + 1) % RESOLUTION_COUNT
+      game_width = int::from(resolution_list[resolution_index].x)
+      game_height = int::from(resolution_list[resolution_index].y)
+      screen_width = window.width()
+      screen_height = window.height()
+      source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+    if penguray::check_collision_point_rec(mouse_position, decrease_type_button) and mouse_pressed
+      viewport_type = (viewport_type + VIEWPORT_TYPE_COUNT - 1) % VIEWPORT_TYPE_COUNT
+      screen_width = window.width()
+      screen_height = window.height()
+      source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+    if penguray::check_collision_point_rec(mouse_position, increase_type_button) and mouse_pressed
+      viewport_type = (viewport_type + 1) % VIEWPORT_TYPE_COUNT
+      screen_width = window.width()
+      screen_height = window.height()
+      source_rect = source_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      dest_rect = dest_rect_for(viewport_type, screen_width, screen_height, game_width, game_height)
+      target = penguray::render_texture(window, int::from(source_rect.width), int::from(-source_rect.height))
+
+    texture_mouse_position = screen_to_render_texture_position(mouse_position, source_rect, dest_rect)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    -- Draw our scene to the render texture
+    frame = window.begin_frame()
+
+    draw_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::WHITE)
+      m.draw_circle(texture_mouse_position, float::from(20.0), rl::LIME)
+
+    target.with(ref(frame), draw_target)
+
+    -- Draw render texture to main framebuffer
+    frame.clear_background(rl::BLACK)
+
+    -- Draw our render texture with rotation applied
+    target.draw_pro(ref(frame), source_rect, dest_rect, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+
+    -- Draw Native resolution (GUI or anything)
+    -- Draw info box
+    info_rect = penguray::rectangle(float::from(5.0), float::from(5.0), float::from(330.0), float::from(105.0))
+    frame.draw_rectangle(info_rect, penguray::fade(rl::LIGHTGRAY, float::from(0.7)))
+    frame.draw_rectangle_lines(info_rect, float::from(1.0), rl::BLUE)
+
+    frame.draw_text("Window Resolution: #{screen_width} x #{screen_height}", 15, 15, 10, rl::BLACK)
+    frame.draw_text("Game Resolution: #{game_width} x #{game_height}", 15, 30, 10, rl::BLACK)
+    frame.draw_text("Type: #{viewport_type_name(viewport_type)}", 15, 45, 10, rl::BLACK)
+
+    scale_ratio = rl::Vector2(dest_rect.width / source_rect.width, -dest_rect.height / source_rect.height)
+    if scale_ratio.x < float::from(0.001) or scale_ratio.y < float::from(0.001)
+      frame.draw_text("Scale ratio: INVALID", 15, 60, 10, rl::BLACK)
+    else
+      frame.draw_text("Scale ratio: #{scale_ratio.x.to_fixed(2)} x #{scale_ratio.y.to_fixed(2)}", 15, 60, 10, rl::BLACK)
+
+    frame.draw_text("Source size: #{source_rect.width.to_fixed(2)} x #{(-source_rect.height).to_fixed(2)}", 15, 75, 10, rl::BLACK)
+    frame.draw_text("Destination size: #{dest_rect.width.to_fixed(2)} x #{dest_rect.height.to_fixed(2)}", 15, 90, 10, rl::BLACK)
+
+    -- Draw buttons
+    frame.draw_rectangle(decrease_type_button, rl::SKYBLUE)
+    frame.draw_rectangle(increase_type_button, rl::SKYBLUE)
+    frame.draw_rectangle(decrease_resolution_button, rl::SKYBLUE)
+    frame.draw_rectangle(increase_resolution_button, rl::SKYBLUE)
+    frame.draw_text("<", int::from(decrease_type_button.x) + 3, int::from(decrease_type_button.y) + 1, 10, rl::BLACK)
+    frame.draw_text(">", int::from(increase_type_button.x) + 3, int::from(increase_type_button.y) + 1, 10, rl::BLACK)
+    frame.draw_text("<", int::from(decrease_resolution_button.x) + 3, int::from(decrease_resolution_button.y) + 1, 10, rl::BLACK)
+    frame.draw_text(">", int::from(increase_resolution_button.x) + 3, int::from(increase_resolution_button.y) + 1, 10, rl::BLACK)
+    ------------------------------------------------------------------------------------

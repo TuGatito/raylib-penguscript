@@ -1,0 +1,75 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - drop files
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: This example only works on platforms that support drag & drop (Windows, Linux, OSX, Html5?)
+--
+--   Example originally created with raylib 1.3, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_FILEPATH_RECORDED = 4096
+const MAX_FILEPATH_SIZE = 2048
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - drop files")
+
+  mut file_paths: vector<string> = []
+  -- We will register a maximum of filepaths
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if penguray::is_file_dropped()
+      dropped_files = penguray::load_dropped_files()
+
+      for dropped_file in dropped_files
+        if int::from(#file_paths) < MAX_FILEPATH_RECORDED - 1
+          file_paths.push(dropped_file)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if #file_paths == 0
+      frame.draw_text("Drop your files to this window!", 100, 40, 20, rl::DARKGRAY)
+    else
+      frame.draw_text("Dropped files:", 100, 40, 20, rl::DARKGRAY)
+
+      count = int::from(#file_paths)
+      for i in 0..<count
+        if i % 2 == 0
+          frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(85 + 40 * i), float::from(SCREEN_WIDTH), float::from(40.0)), penguray::fade(rl::LIGHTGRAY, float::from(0.5)))
+        else
+          frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(85 + 40 * i), float::from(SCREEN_WIDTH), float::from(40.0)), penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+
+        frame.draw_text(file_paths[i], 120, 100 + 40 * i, 10, rl::GRAY)
+
+      frame.draw_text("Drop new files...", 100, 110 + 40 * count, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

@@ -1,0 +1,105 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - delta time
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 6.0
+--
+--   Example contributed by Robin (@RobinsAviary) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Robin (@RobinsAviary)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - delta time")
+
+  mut current_fps = 60
+
+  -- Store the position for the both of the circles
+  mut delta_circle = rl::Vector2(float::from(0.0), float::from(SCREEN_HEIGHT) / float::from(3.0))
+  mut frame_circle = rl::Vector2(float::from(0.0), float::from(SCREEN_HEIGHT) * (float::from(2.0) / float::from(3.0)))
+
+  -- The speed applied to both circles
+  speed = float::from(10.0)
+  circle_radius = float::from(32.0)
+
+  window.set_target_fps(current_fps)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Adjust the FPS target based on the mouse wheel
+    mouse_wheel = window.mouse_wheel()
+    if mouse_wheel != float::from(0.0)
+      current_fps += int::from(mouse_wheel)
+      if current_fps < 0
+        current_fps = 0
+      window.set_target_fps(current_fps)
+
+    -- GetFrameTime() returns the time it took to draw the last frame, in seconds (usually called delta time)
+    -- Uses the delta time to make the circle look like it's moving at a "consistent" speed regardless of FPS
+
+    -- Multiply by 6.0 (an arbitrary value) in order to make the speed
+    -- visually closer to the other circle (at 60 fps), for comparison
+    delta_circle.x += penguray::frame_time() * float::from(6.0) * speed
+    -- This circle can move faster or slower visually depending on the FPS
+    frame_circle.x += float::from(0.1) * speed
+
+    -- If either circle is off the screen, reset it back to the start
+    if delta_circle.x > float::from(SCREEN_WIDTH)
+      delta_circle.x = float::from(0.0)
+    if frame_circle.x > float::from(SCREEN_WIDTH)
+      frame_circle.x = float::from(0.0)
+
+    -- Reset both circles positions
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      delta_circle.x = float::from(0.0)
+      frame_circle.x = float::from(0.0)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw both circles to the screen
+    frame.draw_circle(delta_circle, circle_radius, rl::RED)
+    frame.draw_circle(frame_circle, circle_radius, rl::BLUE)
+
+    -- Draw the help text
+    -- Determine what help text to show depending on the current FPS target
+    mut fps_text = ""
+    if current_fps <= 0
+      fps_text = "FPS: unlimited (#{window.fps()})"
+    else
+      fps_text = "FPS: #{window.fps()} (target: #{current_fps})"
+    frame.draw_text(fps_text, 10, 10, 20, rl::DARKGRAY)
+    frame_time_ms = float::to_fixed(penguray::frame_time() * float::from(1000.0), 2)
+    frame.draw_text("Frame time: #{frame_time_ms} ms", 10, 30, 20, rl::DARKGRAY)
+    frame.draw_text("Use the scroll wheel to change the fps limit, r to reset", 10, 50, 20, rl::DARKGRAY)
+
+    -- Draw the text above the circles
+    frame.draw_text("FUNC: x += GetFrameTime()*speed", 10, 90, 20, rl::RED)
+    frame.draw_text("FUNC: x += speed", 10, 240, 20, rl::BLUE)
+    ------------------------------------------------------------------------------------

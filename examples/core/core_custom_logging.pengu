@@ -1,0 +1,69 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - custom logging
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Pablo Marcos Oltra (@pamarcos) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Pablo Marcos Oltra (@pamarcos) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/io"
+invoke "std/time"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Custom logging function
+custom_trace_log = (level: int, message: string) -> void
+  timestamp = time::format_datetime(time::now_millis())
+  mut label = ""
+  if level == rl::TraceLogLevel::LOG_INFO
+    label = "[INFO] : "
+  else if level == rl::TraceLogLevel::LOG_ERROR
+    label = "[ERROR]: "
+  else if level == rl::TraceLogLevel::LOG_WARNING
+    label = "[WARN] : "
+  else if level == rl::TraceLogLevel::LOG_DEBUG
+    label = "[DEBUG]: "
+  io::println("[#{timestamp}] #{label}#{message}")
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  trace_guard = penguray::set_trace_callback(custom_trace_log)
+
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - custom logging")
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- TODO: Update your variables here
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Check out the console output to see the custom logger in action!", 60, 200, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

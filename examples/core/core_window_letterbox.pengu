@@ -1,0 +1,100 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - window letterbox
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 4.0
+--
+--   Example contributed by Anata (@anatagawa) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Anata (@anatagawa) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GAME_SCREEN_WIDTH = 640
+const GAME_SCREEN_HEIGHT = 480
+
+combine_flags = (a: uint32_t, b: uint32_t) -> uint32_t
+  a | b
+
+random_bar_color = -> rl::Color
+  rl::Color(uint8_t::from(penguray::random_value(100, 250)), uint8_t::from(penguray::random_value(50, 150)), uint8_t::from(penguray::random_value(10, 100)), uint8_t::from(255))
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  config_flags = combine_flags(rl::ConfigFlags::FLAG_WINDOW_RESIZABLE, rl::ConfigFlags::FLAG_VSYNC_HINT)
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - window letterbox", config_flags)
+  window.set_min_size(320, 240)
+
+  mut game_screen_width = GAME_SCREEN_WIDTH
+  mut game_screen_height = GAME_SCREEN_HEIGHT
+
+  -- Render texture initialization, used to hold the rendering result so we can easily resize it
+  target = penguray::render_texture(window, game_screen_width, game_screen_height)
+  target.set_filter(rl::TextureFilter::TEXTURE_FILTER_BILINEAR)
+
+  mut colors: vector<rl::Color> = []
+  for _ in 0..<10
+    colors.push(random_bar_color())
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Compute required framebuffer scaling
+    scale = (float::from(window.width()) / float::from(game_screen_width)).min(float::from(window.height()) / float::from(game_screen_height))
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      -- Recalculate random colors for the bars
+      for i in 0..<10
+        colors[i] = random_bar_color()
+
+    -- Update virtual mouse (clamped mouse value behind game screen)
+    mouse = window.mouse_position()
+    mut virtual_mouse = rl::Vector2(float::from(0.0), float::from(0.0))
+    virtual_mouse.x = (mouse.x - (float::from(window.width()) - (float::from(game_screen_width) * scale)) * float::from(0.5)) / scale
+    virtual_mouse.y = (mouse.y - (float::from(window.height()) - (float::from(game_screen_height) * scale)) * float::from(0.5)) / scale
+    virtual_mouse = pengumath::Vector2Clamp(virtual_mouse, rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(game_screen_width), float::from(game_screen_height)))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    -- Draw everything in the render texture, note this will not be rendered on screen, yet
+    draw_game = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+      -- Clear render texture background color
+      for i in 0..<10
+        m.draw_rectangle(rl::Rectangle(float::from(0), float::from((game_screen_height / 10) * i), float::from(game_screen_width), float::from(game_screen_height / 10)), colors[i])
+
+      m.draw_text("If executed inside a window,\nyou can resize the window,\nand see the screen scaling!", 10, 25, 20, rl::WHITE)
+      m.draw_text("Default Mouse: [#{int::from(mouse.x)} , #{int::from(mouse.y)}]", 350, 25, 20, rl::GREEN)
+      m.draw_text("Virtual Mouse: [#{int::from(virtual_mouse.x)} , #{int::from(virtual_mouse.y)}]", 350, 55, 20, rl::YELLOW)
+    target.with(ref(frame), draw_game)
+
+    frame.clear_background(rl::BLACK)
+    -- Clear screen background
+    -- Draw render texture to screen, properly scaled
+    left = (float::from(window.width()) - (float::from(game_screen_width) * scale)) * float::from(0.5)
+    top = (float::from(window.height()) - (float::from(game_screen_height) * scale)) * float::from(0.5)
+    target.draw_pro(ref(frame), rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), float::from(-target.height())), rl::Rectangle(left, top, float::from(game_screen_width) * scale, float::from(game_screen_height) * scale), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+    ------------------------------------------------------------------------------------

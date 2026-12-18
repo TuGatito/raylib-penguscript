@@ -1,0 +1,47 @@
+-- *******************************************************************************************
+--
+--   Welcome to raylib!
+--
+--   To test examples, just run "peng run examples/example_name/example_file.pengu"
+--
+--   You can find all basic examples on examples/ folder or
+--   raylib official webpage: www.raylib.com
+--
+--   Enjoy using raylib. :)
+--
+--   Example originally created by 2013-2026 Ramon Santamaria (@raysan5)
+--
+--   This example for PenguScript created by Brian Flores (@TuGatito)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+main = ->
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  screen_width = 800
+  screen_height = 450
+  window = penguray::Window(screen_width, screen_height, "raylib [core] example - basic window")
+
+  window.set_target_fps(60)
+  --  Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- TODO: Update your variables here
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+    frame.draw_text("Congrats! You created your first window!", 100, 200, 20, rl::LIGHTGRAY)

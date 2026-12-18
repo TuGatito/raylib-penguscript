@@ -1,0 +1,144 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - custom frame control
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: WARNING: This is an example for advanced users willing to have full control over
+--   the frame processes. By default, EndDrawing() calls the following processes:
+--       1. Draw remaining batch data: rlDrawRenderBatchActive()
+--       2. SwapScreenBuffer()
+--       3. Frame time control: WaitTime()
+--       4. PollInputEvents()
+--
+--   To avoid steps 2, 3 and 4, flag SUPPORT_CUSTOM_FRAME_CONTROL can be enabled in
+--   config.h (it requires recompiling raylib). This way those steps are up to the user
+--
+--   Example originally created with raylib 4.0, last time updated with raylib 4.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+--
+--   PenguScript adaptation note: FrameGuard always calls EndDrawing(), which
+--   already swaps buffers and waits in a normal raylib build. This example keeps
+--   manual input polling plus time_now()/wait_time() timing under the safe API,
+--   without using unsafe to bypass EndDrawing().
+
+invoke "std/float"
+invoke "std/format"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+fmt_zero3 = (value: float) -> string
+  format::fixed(value as double, 0).pad_start_with(size_t::from(3), '0')
+
+draw_custom_frame = (window: penguray::Window, time_counter: float, position: float, target_fps: int, delta_time: float) -> void
+  frame = window.begin_frame()
+  frame.clear_background(rl::RAYWHITE)
+
+  mut i = 0
+  while i < window.width() / 200
+    frame.draw_rectangle(rl::Rectangle(float::from(200 * i), float::from(0.0), float::from(1.0), float::from(window.height())), rl::SKYBLUE)
+    i += 1
+
+  frame.draw_circle(rl::Vector2(position, float::from(window.height() / 2 - 25)), float::from(50.0), rl::RED)
+
+  frame.draw_text("#{fmt_zero3(time_counter * float::from(1000.0))} ms", int::from(position) - 40, window.height() / 2 - 100, 20, rl::MAROON)
+  frame.draw_text("PosX: #{fmt_zero3(position)}", int::from(position) - 50, window.height() / 2 + 40, 20, rl::BLACK)
+
+  frame.draw_text("Circle is moving at a constant 200 pixels/sec,\nindependently of the frame rate.", 10, 10, 20, rl::DARKGRAY)
+  frame.draw_text("PRESS SPACE to PAUSE MOVEMENT", 10, window.height() - 60, 20, rl::GRAY)
+  frame.draw_text("PRESS UP | DOWN to CHANGE TARGET FPS", 10, window.height() - 30, 20, rl::GRAY)
+  frame.draw_text("TARGET FPS: #{target_fps}", window.width() - 220, 10, 20, rl::LIME)
+  if delta_time != float::from(0.0)
+    frame.draw_text("CURRENT FPS: #{int::from(float::from(1.0) / delta_time)}", window.width() - 220, 40, 20, rl::GREEN)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(800, 450, "raylib [core] example - custom frame control")
+
+  -- Custom timing variables
+  mut previous_time: double = penguray::time_now()
+  -- Previous time measure
+  mut current_time: double = 0.0
+  -- Current time measure
+  mut update_draw_time: double = 0.0
+  -- Update + Draw time
+  mut wait_seconds: double = 0.0
+  -- Wait time (if target fps required)
+  mut delta_time = float::from(0.0)
+  -- Frame time (Update + Draw + Wait time)
+
+  mut time_counter = float::from(0.0)
+  -- Accumulative time counter (seconds)
+  mut position = float::from(0.0)
+  -- Circle position
+  mut pause = false
+  -- Pause control flag
+
+  mut target_fps = 60
+  -- Our initial target fps
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    penguray::poll_input_events()
+    -- Poll input events (custom frame control)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      pause = not pause
+
+    if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      target_fps += 20
+    else if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      target_fps -= 20
+
+    if target_fps < 0
+      target_fps = 0
+
+    if not pause
+      position += float::from(200.0) * delta_time
+      -- We move at 200 pixels per second
+      if position >= float::from(window.width())
+        position = float::from(0.0)
+      time_counter += delta_time
+      -- We count time (seconds)
+    ------------------------------------------------------------------------------------
+
+    -- Draw (FrameGuard closes the frame, running EndDrawing)
+    ------------------------------------------------------------------------------------
+    draw_custom_frame(window, time_counter, position, target_fps, delta_time)
+    ------------------------------------------------------------------------------------
+
+    -- Frame pacing (manual equivalent of the custom frame control timing)
+    current_time = penguray::time_now()
+    update_draw_time = current_time - previous_time
+
+    if target_fps > 0
+    -- We want a fixed frame rate
+      wait_seconds = (1.0 / (target_fps as double)) - update_draw_time
+      if wait_seconds > 0.0
+        penguray::wait_time(wait_seconds)
+        current_time = penguray::time_now()
+        delta_time = float::from(current_time - previous_time)
+      else
+        delta_time = float::from(update_draw_time)
+    else
+      delta_time = float::from(update_draw_time)
+      -- Framerate could be variable
+
+    previous_time = current_time
+    ------------------------------------------------------------------------------------

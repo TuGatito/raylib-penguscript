@@ -1,0 +1,151 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - monitor detector
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Maicon Santana (@maiconpintoabreu) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Maicon Santana (@maiconpintoabreu)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/format"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_MONITORS = 10
+
+-- Monitor info
+rune MonitorInfo
+  position: rl::Vector2
+  name: string
+  width: int
+  height: int
+  physical_width: int
+  physical_height: int
+  refresh_rate: int
+
+  constructor(position: rl::Vector2, name: string, width: int, height: int, physical_width: int, physical_height: int, refresh_rate: int)
+    @position = position
+    @name = name
+    @width = width
+    @height = height
+    @physical_width = physical_width
+    @physical_height = physical_height
+    @refresh_rate = refresh_rate
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - monitor detector")
+
+  mut monitors: vector<MonitorInfo> = []
+  mut current_monitor_index = window.current_monitor()
+  mut monitor_count = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- Variables to find the max x and Y to calculate the scale
+    mut max_width = 1
+    mut max_height = 1
+
+    -- Monitor offset is to fix when monitor position x is negative
+    mut monitor_offset_x = 0
+
+    -- Rebuild monitors array every frame
+    monitor_count = window.monitor_count()
+    monitors.clear()
+    for i in 0..<monitor_count
+      info = MonitorInfo(window.monitor_position(i), window.monitor_name(i), window.monitor_width(i), window.monitor_height(i), window.monitor_physical_width(i), window.monitor_physical_height(i), window.monitor_refresh_rate(i))
+      monitors.push(info)
+
+      if info.position.x < float::from(monitor_offset_x)
+        monitor_offset_x = -int::from(info.position.x)
+
+      width = int::from(info.position.x) + info.width
+      height = int::from(info.position.y) + info.height
+
+      if max_width < width
+        max_width = width
+      if max_height < height
+        max_height = height
+
+    if window.key_pressed(rl::KeyboardKey::KEY_ENTER) and monitor_count > 1
+      current_monitor_index += 1
+
+      -- Set index to 0 if the last one
+      if current_monitor_index == monitor_count
+        current_monitor_index = 0
+
+      window.set_monitor(current_monitor_index)
+      -- Move window to currentMonitorIndex
+    else
+      current_monitor_index = window.current_monitor()
+      -- Get currentMonitorIndex if manually moved
+
+    mut monitor_scale = float::from(0.6)
+
+    if max_height > (max_width + monitor_offset_x)
+      monitor_scale = monitor_scale * (float::from(SCREEN_HEIGHT) / float::from(max_height))
+    else
+      monitor_scale = monitor_scale * (float::from(SCREEN_WIDTH) / float::from(max_width + monitor_offset_x))
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Press [Enter] to move window to next monitor available", 20, 20, 20, rl::DARKGRAY)
+
+    frame.draw_rectangle_lines(rect(20, 60, SCREEN_WIDTH - 40, SCREEN_HEIGHT - 100), float::from(1.0), rl::DARKGRAY)
+
+    -- Draw Monitor Rectangles with information inside
+    for i in 0..<monitor_count
+      info = monitors[i]
+
+      -- Calculate rectangle position and size using monitorScale
+      rec = rl::Rectangle((info.position.x + float::from(monitor_offset_x)) * monitor_scale + float::from(140.0), info.position.y * monitor_scale + float::from(80.0), float::from(info.width) * monitor_scale, float::from(info.height) * monitor_scale)
+
+      text_size = int::from(float::from(120.0) * monitor_scale)
+
+      -- Draw monitor name and information inside the rectangle
+      frame.draw_text("[#{i}] #{info.name}", int::from(rec.x) + 10, int::from(rec.y) + int::from(float::from(100.0) * monitor_scale), text_size, rl::BLUE)
+
+      position_x = format::pad_left(float::to_fixed(info.position.x, 0), size_t::from(3))
+      position_y = format::pad_left(float::to_fixed(info.position.y, 0), size_t::from(3))
+      info_text = "Resolution: [#{info.width}px x #{info.height}px]\nRefreshRate: [#{info.refresh_rate}hz]\nPhysical Size: [#{info.physical_width}mm x #{info.physical_height}mm]\nPosition: #{position_x} x #{position_y}"
+      frame.draw_text(info_text, int::from(rec.x) + 10, int::from(rec.y) + int::from(float::from(200.0) * monitor_scale), text_size, rl::DARKGRAY)
+
+      -- Highlight current monitor
+      if i == current_monitor_index
+        frame.draw_rectangle_lines(rec, float::from(5.0), rl::RED)
+        window_position = rl::Vector2((window.position().x + float::from(monitor_offset_x)) * monitor_scale + float::from(140.0), window.position().y * monitor_scale + float::from(80.0))
+
+        -- Draw window position based on monitors
+        frame.draw_rectangle(rl::Rectangle(window_position.x, window_position.y, float::from(SCREEN_WIDTH) * monitor_scale, float::from(SCREEN_HEIGHT) * monitor_scale), penguray::fade(rl::GREEN, float::from(0.5)))
+      else
+        frame.draw_rectangle_lines(rec, float::from(5.0), rl::GRAY)
+    ----------------------------------------------------------------------------------

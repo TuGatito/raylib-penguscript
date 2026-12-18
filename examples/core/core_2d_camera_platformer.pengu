@@ -1,0 +1,213 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - 2d camera platformer
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 3.0
+--
+--   Example contributed by arvyy (@arvyy) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 arvyy (@arvyy)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const G = 400
+const PLAYER_JUMP_SPD = 350.0
+const PLAYER_HOR_SPD = 200.0
+
+const ENV_ITEM_COUNT = 5
+const CAMERA_MODE_COUNT = 5
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - 2d camera platformer")
+
+  mut player_position = rl::Vector2(float::from(400.0), float::from(280.0))
+  mut player_speed = float::from(0.0)
+  mut player_can_jump = false
+
+  mut env_items: vector<rl::Rectangle> = [penguray::rectangle(float::from(0.0), float::from(0.0), float::from(1000.0), float::from(400.0)), penguray::rectangle(float::from(0.0), float::from(400.0), float::from(1000.0), float::from(200.0)), penguray::rectangle(float::from(300.0), float::from(200.0), float::from(400.0), float::from(10.0)), penguray::rectangle(float::from(250.0), float::from(300.0), float::from(100.0), float::from(10.0)), penguray::rectangle(float::from(650.0), float::from(300.0), float::from(100.0), float::from(10.0))]
+  mut env_blocking: vector<int> = [0, 1, 1, 1, 1]
+  mut env_colors: vector<rl::Color> = [rl::LIGHTGRAY, rl::GRAY, rl::GRAY, rl::GRAY, rl::GRAY]
+
+  mut camera = penguray::camera2d(rl::Vector2(float::from(window.render_width() as float / float::from(2.0)), float::from(window.render_height() as float / float::from(2.0))), player_position, float::from(0.0), float::from(1.0))
+
+  mut camera_option: int = 0
+  camera_descriptions: vector<string> = ["Follow player center", "Follow player center, but clamp to map edges", "Follow player center; smoothed", "Follow player center horizontally; update player center vertically after landing", "Player push camera on getting too close to screen edge"]
+
+  -- State used by the smoothed and landing camera modes
+  mut evening_out = false
+  mut even_out_target = float::from(0.0)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+
+    -- Update player
+    if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      player_position.x -= float::from(PLAYER_HOR_SPD) * delta
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      player_position.x += float::from(PLAYER_HOR_SPD) * delta
+    if window.key_down(rl::KeyboardKey::KEY_SPACE) and player_can_jump
+      player_speed = float::from(-PLAYER_JUMP_SPD)
+      player_can_jump = false
+
+    mut hit_obstacle = false
+    for i in 0..<ENV_ITEM_COUNT
+      item = env_items[i]
+      if env_blocking[i] != 0 and item.x <= player_position.x and item.x + item.width >= player_position.x and item.y >= player_position.y and item.y <= player_position.y + player_speed * delta
+        hit_obstacle = true
+        player_speed = float::from(0.0)
+        player_position.y = item.y
+        break
+
+    if not hit_obstacle
+      player_position.y += player_speed * delta
+      player_speed += float::from(G) * delta
+      player_can_jump = false
+    else
+      player_can_jump = true
+
+    camera.zoom += window.mouse_wheel() * float::from(0.05)
+    if camera.zoom > float::from(3.0)
+      camera.zoom = float::from(3.0)
+    else if camera.zoom < float::from(0.25)
+      camera.zoom = float::from(0.25)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      camera.zoom = float::from(1.0)
+      player_position = rl::Vector2(float::from(400.0), float::from(280.0))
+
+    if window.key_pressed(rl::KeyboardKey::KEY_C)
+      camera_option = (camera_option + 1) % CAMERA_MODE_COUNT
+
+    width_f = float::from(SCREEN_WIDTH)
+    height_f = float::from(SCREEN_HEIGHT)
+
+    if camera_option == 0
+      -- UpdateCameraCenter
+      camera.offset = rl::Vector2(width_f / float::from(2.0), height_f / float::from(2.0))
+      camera.target = player_position
+    else if camera_option == 1
+      -- UpdateCameraCenterInsideMap
+      camera.target = player_position
+      camera.offset = rl::Vector2(width_f / float::from(2.0), height_f / float::from(2.0))
+      mut min_x = float::from(1000.0)
+      mut min_y = float::from(1000.0)
+      mut max_x = float::from(-1000.0)
+      mut max_y = float::from(-1000.0)
+
+      for i in 0..<ENV_ITEM_COUNT
+        item = env_items[i]
+        if item.x < min_x
+          min_x = item.x
+        if item.x + item.width > max_x
+          max_x = item.x + item.width
+        if item.y < min_y
+          min_y = item.y
+        if item.y + item.height > max_y
+          max_y = item.y + item.height
+
+      world_max = penguray::world_to_screen_2d(rl::Vector2(max_x, max_y), camera)
+      world_min = penguray::world_to_screen_2d(rl::Vector2(min_x, min_y), camera)
+
+      if world_max.x < width_f
+        camera.offset.x = width_f - (world_max.x - width_f / float::from(2.0))
+      if world_max.y < height_f
+        camera.offset.y = height_f - (world_max.y - height_f / float::from(2.0))
+      if world_min.x > float::from(0.0)
+        camera.offset.x = width_f / float::from(2.0) - world_min.x
+      if world_min.y > float::from(0.0)
+        camera.offset.y = height_f / float::from(2.0) - world_min.y
+    else if camera_option == 2
+      -- UpdateCameraCenterSmoothFollow
+      camera.offset = rl::Vector2(width_f / float::from(2.0), height_f / float::from(2.0))
+      diff = pengumath::Vector2Subtract(player_position, camera.target)
+      length = pengumath::Vector2Length(diff)
+
+      if length > float::from(10.0)
+        speed = (float::from(0.8) * length).max(float::from(30.0))
+        camera.target = pengumath::Vector2Add(camera.target, pengumath::Vector2Scale(diff, speed * delta / length))
+    else if camera_option == 3
+      -- UpdateCameraEvenOutOnLanding
+      camera.offset = rl::Vector2(width_f / float::from(2.0), height_f / float::from(2.0))
+      camera.target.x = player_position.x
+
+      if evening_out
+        if even_out_target > camera.target.y
+          camera.target.y += float::from(700.0) * delta
+          if camera.target.y > even_out_target
+            camera.target.y = even_out_target
+            evening_out = false
+        else
+          camera.target.y -= float::from(700.0) * delta
+          if camera.target.y < even_out_target
+            camera.target.y = even_out_target
+            evening_out = false
+      else
+        if player_can_jump and player_speed == float::from(0.0) and player_position.y != camera.target.y
+          evening_out = true
+          even_out_target = player_position.y
+    else if camera_option == 4
+      -- UpdateCameraPlayerBoundsPush
+      bbox = rl::Vector2(float::from(0.2), float::from(0.2))
+      bbox_world_min = penguray::screen_to_world_2d(rl::Vector2((float::from(1.0) - bbox.x) * float::from(0.5) * width_f, (float::from(1.0) - bbox.y) * float::from(0.5) * height_f), camera)
+      bbox_world_max = penguray::screen_to_world_2d(rl::Vector2((float::from(1.0) + bbox.x) * float::from(0.5) * width_f, (float::from(1.0) + bbox.y) * float::from(0.5) * height_f), camera)
+      camera.offset = rl::Vector2((float::from(1.0) - bbox.x) * float::from(0.5) * width_f, (float::from(1.0) - bbox.y) * float::from(0.5) * height_f)
+
+      if player_position.x < bbox_world_min.x
+        camera.target.x = player_position.x
+      if player_position.y < bbox_world_min.y
+        camera.target.y = player_position.y
+      if player_position.x > bbox_world_max.x
+        camera.target.x = bbox_world_min.x + (player_position.x - bbox_world_max.x)
+      if player_position.y > bbox_world_max.y
+        camera.target.y = bbox_world_min.y + (player_position.y - bbox_world_max.y)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::LIGHTGRAY)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      for i in 0..<ENV_ITEM_COUNT
+        m.draw_rectangle(env_items[i], env_colors[i])
+
+      player_rect = penguray::rectangle(player_position.x - float::from(20.0), player_position.y - float::from(40.0), float::from(40.0), float::from(40.0))
+      m.draw_rectangle(player_rect, rl::RED)
+      m.draw_circle(player_position, float::from(5.0), rl::GOLD)
+
+    penguray::with_mode2d(ref(frame), camera, draw_scene)
+
+    frame.draw_text("Controls:", 20, 20, 10, rl::BLACK)
+    frame.draw_text("- Right/Left to move", 40, 40, 10, rl::DARKGRAY)
+    frame.draw_text("- Space to jump", 40, 60, 10, rl::DARKGRAY)
+    frame.draw_text("- Mouse Wheel to Zoom in-out", 40, 80, 10, rl::DARKGRAY)
+    frame.draw_text("- R to reset position + zoom", 40, 100, 10, rl::DARKGRAY)
+    frame.draw_text("- C to change camera mode", 40, 120, 10, rl::DARKGRAY)
+    frame.draw_text("Current camera mode:", 20, 140, 10, rl::BLACK)
+    frame.draw_text(camera_descriptions[camera_option], 40, 160, 10, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

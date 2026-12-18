@@ -1,0 +1,136 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - vr simulator
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 4.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+--
+--   PenguScript adaptation note: the safe load_shader() wrapper requires a
+--   vertex shader path, so the fragment shader is still read from
+--   resources/shaders/glsl330/distortion.fs and combined with raylib's default
+--   GLSL 330 vertex shader via shader_from_memory().
+
+invoke "std/float"
+invoke "std/io"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+const VR_TEXTURE_WIDTH = 2160
+const VR_TEXTURE_HEIGHT = 1200
+
+default_vertex_shader = "#version 330\nin vec3 vertexPosition;\nin vec2 vertexTexCoord;\nin vec4 vertexColor;\nout vec2 fragTexCoord;\nout vec4 fragColor;\nuniform mat4 mvp;\nvoid main()\n{\n    fragTexCoord = vertexTexCoord;\n    fragColor = vertexColor;\n    gl_Position = mvp*vec4(vertexPosition, 1.0);\n}"
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  -- NOTE: screenWidth/screenHeight should match VR device aspect ratio
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - vr simulator")
+
+  -- Load VR stereo config for VR device parameters (Oculus Rift CV1 parameters)
+  vr_device = penguray::load_vr_oculus_cv1()
+
+  -- Distortion shader (uses device lens distortion and chroma)
+  distortion_fs_code = penguray::load_file_text("resources/shaders/glsl330/distortion.fs")
+  if distortion_fs_code.is_empty()
+    io::println("Warning: could not read resources/shaders/glsl330/distortion.fs")
+  distortion = penguray::shader_from_memory(window, default_vertex_shader, distortion_fs_code)
+
+  -- Update distortion shader with lens and distortion-scale parameters
+  if distortion.is_valid()
+    distortion.set_vec2(distortion.location("leftLensCenter"), vr_device.left_lens_center())
+    distortion.set_vec2(distortion.location("rightLensCenter"), vr_device.right_lens_center())
+    distortion.set_vec2(distortion.location("leftScreenCenter"), vr_device.left_screen_center())
+    distortion.set_vec2(distortion.location("rightScreenCenter"), vr_device.right_screen_center())
+    distortion.set_vec2(distortion.location("scale"), vr_device.scale())
+    distortion.set_vec2(distortion.location("scaleIn"), vr_device.scale_in())
+    distortion.set_vec4(distortion.location("deviceWarpParam"), vr_device.lens_distortion())
+    distortion.set_vec4(distortion.location("chromaAbParam"), vr_device.chroma_ab_correction())
+
+  -- Initialize framebuffer for stereo rendering
+  -- NOTE: Screen size should match HMD aspect ratio
+  target = penguray::render_texture(window, VR_TEXTURE_WIDTH, VR_TEXTURE_HEIGHT)
+
+  -- The target's height is flipped (in the source Rectangle), due to OpenGL reasons
+  source_rec = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), float::from(-target.height()))
+  dest_rec = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(5.0), float::from(2.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(2.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(60.0), rl::CameraProjection::CAMERA_PERSPECTIVE)
+  cube_position = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- First-person camera controls (safe CameraRig equivalent of CAMERA_FIRST_PERSON)
+    mouse_delta = window.mouse_delta()
+    if mouse_delta.x != float::from(0.0)
+      camera.yaw(-mouse_delta.x * float::from(0.1), false)
+    if mouse_delta.y != float::from(0.0)
+      camera.pitch(mouse_delta.y * float::from(0.1), true, false, true)
+
+    if window.key_down(rl::KeyboardKey::KEY_W)
+      camera.move_forward(float::from(0.1), true)
+    if window.key_down(rl::KeyboardKey::KEY_S)
+      camera.move_forward(float::from(-0.1), true)
+    if window.key_down(rl::KeyboardKey::KEY_A)
+      camera.move_right(float::from(-0.1), true)
+    if window.key_down(rl::KeyboardKey::KEY_D)
+      camera.move_right(float::from(0.1), true)
+    if window.key_down(rl::KeyboardKey::KEY_Q)
+      camera.move_up(float::from(-0.1))
+    if window.key_down(rl::KeyboardKey::KEY_E)
+      camera.move_up(float::from(0.1))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Render the 3D scene into the stereo render texture
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_cube(cube_position, float::from(2.0), float::from(2.0), float::from(2.0), rl::RED)
+      m.draw_cube_wires(cube_position, float::from(2.0), float::from(2.0), float::from(2.0), rl::MAROON)
+      m.draw_grid(40, float::from(1.0))
+
+    draw_stereo_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+      camera.with(m, draw_scene)
+
+    draw_vr = (m: ref<penguray::FrameGuard>) -> void
+      target.with(m, draw_stereo_target)
+    penguray::with_vr_stereo(ref(frame), vr_device, draw_vr)
+
+    frame.clear_background(rl::RAYWHITE)
+    if distortion.is_valid()
+      draw_distorted = (m: ref<penguray::FrameGuard>) -> void
+        target.draw_pro(m, source_rec, dest_rec, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+      penguray::with_shader(ref(frame), distortion, draw_distorted)
+    else
+      target.draw_pro(ref(frame), source_rec, dest_rec, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+      frame.draw_text("Distortion shader missing: draw resources/shaders/glsl330/distortion.fs", 10, 40, 10, rl::RED)
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------
