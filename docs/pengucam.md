@@ -26,6 +26,19 @@ o `1` (ortográfica). `set_fovy` y `projection_matrix` también rechazan valores
 no finitos. `camera_look_at(posicion, objetivo)` usa `up = (0, 1, 0)`,
 `fovy = 45` y proyección perspectiva.
 
+Los campos de `CameraRig`/`camera` son opcionales con valores por defecto:
+`position = (0, 0, 0)`, `target = (0, 0, -1)`, `up = (0, 1, 0)`, `fovy = 45`
+y `projection = 0`. Así, `pengucam::camera()` crea una cámara perspectiva
+válida mirando hacia `-Z` y `pengucam::camera(posicion)` cambia solo la
+posición:
+
+~~~pengu
+mut camara = pengucam::camera()
+mut otra = pengucam::camera(
+  rl::Vector3(float::from(3.0), float::from(2.0), float::from(3.0))
+)
+~~~
+
 ## Copias
 
 ~~~pengu

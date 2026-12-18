@@ -11,6 +11,15 @@ invoke "../native/raylib.d" as rl
 invoke "../native/raymath.d" as rm
 invoke "../native/raylib_pengu_extra.d" as rlx
 
+vector2 = (x: float = float::from(0.0), y: float = float::from(0.0)) -> rl::Vector2
+  rl::Vector2(x, y)
+
+vector3 = (x: float = float::from(0.0), y: float = float::from(0.0), z: float = float::from(0.0)) -> rl::Vector3
+  rl::Vector3(x, y, z)
+
+vector4 = (x: float = float::from(0.0), y: float = float::from(0.0), z: float = float::from(0.0), w: float = float::from(0.0)) -> rl::Vector4
+  rl::Vector4(x, y, z, w)
+
 rune OrthoNormalized
   private _first: rl::Vector3
   private _second: rl::Vector3

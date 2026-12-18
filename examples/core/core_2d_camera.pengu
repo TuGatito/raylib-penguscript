@@ -45,7 +45,7 @@ main = -> void
     spacing += building_width
     building_colors.push(rl::Color(uint8_t::from(penguray::random_value(200, 240)), uint8_t::from(penguray::random_value(200, 240)), uint8_t::from(penguray::random_value(200, 250)), 255))
 
-  mut camera = rl::Camera2D(rl::Vector2(float::from(window.render_width() as float / float::from(2.0)), float::from(window.render_height() as float / float::from(2.0))), rl::Vector2(player.x + float::from(20.0), player.y + float::from(20.0)), float::from(0.0), float::from(1.0))
+  mut camera = penguray::camera2d(rl::Vector2(float::from(window.render_width() as float / float::from(2.0)), float::from(window.render_height() as float / float::from(2.0))), rl::Vector2(player.x + float::from(20.0), player.y + float::from(20.0)))
 
   window.set_target_fps(60)
   ----------------------------------------------------------------------------------------

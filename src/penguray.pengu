@@ -47,6 +47,11 @@ validate_vector2 = (name: string, v: rl::Vector2) -> void
   validate_finite("#{name}.x", v.x)
   validate_finite("#{name}.y", v.y)
 
+validate_vector3 = (name: string, v: rl::Vector3) -> void
+  validate_finite("#{name}.x", v.x)
+  validate_finite("#{name}.y", v.y)
+  validate_finite("#{name}.z", v.z)
+
 -- ===========================================================================
 -- Window and frame
 -- ===========================================================================
@@ -2350,6 +2355,40 @@ with_shader = (frame: ref<FrameGuard>, shader: ShaderHandle, draw: function<(ref
     assert::fail("with_shader needs a valid shader")
   mode = ShaderModeGuard(shader._state.handle)
   draw(frame)
+
+rectangle = (x: float = float::from(0.0), y: float = float::from(0.0), width: float = float::from(0.0), height: float = float::from(0.0)) -> rl::Rectangle
+  rec = rl::Rectangle(x, y, width, height)
+  validate_rectangle("rectangle", rec)
+  rec
+
+camera2d = (offset: rl::Vector2 = rl::Vector2(float::from(0.0), float::from(0.0)), target: rl::Vector2 = rl::Vector2(float::from(0.0), float::from(0.0)), rotation: float = float::from(0.0), zoom: float = float::from(1.0)) -> rl::Camera2D
+  if not float::is_finite(offset.x) or not float::is_finite(offset.y)
+    assert::fail("camera2d needs finite offset")
+  if not float::is_finite(target.x) or not float::is_finite(target.y)
+    assert::fail("camera2d needs finite target")
+  if not float::is_finite(rotation) or not float::is_finite(zoom) or zoom <= float::from(0.0)
+    assert::fail("camera2d needs positive zoom and finite rotation")
+  rl::Camera2D(offset, target, rotation, zoom)
+
+camera3d = (position: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), target: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), up: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), fovy: float = float::from(45.0), projection: int = 0) -> rl::Camera3D
+  validate_vector3("camera3d position", position)
+  validate_vector3("camera3d target", target)
+  validate_vector3("camera3d up", up)
+  if not float::is_finite(fovy) or fovy <= float::from(0.0)
+    assert::fail("camera3d needs a finite positive fovy")
+  if projection != 0 and projection != 1
+    assert::fail("camera3d needs projection 0 (perspective) or 1 (orthographic)")
+  rl::Camera3D(position, target, up, fovy, projection)
+
+ray = (origin: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), direction: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))) -> rl::Ray
+  validate_vector3("ray origin", origin)
+  validate_vector3("ray direction", direction)
+  rl::Ray(origin, direction)
+
+bounding_box = (min: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), max: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))) -> rl::BoundingBox
+  validate_vector3("bounding_box min", min)
+  validate_vector3("bounding_box max", max)
+  rl::BoundingBox(min, max)
 
 rune Mode2DGuard
   private constructor(camera: rl::Camera2D)

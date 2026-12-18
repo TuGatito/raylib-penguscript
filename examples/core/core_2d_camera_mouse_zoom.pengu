@@ -1,0 +1,149 @@
+-- *******************************************************************************************
+--
+--   raylib [core] example - 2d camera mouse zoom
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 4.2
+--
+--   Example contributed by Jeffery Myers (@JeffM2501) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2022-2025 Jeffery Myers (@JeffM2501)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GRID_SLICES = 100
+
+zoom_with_delta = (zoom: float, delta: float) -> float
+  pengumath::Clamp(float::exp(float::ln(zoom) + delta), float::from(0.125), float::from(64.0))
+
+-- Safe 2D equivalent of the C example's rlPushMatrix/rlTranslatef/rlRotatef/DrawGrid
+-- sequence: rotating the XZ grid 90 degrees around X and translating it on Y
+-- projects it onto the XY plane as 2D lines.
+draw_reference_grid = (frame: ref<penguray::FrameGuard>) -> void
+  half_slices = GRID_SLICES / 2
+  spacing = float::from(50.0)
+  half_extent = float::from(half_slices) * spacing
+  grid_offset = half_extent / float::from(2.0)
+  for offset in 0..<(GRID_SLICES + 1)
+    i = offset - half_slices
+    x = float::from(i) * spacing
+    y = grid_offset - x
+    mut grid_color = rl::Color(191, 191, 191, 255)
+    if i == 0
+      grid_color = rl::Color(127, 127, 127, 255)
+    frame.draw_line(rl::Vector2(x, grid_offset - half_extent), rl::Vector2(x, grid_offset + half_extent), grid_color)
+    frame.draw_line(rl::Vector2(-half_extent, y), rl::Vector2(half_extent, y), grid_color)
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [core] example - 2d camera mouse zoom")
+  font = penguray::default_font(window)
+
+  mut camera = penguray::camera2d()
+
+  mut zoom_mode: int = 0
+  -- 0-Mouse Wheel, 1-Mouse Move
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+      zoom_mode = 0
+    else if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+      zoom_mode = 1
+
+    mouse_position = window.mouse_position()
+
+    -- Translate based on mouse left button drag
+    if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      delta = pengumath::Vector2Scale(window.mouse_delta(), float::from(-1.0) / camera.zoom)
+      camera.target = pengumath::Vector2Add(camera.target, delta)
+
+    render_scale = rl::Vector2(float::from(window.render_width()) / float::from(window.width()), float::from(window.render_height()) / float::from(window.height()))
+
+    if zoom_mode == 0
+      -- Zoom based on mouse wheel
+      wheel = window.mouse_wheel()
+      if wheel != float::from(0.0)
+        -- Get the world point that is under the mouse
+        mouse_world_position = penguray::screen_to_world_2d(mouse_position, camera)
+
+        -- Set the offset to where the mouse is; the mouse is scaled to viewport space,
+        -- but the offset is in unscaled pixels
+        camera.offset = pengumath::Vector2Multiply(mouse_position, render_scale)
+
+        -- Set the target to match, so that the camera maps the world space point
+        -- under the cursor to the screen space point under the cursor at any zoom
+        camera.target = mouse_world_position
+
+        -- Zoom increment
+        -- Uses log scaling to provide consistent zoom speed
+        camera.zoom = zoom_with_delta(camera.zoom, float::from(0.2) * wheel)
+    else
+      -- Zoom based on mouse right button
+      if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+        -- Get the world point that is under the mouse
+        mouse_world_position = penguray::screen_to_world_2d(mouse_position, camera)
+
+        -- Set the offset to where the mouse is; the mouse is scaled to viewport space,
+        -- but the offset is in unscaled pixels
+        camera.offset = pengumath::Vector2Multiply(mouse_position, render_scale)
+
+        -- Set the target to match, so that the camera maps the world space point
+        -- under the cursor to the screen space point under the cursor at any zoom
+        camera.target = mouse_world_position
+
+      if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+        -- Zoom increment
+        -- Uses log scaling to provide consistent zoom speed
+        delta_x = window.mouse_delta().x
+        camera.zoom = zoom_with_delta(camera.zoom, float::from(0.005) * delta_x)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      -- Draw the 3D grid rotated 90 degrees and centered around 0,0,
+      -- just so we have something in the XY plane
+      draw_reference_grid(m)
+
+      -- Draw a reference circle
+      m.draw_circle(rl::Vector2(float::from(window.width() / 2), float::from(window.height() / 2)), float::from(50.0), rl::MAROON)
+
+    penguray::with_mode2d(ref(frame), camera, draw_scene)
+
+    -- Draw mouse reference
+    mouse_position_draw = window.mouse_position()
+    frame.draw_circle(mouse_position_draw, float::from(4.0), rl::DARKGRAY)
+    mouse_text_position = pengumath::Vector2Add(mouse_position_draw, rl::Vector2(float::from(-44.0), float::from(-24.0)))
+    penguray::draw_text_ex(ref(frame), font, "[#{window.mouse_x()}, #{window.mouse_y()}]", mouse_text_position, float::from(20.0), float::from(2.0), rl::BLACK)
+
+    frame.draw_text("[1][2] Select mouse zoom mode (Wheel or Move)", 20, 20, 20, rl::DARKGRAY)
+    if zoom_mode == 0
+      frame.draw_text("Mouse left button drag to move, mouse wheel to zoom", 20, 50, 20, rl::DARKGRAY)
+    else
+      frame.draw_text("Mouse left button drag to move, mouse press and move to zoom", 20, 50, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

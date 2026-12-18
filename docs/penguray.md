@@ -369,6 +369,18 @@ propiedades (ver `docs/pengugui.md`).
 Guards RAII nuevos, todos requieren `ref<FrameGuard>` y rechazan anidamiento:
 `with_mode2d(ref(marco), Camera2D, dibujar)`, `with_blend(ref(marco), modo 0..5,
 dibujar)` y `with_scissor(ref(marco), x, y, ancho, alto, dibujar)`.
+`penguray::camera2d(offset, target, rotation, zoom)` es una fábrica de
+`Camera2D` con parámetros opcionales cuyos valores por defecto son
+`offset=(0, 0)`, `target=(0, 0)`, `rotation=0` y `zoom=1`; valida que las
+posiciones sean finitas, que `rotation` sea finita y que `zoom` sea positivo.
+Otras fábricas de valores raylib con parámetros opcionales:
+- `penguray::rectangle(x, y, width, height)` (todos `0` por defecto): valida
+  coordenadas finitas y dimensiones no negativas.
+- `penguray::camera3d(position, target, up, fovy, projection)`: por defecto
+  `(0, 0, 0)`, `(0, 0, -1)`, `(0, 1, 0)`, `45` y proyección `0`; valida
+  vectores finitos, `fovy` finito y positivo y proyección `0`/`1`.
+- `penguray::ray(origin, direction)` y `penguray::bounding_box(min, max)`:
+  ambos vectores `(0, 0, 0)` por defecto y validados como finitos.
 
 `FrameGuard` añade primitivas 2D (`draw_fps`, gradientes de rectángulo,
 `draw_rectangle_rounded_lines`, `draw_poly_lines(_ex)`, `draw_ellipse`,

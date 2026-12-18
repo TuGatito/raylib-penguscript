@@ -173,4 +173,63 @@ main = -> void
   camara_3d = rl::Camera3D(rl::Vector3(float::from(0.0), float::from(0.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
   test::is_true(penguray::camera_matrix(camara_3d).m0 != float::from(0.0), "camera_matrix inválida")
 
+  -- Fábrica Camera2D: valores por defecto a cero y parámetros opcionales.
+  camara_2d = penguray::camera2d()
+  test::is_true(camara_2d.offset.x == float::from(0.0) and camara_2d.offset.y == float::from(0.0), "camera2d: offset por defecto incorrecto")
+  test::is_true(camara_2d.target.x == float::from(0.0) and camara_2d.target.y == float::from(0.0), "camera2d: target por defecto incorrecto")
+  test::is_true(camara_2d.rotation == float::from(0.0), "camera2d: rotation por defecto incorrecta")
+  test::is_true(camara_2d.zoom == float::from(1.0), "camera2d: zoom por defecto incorrecto")
+  camara_2d_offset = penguray::camera2d(rl::Vector2(float::from(10.0), float::from(20.0)))
+  test::is_true(camara_2d_offset.offset.x == float::from(10.0) and camara_2d_offset.offset.y == float::from(20.0), "camera2d: offset explícito incorrecto")
+  test::is_true(camara_2d_offset.target.x == float::from(0.0) and camara_2d_offset.target.y == float::from(0.0), "camera2d: target opcional no tomó el valor por defecto")
+  test::is_true(camara_2d_offset.rotation == float::from(0.0) and camara_2d_offset.zoom == float::from(1.0), "camera2d: rotation/zoom opcionales no tomaron el valor por defecto")
+  camara_2d_personalizada = penguray::camera2d(rl::Vector2(float::from(11.0), float::from(22.0)), rl::Vector2(float::from(33.0), float::from(44.0)), float::from(15.0), float::from(2.0))
+  test::is_true(camara_2d_personalizada.offset.x == float::from(11.0) and camara_2d_personalizada.target.y == float::from(44.0), "camera2d: parámetros explícitos incorrectos")
+  test::is_true(camara_2d_personalizada.rotation == float::from(15.0) and camara_2d_personalizada.zoom == float::from(2.0), "camera2d: rotation/zoom explícitos incorrectos")
+
+  -- Fábricas de valores raylib con parámetros opcionales.
+  rect_por_defecto = penguray::rectangle()
+  test::is_true(rect_por_defecto.x == float::from(0.0) and rect_por_defecto.y == float::from(0.0) and rect_por_defecto.width == float::from(0.0) and rect_por_defecto.height == float::from(0.0), "rectangle: valores por defecto incorrectos")
+  rect_explicito = penguray::rectangle(float::from(1.5), float::from(2.5), float::from(10.0), float::from(20.0))
+  test::is_true(rect_explicito.x == float::from(1.5) and rect_explicito.y == float::from(2.5) and rect_explicito.width == float::from(10.0) and rect_explicito.height == float::from(20.0), "rectangle: parámetros explícitos incorrectos")
+
+  camara_3d_fabrica = penguray::camera3d()
+  test::is_true(camara_3d_fabrica.position.x == float::from(0.0) and camara_3d_fabrica.position.y == float::from(0.0) and camara_3d_fabrica.position.z == float::from(0.0), "camera3d: position por defecto incorrecta")
+  test::is_true(camara_3d_fabrica.target.x == float::from(0.0) and camara_3d_fabrica.target.y == float::from(0.0) and camara_3d_fabrica.target.z == float::from(-1.0), "camera3d: target por defecto incorrecto")
+  test::is_true(camara_3d_fabrica.up.x == float::from(0.0) and camara_3d_fabrica.up.y == float::from(1.0) and camara_3d_fabrica.up.z == float::from(0.0), "camera3d: up por defecto incorrecto")
+  test::is_true(camara_3d_fabrica.fovy == float::from(45.0) and camara_3d_fabrica.projection == 0, "camera3d: fovy/proyección por defecto incorrectos")
+  camara_3d_personalizada = penguray::camera3d(rl::Vector3(float::from(1.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(4.0), float::from(5.0), float::from(6.0)), rl::Vector3(float::from(0.0), float::from(2.0), float::from(0.0)), float::from(60.0), 1)
+  test::is_true(camara_3d_personalizada.position.x == float::from(1.0) and camara_3d_personalizada.target.z == float::from(6.0) and camara_3d_personalizada.up.y == float::from(2.0) and camara_3d_personalizada.fovy == float::from(60.0) and camara_3d_personalizada.projection == 1, "camera3d: parámetros explícitos incorrectos")
+
+  rayo_por_defecto = penguray::ray()
+  test::is_true(rayo_por_defecto.position.x == float::from(0.0) and rayo_por_defecto.position.y == float::from(0.0) and rayo_por_defecto.position.z == float::from(0.0), "ray: origin por defecto incorrecto")
+  test::is_true(rayo_por_defecto.direction.x == float::from(0.0) and rayo_por_defecto.direction.y == float::from(0.0) and rayo_por_defecto.direction.z == float::from(0.0), "ray: direction por defecto incorrecta")
+  rayo_explicito = penguray::ray(rl::Vector3(float::from(1.0), float::from(2.0), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)))
+  test::is_true(rayo_explicito.position.y == float::from(2.0) and rayo_explicito.direction.z == float::from(1.0), "ray: parámetros explícitos incorrectos")
+
+  caja_por_defecto = penguray::bounding_box()
+  test::is_true(caja_por_defecto.min.x == float::from(0.0) and caja_por_defecto.min.y == float::from(0.0) and caja_por_defecto.min.z == float::from(0.0), "bounding_box: min por defecto incorrecto")
+  test::is_true(caja_por_defecto.max.x == float::from(0.0) and caja_por_defecto.max.y == float::from(0.0) and caja_por_defecto.max.z == float::from(0.0), "bounding_box: max por defecto incorrecto")
+  caja_explicita = penguray::bounding_box(rl::Vector3(float::from(-1.0), float::from(-2.0), float::from(-3.0)), rl::Vector3(float::from(1.0), float::from(2.0), float::from(3.0)))
+  test::is_true(caja_explicita.min.z == float::from(-3.0) and caja_explicita.max.y == float::from(2.0), "bounding_box: parámetros explícitos incorrectos")
+
+  -- Fábricas de vectores de pengumath con componentes opcionales.
+  vector_2 = pengumath::vector2()
+  test::is_true(vector_2.x == float::from(0.0) and vector_2.y == float::from(0.0), "vector2: valores por defecto incorrectos")
+  vector_2_parcial = pengumath::vector2(float::from(3.0))
+  test::is_true(vector_2_parcial.x == float::from(3.0) and vector_2_parcial.y == float::from(0.0), "vector2: componente opcional incorrecto")
+  vector_3 = pengumath::vector3(float::from(1.0), float::from(2.0))
+  test::is_true(vector_3.x == float::from(1.0) and vector_3.y == float::from(2.0) and vector_3.z == float::from(0.0), "vector3: componentes incorrectos")
+  vector_4 = pengumath::vector4(float::from(1.0), float::from(2.0), float::from(3.0), float::from(4.0))
+  test::is_true(vector_4.x == float::from(1.0) and vector_4.y == float::from(2.0) and vector_4.z == float::from(3.0) and vector_4.w == float::from(4.0), "vector4: componentes incorrectos")
+
+  -- Fábricas de CameraRig con valores por defecto.
+  camara_rig = pengucam::camera()
+  test::is_true(camara_rig.position().x == float::from(0.0) and camara_rig.position().y == float::from(0.0) and camara_rig.position().z == float::from(0.0), "camera: position por defecto incorrecta")
+  test::is_true(camara_rig.target().x == float::from(0.0) and camara_rig.target().y == float::from(0.0) and camara_rig.target().z == float::from(-1.0), "camera: target por defecto incorrecto")
+  test::is_true(camara_rig.up().x == float::from(0.0) and camara_rig.up().y == float::from(1.0) and camara_rig.up().z == float::from(0.0), "camera: up por defecto incorrecto")
+  test::is_true(camara_rig.fovy() == float::from(45.0) and camara_rig.projection() == 0, "camera: fovy/proyección por defecto incorrectos")
+  camara_rig_parcial = pengucam::camera(rl::Vector3(float::from(7.0), float::from(8.0), float::from(9.0)))
+  test::is_true(camara_rig_parcial.position().x == float::from(7.0) and camara_rig_parcial.target().z == float::from(-1.0) and camara_rig_parcial.fovy() == float::from(45.0), "camera: parámetros opcionales incorrectos")
+
   io::println("headless: ok")

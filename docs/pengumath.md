@@ -23,6 +23,15 @@ suma = pengumath::Vector2Add(
 )
 ~~~
 
+Fábricas de conveniencia con todos los componentes opcionales a `0`:
+`pengumath::vector2(x, y)`, `pengumath::vector3(x, y, z)` y
+`pengumath::vector4(x, y, z, w)`.
+
+~~~pengu
+cero = pengumath::vector3()
+punto = pengumath::vector2(float::from(4.0), float::from(2.5))
+~~~
+
 ## Funciones con parámetros de salida
 
 Las tres funciones que en C reciben punteros se convierten en runes de

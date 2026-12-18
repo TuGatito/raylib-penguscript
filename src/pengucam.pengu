@@ -32,7 +32,7 @@ rune CameraModeGuard
 rune CameraRig
   private _camera: rl::Camera3D
 
-  constructor(position: rl::Vector3, target: rl::Vector3, up: rl::Vector3, fovy: float, projection: int)
+  constructor(position: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), target: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), up: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), fovy: float = float::from(45.0), projection: int = 0)
     if not float::is_finite(fovy)
       assert::fail("CameraRig needs a finite fovy")
     if fovy <= float::from(0.0)
@@ -158,8 +158,8 @@ enchanting CameraRig
     mode = CameraModeGuard(@_camera)
     draw(frame)
 
-camera = (position: rl::Vector3, target: rl::Vector3, up: rl::Vector3, fovy: float, projection: int) -> CameraRig
+camera = (position: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), target: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)), up: rl::Vector3 = rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), fovy: float = float::from(45.0), projection: int = 0) -> CameraRig
   CameraRig(position, target, up, fovy, projection)
 
 camera_look_at = (position: rl::Vector3, target: rl::Vector3) -> CameraRig
-  CameraRig(position, target, rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  camera(position, target)
