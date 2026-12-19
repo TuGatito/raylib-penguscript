@@ -138,6 +138,15 @@ enchanting CameraRig
       local = rlx::rp_camera_roll(@_camera, angle)
     @_camera = local
 
+  -- Rotates the camera around its target on the Y axis (orbital camera).
+  mut orbit = (angle: float) -> void
+    if not float::is_finite(angle)
+      assert::fail("CameraRig.orbit needs a finite angle")
+    mut local = @_camera
+    unsafe
+      local = rlx::rp_camera_orbit(@_camera, angle)
+    @_camera = local
+
   view_matrix = -> rl::Matrix
     result = unsafe
       rlx::rp_camera_view_matrix(@_camera)

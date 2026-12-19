@@ -1,0 +1,94 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - multi sample2d
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3), to test this example
+--         on OpenGL ES 2.0 platforms (Android, Raspberry Pi, HTML5), use #version 100 shaders
+--         raylib comes with shaders ready for both versions, check raylib/shaders install folder
+--
+--   Example originally created with raylib 3.5, last time updated with raylib 3.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - multi sample2d")
+
+  im_red = penguray::gen_image_color(800, 450, rl::Color(255, 0, 0, 255))
+  tex_red = penguray::texture_from_image(window, im_red)
+
+  im_blue = penguray::gen_image_color(800, 450, rl::Color(0, 0, 255, 255))
+  tex_blue = penguray::texture_from_image(window, im_blue)
+
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/color_mix.fs")
+
+  -- Get an additional sampler2D location to be enabled on drawing
+  tex_blue_loc = shader.location("texture1")
+
+  -- Get shader uniform for divider
+  divider_loc = shader.location("divider")
+  mut divider_value = float::from(0.5)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      divider_value += float::from(0.01)
+    else if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      divider_value -= float::from(0.01)
+
+    if divider_value < float::from(0.0)
+      divider_value = float::from(0.0)
+    else if divider_value > float::from(1.0)
+      divider_value = float::from(1.0)
+
+    shader.set_float(divider_loc, divider_value)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_mix = (m: ref<penguray::FrameGuard>) -> void
+      -- Additional textures (sampler2D) are enabled for all draw calls in the batch,
+      -- but EndShaderMode() resets active textures, so the extra sampler is re-bound
+      -- every frame before drawing the red texture as texture0.
+      shader.set_texture(tex_blue_loc, tex_blue)
+
+      -- We are drawing texRed using default sampler2D texture0, while
+      -- an additional texture unit is enabled for texBlue as texture1
+      tex_red.draw(m, 0, 0, rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_mix)
+
+    frame.draw_text("Use KEY_LEFT/KEY_RIGHT to move texture mixing in shader!", 80, SCREEN_HEIGHT - 40, 20, rl::RAYWHITE)
+    ------------------------------------------------------------------------------------

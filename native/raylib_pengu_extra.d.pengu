@@ -179,3 +179,28 @@ extern "C"
   rp_u32_hex = (value: uint32_t, buffer: raw<char>, bufferLen: size_t) -> void
   rp_path_list_count = (list: raylib::FilePathList) -> int
   rp_path_list_path = (list: raylib::FilePathList, index: int, buffer: raw<char>, bufferLen: size_t) -> int
+
+  -- Shader location arrays, sampler units, depth render targets and model maps
+  rp_shader_set_location_array = (shader: raylib::Shader, index: int, loc: int) -> int
+  rp_shader_get_location_array = (shader: raylib::Shader, index: int) -> int
+  rp_shader_set_array_ivec3 = (shader: raylib::Shader, locIndex: int, values: raw<int>, count: int) -> int
+  rp_shader_set_sampler_unit = (shader: raylib::Shader, locIndex: int, textureUnit: int) -> int
+  rp_texture_generate_mipmaps = (texture: raylib::Texture) -> int
+  rp_depth_render_texture_load = (width: int, height: int, withColor: int) -> raylib::RenderTexture
+  rp_depth_render_texture_unload = (target: raylib::RenderTexture) -> void
+  rp_depth_render_texture_valid = (target: raylib::RenderTexture) -> int
+  rp_image_draw_pixel_direct = (id: uint64_t, x: int, y: int, color: raylib::Color) -> int
+  rp_mesh_set_texcoords2 = (mesh: raylib::Mesh, coords: raw<raylib::Vector2>, count: int) -> int
+  rp_model_set_transform = (id: uint64_t, transform: raylib::Matrix) -> int
+  rp_model_reset_shader = (id: uint64_t, materialId: int) -> int
+  rp_model_get_map_texture = (id: uint64_t, materialId: int, mapType: int) -> int
+  rp_model_map_texture = (id: uint64_t, materialId: int, mapType: int) -> raylib::Texture
+  rp_model_map_value = (id: uint64_t, materialId: int, mapType: int) -> float
+  rp_model_map_color = (id: uint64_t, materialId: int, mapType: int) -> raylib::Color
+  rp_model_set_map_filter = (id: uint64_t, materialId: int, mapType: int, filter: int) -> int
+  rp_model_set_map_wrap = (id: uint64_t, materialId: int, mapType: int, wrap: int) -> int
+  rp_material_get_texture = (id: uint64_t, mapType: int) -> int
+  rp_material_map_texture = (id: uint64_t, mapType: int) -> raylib::Texture
+  rp_material_set_map_filter = (id: uint64_t, mapType: int, filter: int) -> int
+  rp_material_set_map_wrap = (id: uint64_t, mapType: int, wrap: int) -> int
+  rp_camera_orbit = (camera: raylib::Camera3D, angle: float) -> raylib::Camera3D

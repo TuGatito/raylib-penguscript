@@ -1,0 +1,149 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - normalmap rendering
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Jeremy Montgomery (@Sir_Irk) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jeremy Montgomery (@Sir_Irk) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - normalmap rendering", uint32_t::from(32))
+
+  camera = pengucam::camera(rl::Vector3(float::from(0.0), float::from(2.0), float::from(-4.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load basic normal map lighting shader
+  shader = penguray::load_shader(window, "resources/shaders/glsl330/normalmap.vs", "resources/shaders/glsl330/normalmap.fs")
+
+  -- Get some required shader locations
+  shader.set_location_index(17, shader.location("normalMap"))
+  shader.set_location_index(11, shader.location("viewPos"))
+
+  -- NOTE: "matModel" location name is automatically assigned on shader loading,
+  -- no need to get the location again if using that uniform name
+  -- This example uses just 1 point light
+  mut light_position = rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0))
+  light_pos_loc = shader.location("lightPos")
+
+  -- Load a plane model that has proper normals and tangents
+  mut plane = penguray::load_model(window, "resources/models/plane.glb")
+
+  -- Set the plane model's shader and texture maps
+  plane.set_shader(0, shader)
+  diffuse_texture = penguray::load_texture(window, "resources/tiles_diffuse.png")
+  normal_texture = penguray::load_texture(window, "resources/tiles_normal.png")
+  plane.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, diffuse_texture)
+  plane.set_texture(0, penguray::MATERIAL_MAP_NORMAL, normal_texture)
+
+  -- Generate Mipmaps and use TRILINEAR filtering to help with texture aliasing
+  diffuse_texture.generate_mipmaps()
+  normal_texture.generate_mipmaps()
+  diffuse_texture.set_filter(2)
+  normal_texture.set_filter(2)
+
+  -- Specular exponent AKA shininess of the material
+  mut specular_exponent = float::from(8.0)
+  specular_exponent_loc = shader.location("specularExponent")
+
+  -- Allow toggling the normal map on and off for comparison purposes
+  mut use_normal_map = 1
+  use_normal_map_loc = shader.location("useNormalMap")
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Move the light around on the X and Z axis using WASD keys
+    mut direction = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+    if window.key_down(rl::KeyboardKey::KEY_W)
+      direction = pengumath::Vector3Add(direction, rl::Vector3(float::from(0.0), float::from(0.0), float::from(1.0)))
+    if window.key_down(rl::KeyboardKey::KEY_S)
+      direction = pengumath::Vector3Add(direction, rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.0)))
+    if window.key_down(rl::KeyboardKey::KEY_D)
+      direction = pengumath::Vector3Add(direction, rl::Vector3(float::from(-1.0), float::from(0.0), float::from(0.0)))
+    if window.key_down(rl::KeyboardKey::KEY_A)
+      direction = pengumath::Vector3Add(direction, rl::Vector3(float::from(1.0), float::from(0.0), float::from(0.0)))
+
+    direction = pengumath::Vector3Normalize(direction)
+    light_position = pengumath::Vector3Add(light_position, pengumath::Vector3Scale(direction, penguray::frame_time() * float::from(3.0)))
+
+    -- Increase/Decrease the specular exponent (shininess)
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      specular_exponent = pengumath::Clamp(specular_exponent + float::from(40.0) * penguray::frame_time(), float::from(2.0), float::from(128.0))
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      specular_exponent = pengumath::Clamp(specular_exponent - float::from(40.0) * penguray::frame_time(), float::from(2.0), float::from(128.0))
+
+    -- Toggle normal map on and off
+    if window.key_pressed(rl::KeyboardKey::KEY_N)
+      use_normal_map = 1 - use_normal_map
+
+    -- Spin plane model at a constant rate
+    plane.set_transform(pengumath::MatrixRotateY(float::from(penguray::time_now()) * float::from(0.5)))
+
+    -- Update shader values
+    shader.set_vec3(light_pos_loc, light_position)
+    shader.set_vec3(shader.location_index(11), camera.position())
+    shader.set_float(specular_exponent_loc, specular_exponent)
+    shader.set_int(use_normal_map_loc, use_normal_map)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      draw_plane = (s: ref<penguray::FrameGuard>) -> void
+        plane.draw(s, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(2.0), rl::WHITE)
+
+      penguray::with_shader(m, shader, draw_plane)
+
+      -- Draw sphere to show light position
+      m.draw_sphere_wires(light_position, float::from(0.2), 8, 8, rl::ORANGE)
+
+    camera.with(ref(frame), draw_scene)
+
+    mut text_color = rl::RED
+    mut toggle_str = "Off"
+    if use_normal_map != 0
+      text_color = rl::DARKGREEN
+      toggle_str = "On"
+    frame.draw_text("Use key [N] to toggle normal map: #{toggle_str}", 10, 10, 10, text_color)
+
+    y_offset = 24
+    frame.draw_text("Use keys [W][A][S][D] to move the light", 10, 10 + y_offset * 1, 10, rl::BLACK)
+    frame.draw_text("Use keys [Up][Down] to change specular exponent", 10, 10 + y_offset * 2, 10, rl::BLACK)
+    frame.draw_text("Specular Exponent: #{specular_exponent.to_fixed(2)}", 10, 10 + y_offset * 3, 10, rl::BLUE)
+
+    frame.draw_fps(SCREEN_WIDTH - 90, 10)
+    ------------------------------------------------------------------------------------

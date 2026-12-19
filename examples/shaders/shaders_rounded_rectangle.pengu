@@ -1,0 +1,149 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - rounded rectangle
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by Anstro Pleuton (@anstropleuton) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Anstro Pleuton (@anstropleuton)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+rect = (x: float, y: float, width: float, height: float) -> rl::Rectangle
+  rl::Rectangle(x, y, width, height)
+
+zero_color = -> rl::Vector4
+  rl::Vector4(float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - rounded rectangle")
+
+  -- Load the shader
+  shader = penguray::load_shader(window, "resources/shaders/glsl#{GLSL_VERSION}/base.vs", "resources/shaders/glsl#{GLSL_VERSION}/rounded_rectangle.fs")
+
+  -- Get shader uniform locations
+  rectangle_loc = shader.location("rectangle")
+  radius_loc = shader.location("radius")
+  color_loc = shader.location("color")
+  shadow_radius_loc = shader.location("shadowRadius")
+  shadow_offset_loc = shader.location("shadowOffset")
+  shadow_scale_loc = shader.location("shadowScale")
+  shadow_color_loc = shader.location("shadowColor")
+  border_thickness_loc = shader.location("borderThickness")
+  border_color_loc = shader.location("borderColor")
+
+  -- Rounded rectangle parameters
+  corner_radius = rl::Vector4(float::from(5.0), float::from(10.0), float::from(15.0), float::from(20.0))
+  shadow_radius = float::from(20.0)
+  shadow_offset = rl::Vector2(float::from(0.0), float::from(-5.0))
+  shadow_scale = float::from(0.95)
+  border_thickness = float::from(5.0)
+
+  -- Update shader uniforms
+  shader.set_vec4(radius_loc, corner_radius)
+  shader.set_float(shadow_radius_loc, shadow_radius)
+  shader.set_vec2(shadow_offset_loc, shadow_offset)
+  shader.set_float(shadow_scale_loc, shadow_scale)
+  shader.set_float(border_thickness_loc, border_thickness)
+
+  rectangle_color = penguray::color_normalize(rl::BLUE)
+  shadow_color = penguray::color_normalize(rl::DARKBLUE)
+  border_color = penguray::color_normalize(rl::SKYBLUE)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw rectangle box with rounded corners using shader
+    mut rec = rect(float::from(50.0), float::from(70.0), float::from(110.0), float::from(60.0))
+    frame.draw_rectangle_lines(rect(rec.x - float::from(20.0), rec.y - float::from(20.0), rec.width + float::from(40.0), rec.height + float::from(40.0)), float::from(1.0), rl::DARKGRAY)
+    frame.draw_text("Rounded rectangle", int::from(rec.x) - 20, int::from(rec.y) - 35, 10, rl::DARKGRAY)
+
+    -- Flip Y axis to match shader coordinate system
+    rec.y = float::from(SCREEN_HEIGHT) - rec.y - rec.height
+    shader.set_vec4(rectangle_loc, rl::Vector4(rec.x, rec.y, rec.width, rec.height))
+
+    -- Only rectangle color
+    shader.set_vec4(color_loc, rectangle_color)
+    shader.set_vec4(shadow_color_loc, zero_color())
+    shader.set_vec4(border_color_loc, zero_color())
+
+    draw_fullscreen = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_fullscreen)
+
+    -- Draw rectangle shadow using shader
+    rec = rect(float::from(50.0), float::from(200.0), float::from(110.0), float::from(60.0))
+    frame.draw_rectangle_lines(rect(rec.x - float::from(20.0), rec.y - float::from(20.0), rec.width + float::from(40.0), rec.height + float::from(40.0)), float::from(1.0), rl::DARKGRAY)
+    frame.draw_text("Rounded rectangle shadow", int::from(rec.x) - 20, int::from(rec.y) - 35, 10, rl::DARKGRAY)
+
+    rec.y = float::from(SCREEN_HEIGHT) - rec.y - rec.height
+    shader.set_vec4(rectangle_loc, rl::Vector4(rec.x, rec.y, rec.width, rec.height))
+
+    -- Only shadow color
+    shader.set_vec4(color_loc, zero_color())
+    shader.set_vec4(shadow_color_loc, shadow_color)
+    shader.set_vec4(border_color_loc, zero_color())
+
+    penguray::with_shader(ref(frame), shader, draw_fullscreen)
+
+    -- Draw rectangle's border using shader
+    rec = rect(float::from(50.0), float::from(330.0), float::from(110.0), float::from(60.0))
+    frame.draw_rectangle_lines(rect(rec.x - float::from(20.0), rec.y - float::from(20.0), rec.width + float::from(40.0), rec.height + float::from(40.0)), float::from(1.0), rl::DARKGRAY)
+    frame.draw_text("Rounded rectangle border", int::from(rec.x) - 20, int::from(rec.y) - 35, 10, rl::DARKGRAY)
+
+    rec.y = float::from(SCREEN_HEIGHT) - rec.y - rec.height
+    shader.set_vec4(rectangle_loc, rl::Vector4(rec.x, rec.y, rec.width, rec.height))
+
+    -- Only border color
+    shader.set_vec4(color_loc, zero_color())
+    shader.set_vec4(shadow_color_loc, zero_color())
+    shader.set_vec4(border_color_loc, border_color)
+
+    penguray::with_shader(ref(frame), shader, draw_fullscreen)
+
+    -- Draw one more rectangle with all three colors
+    rec = rect(float::from(240.0), float::from(80.0), float::from(500.0), float::from(300.0))
+    frame.draw_rectangle_lines(rect(rec.x - float::from(30.0), rec.y - float::from(30.0), rec.width + float::from(60.0), rec.height + float::from(60.0)), float::from(1.0), rl::DARKGRAY)
+    frame.draw_text("Rectangle with all three combined", int::from(rec.x) - 30, int::from(rec.y) - 45, 10, rl::DARKGRAY)
+
+    rec.y = float::from(SCREEN_HEIGHT) - rec.y - rec.height
+    shader.set_vec4(rectangle_loc, rl::Vector4(rec.x, rec.y, rec.width, rec.height))
+
+    -- All three colors
+    shader.set_vec4(color_loc, rectangle_color)
+    shader.set_vec4(shadow_color_loc, shadow_color)
+    shader.set_vec4(border_color_loc, border_color)
+
+    penguray::with_shader(ref(frame), shader, draw_fullscreen)
+
+    frame.draw_text("(c) Rounded rectangle SDF by Iñigo Quilez. MIT License.", SCREEN_WIDTH - 300, SCREEN_HEIGHT - 20, 10, rl::BLACK)
+    ------------------------------------------------------------------------------------

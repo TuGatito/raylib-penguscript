@@ -1,0 +1,180 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - julia set
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3)
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 4.0
+--
+--   Example contributed by Josh Colclough (@joshcol9232) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Josh Colclough (@joshcol9232) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+const ZOOM_SPEED = 1.01
+const OFFSET_SPEED_MUL = 2.0
+const STARTING_ZOOM = 0.75
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - julia set")
+
+  -- A few good julia sets
+  points_of_interest: vector<rl::Vector2> = [rl::Vector2(float::from(-0.348827), float::from(0.607167)), rl::Vector2(float::from(-0.786268), float::from(0.169728)), rl::Vector2(float::from(-0.8), float::from(0.156)), rl::Vector2(float::from(0.285), float::from(0.0)), rl::Vector2(float::from(-0.835), float::from(-0.2321)), rl::Vector2(float::from(-0.70176), float::from(-0.3842))]
+
+  -- Load julia set shader (default vertex shader)
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/julia_set.fs")
+
+  -- Create a render texture to be used for render to texture
+  target = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  -- c constant to use in z^2 + c
+  mut c = rl::Vector2(points_of_interest[0].x, points_of_interest[0].y)
+
+  -- Offset and zoom to draw the julia set at (centered on screen and default size)
+  mut offset = rl::Vector2(float::from(0.0), float::from(0.0))
+  mut zoom = float::from(STARTING_ZOOM)
+
+  -- Get variable (uniform) locations on the shader to connect with the program
+  c_loc = shader.location("c")
+  zoom_loc = shader.location("zoom")
+  offset_loc = shader.location("offset")
+
+  -- Upload the shader uniform values
+  shader.set_vec2(c_loc, c)
+  shader.set_float(zoom_loc, zoom)
+  shader.set_vec2(offset_loc, offset)
+
+  mut increment_speed = 0
+  -- Multiplier of speed to change c value
+  mut show_controls = true
+  -- Show controls
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Press [1 - 6] to reset c to a point of interest
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE) or window.key_pressed(rl::KeyboardKey::KEY_TWO) or window.key_pressed(rl::KeyboardKey::KEY_THREE) or window.key_pressed(rl::KeyboardKey::KEY_FOUR) or window.key_pressed(rl::KeyboardKey::KEY_FIVE) or window.key_pressed(rl::KeyboardKey::KEY_SIX)
+      if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+        c = rl::Vector2(points_of_interest[0].x, points_of_interest[0].y)
+      else if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+        c = rl::Vector2(points_of_interest[1].x, points_of_interest[1].y)
+      else if window.key_pressed(rl::KeyboardKey::KEY_THREE)
+        c = rl::Vector2(points_of_interest[2].x, points_of_interest[2].y)
+      else if window.key_pressed(rl::KeyboardKey::KEY_FOUR)
+        c = rl::Vector2(points_of_interest[3].x, points_of_interest[3].y)
+      else if window.key_pressed(rl::KeyboardKey::KEY_FIVE)
+        c = rl::Vector2(points_of_interest[4].x, points_of_interest[4].y)
+      else if window.key_pressed(rl::KeyboardKey::KEY_SIX)
+        c = rl::Vector2(points_of_interest[5].x, points_of_interest[5].y)
+
+      shader.set_vec2(c_loc, c)
+
+    -- If "R" is pressed, reset zoom and offset
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      zoom = float::from(STARTING_ZOOM)
+      offset = rl::Vector2(float::from(0.0), float::from(0.0))
+      shader.set_float(zoom_loc, zoom)
+      shader.set_vec2(offset_loc, offset)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      increment_speed = 0
+      -- Pause animation (c change)
+    if window.key_pressed(rl::KeyboardKey::KEY_F1)
+      show_controls = not show_controls
+      -- Toggle whether or not to show controls
+
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      increment_speed += 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      increment_speed -= 1
+
+    -- If either left or right button is pressed, zoom in/out
+    left_down = window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+    right_down = window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+    if left_down or right_down
+      -- Change zoom. If Mouse left -> zoom in. Mouse right -> zoom out
+      if left_down
+        zoom *= float::from(ZOOM_SPEED)
+      else
+        zoom /= float::from(ZOOM_SPEED)
+
+      mouse_pos = window.mouse_position()
+      -- Find the velocity at which to change the camera. Take the distance of the mouse
+      -- from the center of the screen as the direction, and adjust magnitude based on zoom
+      offset_velocity_x = (mouse_pos.x / float::from(SCREEN_WIDTH) - float::from(0.5)) * float::from(OFFSET_SPEED_MUL) / zoom
+      offset_velocity_y = (mouse_pos.y / float::from(SCREEN_HEIGHT) - float::from(0.5)) * float::from(OFFSET_SPEED_MUL) / zoom
+
+      -- Apply move velocity to camera
+      offset.x += penguray::frame_time() * offset_velocity_x
+      offset.y += penguray::frame_time() * offset_velocity_y
+
+      -- Update the shader uniform values
+      shader.set_float(zoom_loc, zoom)
+      shader.set_vec2(offset_loc, offset)
+
+    -- Increment c value with time
+    dc = penguray::frame_time() * float::from(increment_speed) * float::from(0.0005)
+    c.x += dc
+    c.y += dc
+    shader.set_vec2(c_loc, c)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Using a render texture to draw Julia set
+    draw_canvas = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::BLACK)
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::BLACK)
+
+    target.with(ref(frame), draw_canvas)
+
+    frame.clear_background(rl::BLACK)
+
+    -- Draw the saved texture and rendered julia set with shader
+    -- NOTE: We do not invert texture on Y, already considered inside shader
+    draw_postprocessed = (m: ref<penguray::FrameGuard>) -> void
+      width = float::from(target.width())
+      height = float::from(target.height())
+      source = rl::Rectangle(float::from(0.0), float::from(0.0), width, height)
+      destination = rl::Rectangle(float::from(0.0), float::from(0.0), width, height)
+      target.draw_pro(m, source, destination, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_postprocessed)
+
+    if show_controls
+      frame.draw_text("Press Mouse buttons right/left to zoom in/out and move", 10, 15, 10, rl::RAYWHITE)
+      frame.draw_text("Press KEY_F1 to toggle these controls", 10, 30, 10, rl::RAYWHITE)
+      frame.draw_text("Press KEYS [1 - 6] to change point of interest", 10, 45, 10, rl::RAYWHITE)
+      frame.draw_text("Press KEY_LEFT | KEY_RIGHT to change speed", 10, 60, 10, rl::RAYWHITE)
+      frame.draw_text("Press KEY_SPACE to stop movement animation", 10, 75, 10, rl::RAYWHITE)
+      frame.draw_text("Press KEY_R to recenter the camera", 10, 90, 10, rl::RAYWHITE)
+    ------------------------------------------------------------------------------------

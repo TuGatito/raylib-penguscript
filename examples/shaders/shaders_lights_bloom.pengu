@@ -1,0 +1,147 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - lights bloom
+--
+--   Example demonstrates forward multi-point lighting (8 point lights, attenuation and
+--   Blinn-Phong specular) combined with a threshold-based bloom pass and Reinhard tone
+--   mapping, applied as a full-screen post-process pass
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example uses resources/shaders/glsl100 and resources/shaders/glsl330, shared with the
+--   rest of the shaders examples
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by PanicTitan (@PanicTitan) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 PanicTitan (@PanicTitan)
+--
+-- ********************************************************************************************/
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_LIGHTS = 8
+const PI = 3.141592653589793
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - lights bloom", uint32_t::from(96))
+
+  mut camera = pengucam::camera(rl::Vector3(float::from(0.0), float::from(5.0), float::from(9.0)), rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  target = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  -- Forward multi-light shader and bloom post-process shader, both loaded from the
+  -- resources folder shared with the rest of the shaders examples.
+  light_shader = penguray::load_shader(window, "resources/shaders/glsl330/lights_bloom.vs", "resources/shaders/glsl330/lights_bloom.fs")
+  bloom_shader = penguray::load_shader_fragment(window, "resources/shaders/glsl330/lights_bloom_post.fs")
+
+  -- Load models from generated cube mesh and plane
+  -- NOTE: Meshes are automatically unloaded on UnloadModel()
+  mut cube = penguray::model_from_cube(window, float::from(2.0), float::from(2.0), float::from(2.0))
+  mut floor = penguray::model_from_plane(window, float::from(14.0), float::from(14.0), 1, 1)
+  cube.set_shader(0, light_shader)
+  floor.set_shader(0, light_shader)
+
+  light_pos_loc = light_shader.location("lightPositions")
+  light_col_loc = light_shader.location("lightColors")
+  view_pos_loc = light_shader.location("viewPos")
+
+  mut light_positions: vector<rl::Vector3> = []
+  for _ in 0..<MAX_LIGHTS
+    light_positions.push(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+
+  light_colors: vector<rl::Vector3> = [rl::Vector3(float::from(1.0), float::from(0.2), float::from(0.2)),
+  -- Red
+  rl::Vector3(float::from(0.2), float::from(1.0), float::from(0.3)),
+  -- Green
+  rl::Vector3(float::from(0.2), float::from(0.5), float::from(1.0)),
+  -- Blue
+  rl::Vector3(float::from(1.0), float::from(0.8), float::from(0.1)),
+  -- Yellow
+  rl::Vector3(float::from(1.0), float::from(0.1), float::from(0.8)),
+  -- Magenta
+  rl::Vector3(float::from(0.1), float::from(1.0), float::from(1.0)),
+  -- Cyan
+  rl::Vector3(float::from(1.0), float::from(0.4), float::from(0.1)),
+  -- Orange
+  rl::Vector3(float::from(0.7), float::from(0.2), float::from(1.0))
+  -- Purple
+  ]
+
+  light_shader.set_vec3_array(light_col_loc, light_colors)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    time = float::from(penguray::time_now())
+
+    -- Orbital path for each point light, its own radius/height offset by index
+    for i in 0..<MAX_LIGHTS
+      angle = (float::from(i) / float::from(MAX_LIGHTS)) * float::from(2.0) * float::from(PI) + time * float::from(0.6)
+      radius = float::from(4.2) + float::from(math::sin((time * float::from(1.2) + float::from(i)) as double)) * float::from(0.4)
+      height = float::from(1.0) + float::from(math::sin((time * float::from(1.8) + float::from(i)) as double)) * float::from(0.6)
+
+      light_positions[i] = rl::Vector3(float::from(math::sin(angle as double)) * radius, height, float::from(math::cos(angle as double)) * radius)
+
+    light_shader.set_vec3_array(light_pos_loc, light_positions)
+    light_shader.set_vec3(view_pos_loc, camera.position())
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Render the lit scene to an offscreen texture
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::Color(12, 12, 18, 255))
+
+      draw_3d = (c: ref<penguray::FrameGuard>) -> void
+        cube.draw(c, rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(1.0), rl::GRAY)
+        floor.draw(c, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::DARKGRAY)
+        c.draw_grid(10, float::from(1.0))
+
+        -- Glowing bulbs mark each light's position
+        for i in 0..<MAX_LIGHTS
+          color = light_colors[i]
+          bulb_color = rl::Color(uint8_t::from(int::from(color.x * float::from(255.0))), uint8_t::from(int::from(color.y * float::from(255.0))), uint8_t::from(int::from(color.z * float::from(255.0))), uint8_t::from(255))
+          c.draw_sphere(light_positions[i], float::from(0.15), bulb_color)
+
+      camera.with(m, draw_3d)
+
+    target.with(ref(frame), draw_scene)
+
+    -- Present the offscreen texture through the bloom + tone mapping shader
+    frame.clear_background(rl::BLACK)
+
+    src_rec = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), -float::from(target.height()))
+
+    -- NOTE: Render texture must be y-flipped due to default OpenGL coordinates (left-bottom)
+    draw_bloom = (s: ref<penguray::FrameGuard>) -> void
+      target.draw_rec(s, src_rec, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), bloom_shader, draw_bloom)
+
+    frame.draw_text("BALANCED MULTI-LIGHT + REINHARD TONE MAPPED BLOOM", 20, 20, 20, rl::GREEN)
+    ------------------------------------------------------------------------------------

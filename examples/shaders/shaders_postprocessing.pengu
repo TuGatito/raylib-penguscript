@@ -1,0 +1,139 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - postprocessing
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3), to test this example
+--         on OpenGL ES 2.0 platforms (Android, Raspberry Pi, HTML5), use #version 100 shaders
+--         raylib comes with shaders ready for both versions, check raylib/shaders install folder
+--
+--   Example originally created with raylib 1.3, last time updated with raylib 4.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- ********************************************************************************************/
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const MAX_POSTPRO_SHADERS = 12
+
+const FX_GRAYSCALE = 0
+const FX_POSTERIZATION = 1
+const FX_DREAM_VISION = 2
+const FX_PIXELIZER = 3
+const FX_CROSS_HATCHING = 4
+const FX_CROSS_STITCHING = 5
+const FX_PREDATOR_VIEW = 6
+const FX_SCANLINES = 7
+const FX_FISHEYE = 8
+const FX_SOBEL = 9
+const FX_BLOOM = 10
+const FX_BLUR = 11
+
+const POSTPRO_SHADER_TEXT: vector<string> = ["GRAYSCALE", "POSTERIZATION", "DREAM_VISION", "PIXELIZER", "CROSS_HATCHING", "CROSS_STITCHING", "PREDATOR_VIEW", "SCANLINES", "FISHEYE", "SOBEL", "BLOOM", "BLUR"]
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - postprocessing", uint32_t::from(32))
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(2.0), float::from(3.0), float::from(2.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  mut model = penguray::load_model(window, "resources/models/church.obj")
+  -- Load OBJ model
+  texture = penguray::load_texture(window, "resources/models/church_diffuse.png")
+  -- Load model texture (diffuse map)
+  model.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, texture)
+  -- Set model diffuse texture
+
+  position = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+  -- Set model position
+
+  -- Load all postpro shaders
+  -- NOTE 1: All postpro shader use the base vertex shader (DEFAULT_VERTEX_SHADER)
+  -- NOTE 2: We load the correct shader depending on GLSL version
+  shaders: vector<penguray::ShaderHandle> = [penguray::load_shader_fragment(window, "resources/shaders/glsl330/grayscale.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/posterization.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/dream_vision.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/pixelizer.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/cross_hatching.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/cross_stitching.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/predator.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/scanlines.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/fisheye.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/sobel.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/bloom.fs"), penguray::load_shader_fragment(window, "resources/shaders/glsl330/blur.fs")]
+
+  mut current_shader = FX_GRAYSCALE
+
+  -- Create a RenderTexture2D to be used for render to texture
+  target = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      current_shader += 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      current_shader -= 1
+
+    if current_shader >= MAX_POSTPRO_SHADERS
+      current_shader = 0
+    else if current_shader < 0
+      current_shader = MAX_POSTPRO_SHADERS - 1
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Enable drawing to texture
+    draw_to_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::RAYWHITE)
+      -- Clear texture background
+
+      draw_scene = (c: ref<penguray::FrameGuard>) -> void
+        model.draw(c, position, float::from(0.1), rl::WHITE)
+        -- Draw 3d model with texture
+        c.draw_grid(10, float::from(1.0))
+        -- Draw a grid
+
+      camera.with(m, draw_scene)
+
+    target.with(ref(frame), draw_to_target)
+
+    frame.clear_background(rl::RAYWHITE)
+    -- Clear screen background
+
+    -- Render generated texture using selected postprocessing shader
+    src_rec = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), -float::from(target.height()))
+    draw_post = (s: ref<penguray::FrameGuard>) -> void
+      -- NOTE: Render texture must be y-flipped due to default OpenGL coordinates (left-bottom)
+      target.draw_rec(s, src_rec, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shaders[current_shader], draw_post)
+
+    -- Draw 2d shapes and text over drawn texture
+    frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(9.0), float::from(580.0), float::from(30.0)), penguray::fade(rl::LIGHTGRAY, float::from(0.7)))
+
+    frame.draw_text("(c) Church 3D model by Alberto Cano", SCREEN_WIDTH - 200, SCREEN_HEIGHT - 20, 10, rl::GRAY)
+    frame.draw_text("CURRENT POSTPRO SHADER:", 10, 15, 20, rl::BLACK)
+    frame.draw_text(POSTPRO_SHADER_TEXT[current_shader], 330, 15, 20, rl::RED)
+    frame.draw_text("< >", 540, 10, 30, rl::DARKBLUE)
+    frame.draw_fps(700, 15)
+    ------------------------------------------------------------------------------------

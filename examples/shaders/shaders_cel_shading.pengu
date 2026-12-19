@@ -1,0 +1,163 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - cel shading
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3)
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Gleb A (@ggrizzly) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Gleb A (@ggrizzly)
+--
+-- ********************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengulights"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const SHADER_LOC_VECTOR_VIEW = 11
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -- ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - cel shading", FLAG_MSAA_4X_HINT)
+
+  mut camera = pengucam::camera(rl::Vector3(float::from(9.0), float::from(6.0), float::from(9.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load model
+  mut model = penguray::load_model(window, "resources/models/old_car_new.glb")
+
+  -- Load cel shader
+  cel_shader = penguray::load_shader(window, "resources/shaders/glsl330/cel.vs", "resources/shaders/glsl330/cel.fs")
+  cel_shader.set_location_index(SHADER_LOC_VECTOR_VIEW, cel_shader.location("viewPos"))
+
+  -- Apply cel shader to model, keep default shader restorable through reset_shader
+  model.set_shader(0, cel_shader)
+
+  -- numBands: controls toon quantization steps (2 = hard binary, 20 = near-smooth)
+  mut num_bands = float::from(10.0)
+  num_bands_loc = cel_shader.location("numBands")
+  cel_shader.set_float(num_bands_loc, num_bands)
+
+  -- Inverted-hull outline shader: draws back faces extruded along normals
+  outline_shader = penguray::load_shader(window, "resources/shaders/glsl330/outline_hull.vs", "resources/shaders/glsl330/outline_hull.fs")
+  outline_thickness_loc = outline_shader.location("outlineThickness")
+
+  -- Single directional white light, angled so toon bands are visible on the model sides.
+  -- Spins opposite to CAMERA_ORBITAL (0.5 rad/s) so lighting changes as you watch.
+  mut light = pengulights::create_light(0, pengulights::LIGHT_DIRECTIONAL, rl::Vector3(float::from(50.0), float::from(50.0), float::from(50.0)), pengumath::Vector3Zero(), rl::WHITE, cel_shader)
+
+  mut cel_enabled = true
+  mut outline_enabled = true
+
+  window.set_target_fps(60)
+  -- ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    -- -----------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    cel_shader.set_vec3(cel_shader.location_index(SHADER_LOC_VECTOR_VIEW), camera.position())
+
+    -- [Z] Toggle cel shading on/off
+    if window.key_pressed(rl::KeyboardKey::KEY_Z)
+      cel_enabled = not cel_enabled
+      if cel_enabled
+        model.set_shader(0, cel_shader)
+        -- Apply cel shader to model
+      else
+        model.reset_shader(0)
+        -- Apply default shader to model
+
+    -- [C] Toggle outline on/off
+    if window.key_pressed(rl::KeyboardKey::KEY_C)
+      outline_enabled = not outline_enabled
+
+    -- [Q/E] Decrease/increase toon band count (press or hold to repeat)
+    if window.key_pressed(rl::KeyboardKey::KEY_E) or window.key_pressed_repeat(rl::KeyboardKey::KEY_E)
+      num_bands = pengumath::Clamp(num_bands + float::from(1.0), float::from(2.0), float::from(20.0))
+    if window.key_pressed(rl::KeyboardKey::KEY_Q) or window.key_pressed_repeat(rl::KeyboardKey::KEY_Q)
+      num_bands = pengumath::Clamp(num_bands - float::from(1.0), float::from(2.0), float::from(20.0))
+    cel_shader.set_float(num_bands_loc, num_bands)
+
+    -- Spin light opposite to CAMERA_ORBITAL (0.5 rad/s), angled 45 degrees off vertical
+    t = float::from(penguray::time_now())
+    angle = -t * float::from(0.3)
+    light.position = rl::Vector3(float::from(math::sin(angle as double)) * float::from(5.0), float::from(5.0), float::from(math::cos(angle as double)) * float::from(5.0))
+
+    pengulights::update_light(cel_shader, light)
+    -- -----------------------------------------------------------------------------------
+
+    -- Draw
+    -- -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      -- ModelHandle shares its state, so a local mutable copy can switch the
+      -- material shader from inside the draw closure.
+      mut local_model = model
+      if outline_enabled
+        -- Outline pass: cull front faces, draw extruded back faces as silhouette
+        thickness = float::from(0.005)
+        outline_shader.set_float(outline_thickness_loc, thickness)
+
+        penguray::set_cull_face(penguray::CULL_FACE_FRONT)
+
+        local_model.set_shader(0, outline_shader)
+
+        local_model.draw(m, pengumath::Vector3Zero(), float::from(0.75), rl::WHITE)
+
+        if cel_enabled
+          local_model.set_shader(0, cel_shader)
+          -- Apply cel shader to model
+        else
+          local_model.reset_shader(0)
+          -- Apply default shader to model
+
+        penguray::set_cull_face(penguray::CULL_FACE_BACK)
+
+      local_model.draw(m, pengumath::Vector3Zero(), float::from(0.75), rl::WHITE)
+      m.draw_sphere_ex(light.position, float::from(0.2), 50, 50, rl::YELLOW)
+      -- Light position indicator
+      m.draw_grid(10, float::from(10.0))
+
+    camera.with(ref(frame), draw_scene)
+
+    mut cel_label = "OFF"
+    mut cel_color = rl::DARKGRAY
+    if cel_enabled
+      cel_label = "ON"
+      cel_color = rl::DARKGREEN
+    mut outline_label = "OFF"
+    mut outline_color = rl::DARKGRAY
+    if outline_enabled
+      outline_label = "ON"
+      outline_color = rl::DARKGREEN
+
+    frame.draw_fps(10, 10)
+    frame.draw_text("Cel: #{cel_label}  [Z]", 10, 65, 20, cel_color)
+    frame.draw_text("Outline: #{outline_label}  [C]", 10, 90, 20, outline_color)
+    frame.draw_text("Bands: #{num_bands.to_fixed(0)}  [Q/E]", 10, 115, 20, rl::DARKGRAY)
+    -- -----------------------------------------------------------------------------------

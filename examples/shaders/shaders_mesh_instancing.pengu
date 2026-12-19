@@ -1,0 +1,116 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - mesh instancing
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 3.7, last time updated with raylib 4.2
+--
+--   Example contributed by seanpringle (@seanpringle) and reviewed by Max (@moliad) and Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2020-2025 seanpringle (@seanpringle), Max (@moliad) and Ramon Santamaria (@raysan5)
+--
+-- ********************************************************************************************/
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengulights"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_INSTANCES = 10000
+const DEG2RAD = 0.017453292519943295
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - mesh instancing")
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(-125.0), float::from(125.0), float::from(-125.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Define mesh to be instanced
+  mesh = penguray::gen_mesh_cube(window, float::from(1.0), float::from(1.0), float::from(1.0))
+
+  -- Define transforms to be uploaded to GPU for instances
+  mut transforms: vector<rl::Matrix> = []
+
+  -- Translate and rotate cubes randomly
+  for _ in 0..<MAX_INSTANCES
+    translation = pengumath::MatrixTranslate(float::from(penguray::random_value(-50, 50)), float::from(penguray::random_value(-50, 50)), float::from(penguray::random_value(-50, 50)))
+    axis = pengumath::Vector3Normalize(rl::Vector3(float::from(penguray::random_value(0, 360)), float::from(penguray::random_value(0, 360)), float::from(penguray::random_value(0, 360))))
+    angle = float::from(penguray::random_value(0, 180)) * float::from(DEG2RAD)
+    rotation = pengumath::MatrixRotate(axis, angle)
+
+    transforms.push(pengumath::MatrixMultiply(rotation, translation))
+
+  -- Load lighting shader
+  shader = penguray::load_shader(window, "resources/shaders/glsl330/lighting_instancing.vs", "resources/shaders/glsl330/lighting.fs")
+  -- Get shader locations
+  shader.set_location_index(6, shader.location("mvp"))
+  shader.set_location_index(11, shader.location("viewPos"))
+
+  -- Set shader value: ambient light level
+  ambient_loc = shader.location("ambient")
+  shader.set_vec4(ambient_loc, rl::Vector4(float::from(0.2), float::from(0.2), float::from(0.2), float::from(1.0)))
+
+  -- Create one light
+  pengulights::create_light(0, pengulights::LIGHT_DIRECTIONAL, rl::Vector3(float::from(50.0), float::from(50.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::WHITE, shader)
+
+  -- NOTE: We are assigning the instancing shader to material.shader
+  -- to be used on mesh drawing with draw_mesh_instanced()
+  mut mat_instances = penguray::material_default(window)
+  mat_instances.set_shader(shader)
+  mat_instances.set_color(penguray::MATERIAL_MAP_ALBEDO, rl::RED)
+
+  -- Load default material (using raylib internal default shader) for non-instanced mesh drawing
+  -- WARNING: Default shader enables vertex color attribute BUT GenMeshCube() does not generate vertex colors, so,
+  -- when drawing the color attribute is disabled and a default color value is provided as input for the vertex attribute
+  mut mat_default = penguray::material_default(window)
+  mat_default.set_color(penguray::MATERIAL_MAP_ALBEDO, rl::BLUE)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    -- Update the light shader with the camera view position
+    shader.set_vec3(shader.location_index(11), camera.position())
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      -- Draw cube mesh with default material (BLUE)
+      penguray::draw_mesh(m, mesh, mat_default, pengumath::MatrixTranslate(float::from(-10.0), float::from(0.0), float::from(0.0)))
+
+      -- Draw meshes instanced using material containing instancing shader (RED + lighting),
+      -- transforms[] for the instances should be provided, they are dynamically
+      -- updated in GPU every frame, so we can animate the different mesh instances
+      penguray::draw_mesh_instanced(m, mesh, mat_instances, transforms)
+
+      -- Draw cube mesh with default material (BLUE)
+      penguray::draw_mesh(m, mesh, mat_default, pengumath::MatrixTranslate(float::from(10.0), float::from(0.0), float::from(0.0)))
+
+    camera.with(ref(frame), draw_scene)
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

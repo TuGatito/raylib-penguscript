@@ -250,6 +250,10 @@ combo_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, m
   unsafe
     gui::GuiComboBox(bounds, text, raw<int>(ref(active)))
 
+toggle_group = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut active: int) -> int
+  unsafe
+    gui::GuiToggleGroup(bounds, text, raw<int>(ref(active)))
+
 value_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut value: int, min: int, max: int, edit_mode: bool = false) -> int
   unsafe
     gui::GuiValueBox(bounds, text, raw<int>(ref(value)), min, max, edit_mode)

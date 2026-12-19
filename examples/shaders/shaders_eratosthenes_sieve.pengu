@@ -1,0 +1,84 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - eratosthenes sieve
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: Sieve of Eratosthenes, the earliest known (ancient Greek) prime number sieve
+--
+--       "Sift the twos and sift the threes,
+--        The Sieve of Eratosthenes.
+--        When the multiples sublime,
+--        the numbers that are left are prime."
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3)
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 4.0
+--
+--   Example contributed by ProfJski (@ProfJski) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 ProfJski (@ProfJski) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - eratosthenes sieve")
+
+  target = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  -- Load Eratosthenes shader (default vertex shader)
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/eratosthenes.fs")
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Nothing to do here, everything is happening in the shader
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Draw a rectangle to be used as shader canvas
+    -- NOTE: Rectangle uses font white character texture coordinates,
+    -- so the shader cannot be applied here directly because input vertexTexCoord
+    -- does not represent full screen coordinates
+    draw_canvas = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::BLACK)
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::BLACK)
+
+    target.with(ref(frame), draw_canvas)
+
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_postprocessed = (m: ref<penguray::FrameGuard>) -> void
+      source = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), -float::from(target.height()))
+      target.draw_rec(m, source, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_postprocessed)
+    ------------------------------------------------------------------------------------

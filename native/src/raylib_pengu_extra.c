@@ -1265,6 +1265,8 @@ void rp_material_release(uint64_t id) {
 typedef struct RpModelEntry {
     uint64_t id;
     Model model;
+    Shader *defaultShaders;
+    int defaultShaderCount;
 } RpModelEntry;
 
 static rp_mutex_t rp_model_mutex = RP_MUTEX_INITIALIZER;
@@ -1298,6 +1300,16 @@ uint64_t rp_model_register(Model model) {
     if (rp_model_next_id == 0) rp_model_next_id = 1;
     rp_models[rp_model_count].id = id;
     rp_models[rp_model_count].model = model;
+    rp_models[rp_model_count].defaultShaders = NULL;
+    rp_models[rp_model_count].defaultShaderCount = 0;
+    if (model.materials != NULL && model.materialCount > 0) {
+        Shader *copy = (Shader *)malloc((size_t)model.materialCount * sizeof(Shader));
+        if (copy != NULL) {
+            for (int i = 0; i < model.materialCount; i++) copy[i] = model.materials[i].shader;
+            rp_models[rp_model_count].defaultShaders = copy;
+            rp_models[rp_model_count].defaultShaderCount = model.materialCount;
+        }
+    }
     rp_model_count++;
     rp_mutex_unlock(&rp_model_mutex);
     return id;
@@ -1420,6 +1432,7 @@ void rp_model_release(uint64_t id) {
             }
             UnloadModel(entry->model);
         }
+        free(entry->defaultShaders);
         *entry = rp_models[rp_model_count - 1];
         rp_model_count--;
     }
@@ -2149,4 +2162,276 @@ void rp_u32_hex(uint32_t value, char *buffer, size_t bufferLen) {
     if (buffer == NULL || bufferLen == 0) return;
     snprintf(buffer, bufferLen, "%08X", value);
     buffer[bufferLen - 1] = '\0';
+}
+
+// ---------------------------------------------------------------------------
+// Shader locations, samplers, models and textures for shader examples
+// ---------------------------------------------------------------------------
+
+int rp_shader_set_location_array(Shader shader, int index, int loc) {
+    if (!IsShaderValid(shader) || shader.locs == NULL || index < 0 || index > 29) return 0;
+    shader.locs[index] = loc;
+    return 1;
+}
+
+int rp_shader_get_location_array(Shader shader, int index) {
+    if (!IsShaderValid(shader) || shader.locs == NULL || index < 0 || index > 29) return -1;
+    return shader.locs[index];
+}
+
+int rp_shader_set_array_ivec3(Shader shader, int locIndex, const int *values, int count) {
+    if (!IsShaderValid(shader) || locIndex < 0 || values == NULL || count <= 0) return 0;
+    SetShaderValueV(shader, locIndex, values, SHADER_UNIFORM_IVEC3, count);
+    return 1;
+}
+
+int rp_shader_set_sampler_unit(Shader shader, int locIndex, int textureUnit) {
+    if (!IsShaderValid(shader) || locIndex < 0) return 0;
+    SetShaderValue(shader, locIndex, &textureUnit, SHADER_UNIFORM_SAMPLER2D);
+    return 1;
+}
+
+int rp_texture_generate_mipmaps(Texture2D texture) {
+    if (!IsTextureValid(texture)) return 0;
+    GenTextureMipmaps(&texture);
+    return 1;
+}
+
+RenderTexture rp_depth_render_texture_load(int width, int height, int withColor) {
+    RenderTexture target = { 0 };
+    if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return target;
+    target.id = rlLoadFramebuffer();
+    if (target.id == 0) return target;
+    rlEnableFramebuffer(target.id);
+    if (withColor != 0) {
+        target.texture.id = rlLoadTexture(NULL, width, height, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
+        target.texture.width = width;
+        target.texture.height = height;
+        target.texture.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+        target.texture.mipmaps = 1;
+    }
+    target.depth.id = rlLoadTextureDepth(width, height, false);
+    target.depth.width = width;
+    target.depth.height = height;
+    target.depth.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    target.depth.mipmaps = 1;
+    // Keep the viewport dimensions available even when there is no color attachment.
+    target.texture.width = width;
+    target.texture.height = height;
+    int ok = target.depth.id != 0;
+    if (ok && withColor != 0 && target.texture.id == 0) ok = 0;
+    if (ok && withColor != 0) {
+        rlFramebufferAttach(target.id, target.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
+    }
+    if (ok) {
+        rlFramebufferAttach(target.id, target.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        if (!rlFramebufferComplete(target.id)) ok = 0;
+    }
+    rlDisableFramebuffer();
+    if (!ok) {
+        if (target.depth.id != 0) rlUnloadTexture(target.depth.id);
+        if (target.texture.id != 0) rlUnloadTexture(target.texture.id);
+        rlUnloadFramebuffer(target.id);
+        RenderTexture empty = { 0 };
+        return empty;
+    }
+    return target;
+}
+
+void rp_depth_render_texture_unload(RenderTexture target) {
+    if (target.id != 0) rlUnloadFramebuffer(target.id);
+    if (target.texture.id != 0) rlUnloadTexture(target.texture.id);
+    if (target.depth.id != 0) rlUnloadTexture(target.depth.id);
+}
+
+int rp_depth_render_texture_valid(RenderTexture target) {
+    return target.id != 0 && target.depth.id != 0;
+}
+
+int rp_image_draw_pixel_direct(uint64_t id, int x, int y, Color color) {
+    rp_mutex_lock(&rp_image_mutex);
+    RpImageEntry *entry = rp_image_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && IsImageValid(entry->image) && entry->image.data != NULL &&
+        x >= 0 && y >= 0 && x < entry->image.width && y < entry->image.height) {
+        ImageDrawPixel(&entry->image, x, y, color);
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_image_mutex);
+    return ok;
+}
+
+int rp_mesh_set_texcoords2(Mesh mesh, const Vector2 *coords, int count) {
+    if (mesh.vaoId == 0 || coords == NULL || count <= 0) return 0;
+    if (!rlEnableVertexArray(mesh.vaoId)) return 0;
+    unsigned int vbo = rlLoadVertexBuffer(coords, count * (int)sizeof(Vector2), true);
+    if (vbo == 0) {
+        rlDisableVertexArray();
+        return 0;
+    }
+    rlSetVertexAttribute(5, 2, RL_FLOAT, false, 0, 0);
+    rlEnableVertexAttribute(5);
+    rlDisableVertexArray();
+    return 1;
+}
+
+int rp_model_set_transform(uint64_t id, Matrix transform) {
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && IsModelValid(entry->model)) {
+        entry->model.transform = transform;
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_reset_shader(uint64_t id, int materialId) {
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.materials != NULL && entry->defaultShaders != NULL &&
+        materialId >= 0 && materialId < entry->model.materialCount && materialId < entry->defaultShaderCount) {
+        entry->model.materials[materialId].shader = entry->defaultShaders[materialId];
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_get_map_texture(uint64_t id, int materialId, int mapType) {
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL &&
+        entry->model.materials[materialId].maps[mapType].texture.id != 0) {
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+Texture2D rp_model_map_texture(uint64_t id, int materialId, int mapType) {
+    Texture2D none = { 0 };
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    Texture2D result = none;
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL) {
+        result = entry->model.materials[materialId].maps[mapType].texture;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return result;
+}
+
+float rp_model_map_value(uint64_t id, int materialId, int mapType) {
+    float result = 0.0f;
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL) {
+        result = entry->model.materials[materialId].maps[mapType].value;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return result;
+}
+
+Color rp_model_map_color(uint64_t id, int materialId, int mapType) {
+    Color result = { 0, 0, 0, 0 };
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL) {
+        result = entry->model.materials[materialId].maps[mapType].color;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return result;
+}
+
+int rp_model_set_map_filter(uint64_t id, int materialId, int mapType, int filter) {
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL &&
+        entry->model.materials[materialId].maps[mapType].texture.id != 0) {
+        SetTextureFilter(entry->model.materials[materialId].maps[mapType].texture, filter);
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_model_set_map_wrap(uint64_t id, int materialId, int mapType, int wrap) {
+    rp_mutex_lock(&rp_model_mutex);
+    RpModelEntry *entry = rp_model_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && entry->model.materials != NULL && materialId >= 0 && materialId < entry->model.materialCount &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->model.materials[materialId].maps != NULL &&
+        entry->model.materials[materialId].maps[mapType].texture.id != 0) {
+        SetTextureWrap(entry->model.materials[materialId].maps[mapType].texture, wrap);
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_model_mutex);
+    return ok;
+}
+
+int rp_material_get_texture(uint64_t id, int mapType) {
+    rp_mutex_lock(&rp_material_mutex);
+    RpMaterialEntry *entry = rp_material_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && IsMaterialValid(entry->material) && entry->material.maps != NULL &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->material.maps[mapType].texture.id != 0) {
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_material_mutex);
+    return ok;
+}
+
+Texture2D rp_material_map_texture(uint64_t id, int mapType) {
+    Texture2D none = { 0 };
+    rp_mutex_lock(&rp_material_mutex);
+    RpMaterialEntry *entry = rp_material_find_locked(id);
+    Texture2D result = none;
+    if (entry != NULL && IsMaterialValid(entry->material) && entry->material.maps != NULL &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT) {
+        result = entry->material.maps[mapType].texture;
+    }
+    rp_mutex_unlock(&rp_material_mutex);
+    return result;
+}
+
+int rp_material_set_map_filter(uint64_t id, int mapType, int filter) {
+    rp_mutex_lock(&rp_material_mutex);
+    RpMaterialEntry *entry = rp_material_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && IsMaterialValid(entry->material) && entry->material.maps != NULL &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->material.maps[mapType].texture.id != 0) {
+        SetTextureFilter(entry->material.maps[mapType].texture, filter);
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_material_mutex);
+    return ok;
+}
+
+int rp_material_set_map_wrap(uint64_t id, int mapType, int wrap) {
+    rp_mutex_lock(&rp_material_mutex);
+    RpMaterialEntry *entry = rp_material_find_locked(id);
+    int ok = 0;
+    if (entry != NULL && IsMaterialValid(entry->material) && entry->material.maps != NULL &&
+        mapType >= 0 && mapType < RP_MATERIAL_MAP_COUNT && entry->material.maps[mapType].texture.id != 0) {
+        SetTextureWrap(entry->material.maps[mapType].texture, wrap);
+        ok = 1;
+    }
+    rp_mutex_unlock(&rp_material_mutex);
+    return ok;
+}
+
+Camera3D rp_camera_orbit(Camera3D camera, float angle) {
+    Vector3 relative = Vector3Subtract(camera.position, camera.target);
+    relative = Vector3RotateByAxisAngle(relative, (Vector3){ 0.0f, 1.0f, 0.0f }, angle);
+    camera.position = Vector3Add(camera.target, relative);
+    return camera;
 }

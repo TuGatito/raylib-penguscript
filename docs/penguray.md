@@ -482,6 +482,47 @@ Utilidades puras de texto (sin `unsafe`): `text_to_upper`, `text_to_lower`,
 interpolación de PenguScript o `std/format`; `rl::TextFormat` no está envuelto
 porque es variádico en C.
 
+## Shaders, render targets y modelos ampliados
+
+`ShaderHandle` añade `set_location_index(indice, loc)` y
+`location_index(indice)` para las entradas de `shader.locs[]` (por ejemplo
+`rl::SHADER_LOC_MAP_ALBEDO`), `set_sampler(loc, unidad)` para enlazar samplers
+en unidades concretas, `set_ivec3_array(loc, valores)` para arrays de enteros
+tripletes (`palette_switch`) y `set_depth_texture(loc, objetivo)` para enlazar
+la textura de profundidad de un `DepthRenderTextureHandle`. Las funciones
+`set_cull_face(CULL_FACE_FRONT | CULL_FACE_BACK)`, `enable_depth_test()`,
+`disable_depth_test()`, `default_shader_id()` y `file_mod_time(ruta)`
+completan el control de caras, la prueba de profundidad manual, la detección
+del shader por defecto y la recarga de shaders.
+
+`penguray::depth_render_texture(ventana, ancho, alto, con_color = true)` crea
+un framebuffer con textura de profundidad (y color RGBA8 opcional). Su
+`DepthRenderTextureHandle` ofrece `is_valid`, `width`, `height`, `has_color`,
+`with(ref<marco>, dibujar)`, `draw_color`, `draw_color_rec`, `draw_depth`,
+`draw_depth_rec`, `draw_depth_pro`, `set_filter` y `generate_mipmaps`. Los
+métodos `draw_depth*` dibujan solo la textura de profundidad; para usarla como
+sampler se pasa al shader con `set_depth_texture`.
+
+`RenderTextureHandle` añade `generate_mipmaps()` y
+`update_rec_from_image(ref<marco>, recorte, imagen, src_x, src_y)`. `ImageHandle`
+incorpora `mut draw_pixel(x, y, color)` para mutar la imagen en sitio y
+`MeshHandle.mut set_texcoords2(vector<rl::Vector2>)` para subir el atributo de
+coordenadas de luz usado por `lightmap_rendering`.
+
+`MaterialHandle` y `ModelHandle` amplían sus getters/ajustes de mapas:
+`has_map_texture`, `map_texture`/`get_map_texture`, `map_value`, `map_color`,
+`set_map_filter` y `set_map_wrap`. `ModelHandle` añade
+`mut set_transform(Matriz)`, `mut reset_shader(material)` y la fábrica
+`model_from_torus(ventana, radio, segmentos_anillo, lados)`. `FrameGuard`
+añade `draw_cube_v`, `draw_cube_wires_v` y `draw_sphere_ex` para dibujar cajas
+y esferas con vector de posición y tamaño.
+
+Para luces direccionales, puntuales o focos se usa `src/pengulights.pengu`
+(ver `docs/pengulights.md`). `CameraRig.mut orbit(angulo)` rota la cámara
+alrededor de su objetivo en el eje Y, como sustituto seguro de
+`UpdateCamera(..., CAMERA_ORBITAL)`. `Window.key_pressed_repeat(tecla)` expone
+la repetición de teclado.
+
 ## Límites
 
 La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,

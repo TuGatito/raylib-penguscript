@@ -1,0 +1,136 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - raymarching rendering
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 for shaders support and only #version 330
+--         is currently supported. OpenGL ES 2.0 platforms are not supported at the moment
+--
+--   Example originally created with raylib 2.0, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+const FLAG_WINDOW_RESIZABLE: uint32_t = 4
+
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+
+-- Adaptation: UpdateCamera(CAMERA_FIRST_PERSON) is replaced by CameraRig
+-- yaw/pitch and movement operations from the safe API.
+update_first_person = ( mut camera: pengucam::CameraRig, window: ref<penguray::Window>, delta: float) -> void
+  mouse_delta = window.mouse_delta()
+  move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+
+  -- Camera rotation
+  if window.key_down(rl::KeyboardKey::KEY_DOWN)
+    camera.pitch(-rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_UP)
+    camera.pitch(rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+    camera.yaw(-rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT)
+    camera.yaw(rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_Q)
+    camera.roll(-rotation_speed)
+  if window.key_down(rl::KeyboardKey::KEY_E)
+    camera.roll(rotation_speed)
+
+  -- Mouse support
+  camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), false)
+  camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), true, false, false)
+
+  -- Keyboard movement
+  if window.key_down(rl::KeyboardKey::KEY_W)
+    camera.move_forward(move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_A)
+    camera.move_right(-move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_S)
+    camera.move_forward(-move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_D)
+    camera.move_right(move_speed, true)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - raymarching rendering", FLAG_WINDOW_RESIZABLE)
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(2.5), float::from(2.5), float::from(3.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.7)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(65.0), 0)
+
+  -- Load raymarching shader (default vertex shader)
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/raymarching.fs")
+
+  -- Get shader locations for required uniforms
+  view_eye_loc = shader.location("viewEye")
+  view_center_loc = shader.location("viewCenter")
+  run_time_loc = shader.location("runTime")
+  resolution_loc = shader.location("resolution")
+
+  mut resolution = rl::Vector2(float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+  shader.set_vec2(resolution_loc, resolution)
+
+  mut run_time = float::from(0.0)
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    update_first_person( mut camera, ref(window), delta)
+
+    camera_pos = camera.position()
+    camera_target = camera.target()
+
+    run_time += delta
+
+    -- Set shader required uniform values
+    shader.set_vec3(view_eye_loc, camera_pos)
+    shader.set_vec3(view_center_loc, camera_target)
+    shader.set_float(run_time_loc, run_time)
+
+    -- Check if screen is resized
+    if window.is_resized()
+      resolution = rl::Vector2(float::from(window.width()), float::from(window.height()))
+      shader.set_vec2(resolution_loc, resolution)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- We only draw a white full-screen rectangle;
+    -- frame is generated in shader using raymarching
+    draw_raymarch = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(window.width()), float::from(window.height())), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_raymarch)
+
+    frame.draw_text("(c) Raymarching shader by Iñigo Quilez. MIT License.", window.width() - 280, window.height() - 20, 10, rl::BLACK)
+    ------------------------------------------------------------------------------------

@@ -1,0 +1,116 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - palette switch
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3), to test this example
+--         on OpenGL ES 2.0 platforms (Android, Raspberry Pi, HTML5), use #version 100 shaders
+--         raylib comes with shaders ready for both versions, check raylib/shaders install folder
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 3.7
+--
+--   Example contributed by Marco Lizza (@MarcoLizza) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Marco Lizza (@MarcoLizza) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+const MAX_PALETTES = 3
+const COLORS_PER_PALETTE = 8
+const VALUES_PER_COLOR = 3
+
+-- Global Variables Definition
+const PALETTES: vector<vector<int>> = [
+-- 3-BIT RGB
+[0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255],
+-- AMMO-8 (GameBoy-like)
+[4, 12, 6, 17, 35, 24, 30, 58, 41, 48, 93, 66, 77, 128, 97, 137, 162, 87, 190, 220, 127, 238, 255, 204],
+-- RKBV (2-strip film)
+[21, 25, 26, 138, 76, 88, 217, 98, 117, 230, 184, 193, 69, 107, 115, 75, 151, 166, 165, 189, 194, 255, 245, 247]]
+
+const PALETTE_TEXT: vector<string> = ["3-BIT RGB", "AMMO-8 (GameBoy-like)", "RKBV (2-strip film)"]
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - palette switch")
+
+  -- Load shader to be used on some parts drawing
+  -- NOTE: Defining 0 (NULL) for vertex shader forces usage of internal default vertex shader
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/palette_switch.fs")
+
+  -- Get variable (uniform) location on the shader to connect with the program
+  -- NOTE: If uniform variable could not be found in the shader, function returns -1
+  mut palette_loc = -1
+  if shader.is_valid()
+    palette_loc = shader.location("palette")
+
+  mut current_palette = 0
+  line_height = SCREEN_HEIGHT / COLORS_PER_PALETTE
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      current_palette += 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      current_palette -= 1
+
+    if current_palette >= MAX_PALETTES
+      current_palette = 0
+    else if current_palette < 0
+      current_palette = MAX_PALETTES - 1
+
+    -- Send palette data to the shader to be used on drawing
+    -- NOTE: We are sending RGB triplets without the alpha channel
+    if palette_loc >= 0
+      shader.set_ivec3_array(palette_loc, PALETTES[current_palette])
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_palette = (m: ref<penguray::FrameGuard>) -> void
+      for i in 0..<COLORS_PER_PALETTE
+        -- Draw horizontal screen-wide rectangles with increasing "palette index"
+        -- The used palette index is encoded in the RGB components of the pixel
+        color = rl::Color(uint8_t::from(i), uint8_t::from(i), uint8_t::from(i), 255)
+        m.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(line_height * i), float::from(window.width()), float::from(line_height)), color)
+
+    if shader.is_valid()
+      penguray::with_shader(ref(frame), shader, draw_palette)
+    else
+      draw_palette(ref(frame))
+
+    frame.draw_text("< >", 10, 10, 30, rl::DARKBLUE)
+    frame.draw_text("CURRENT PALETTE:", 60, 15, 20, rl::RAYWHITE)
+    frame.draw_text(PALETTE_TEXT[current_palette], 300, 15, 20, rl::RED)
+
+    frame.draw_fps(700, 15)
+    ----------------------------------------------------------------------------------

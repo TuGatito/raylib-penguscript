@@ -1,0 +1,71 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - texture rendering
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.0, last time updated with raylib 3.7
+--
+--   Example contributed by Michał Ciesielski (@ciessielski) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Michał Ciesielski (@ciessielski) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - texture rendering")
+
+  im_blank = penguray::gen_image_color(1024, 1024, rl::BLANK)
+  texture = penguray::texture_from_image(window, im_blank)
+  -- Blank texture to fill on shader
+
+  -- NOTE: Using GLSL 330 shader version, on OpenGL ES 2.0 use GLSL 100 shader version
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/cubes_panning.fs")
+
+  mut time = float::from(0.0)
+  time_loc = shader.location("uTime")
+  shader.set_float(time_loc, time)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    time = float::from(penguray::time_now())
+    shader.set_float(time_loc, time)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Enable our custom shader for next shapes/textures drawings
+    draw_background = (m: ref<penguray::FrameGuard>) -> void
+      texture.draw(m, 0, 0, rl::WHITE)
+      -- Drawing BLANK texture, all rendering happens on shader
+
+    penguray::with_shader(ref(frame), shader, draw_background)
+
+    frame.draw_text("BACKGROUND is PAINTED and ANIMATED on SHADER!", 10, 10, 20, rl::MAROON)
+    ------------------------------------------------------------------------------------

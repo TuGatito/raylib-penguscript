@@ -1,0 +1,121 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - hybrid rendering
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 4.2
+--
+--   Example contributed by Buğra Alptekin Sarı (@BugraAlptekinSari) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2022-2025 Buğra Alptekin Sarı (@BugraAlptekinSari)
+--
+-- ********************************************************************************************
+
+-- Safe adaptation: the custom writable depth target uses DepthRenderTextureHandle
+-- and the safe enable_depth_test() wrapper preserves manual depth-test control.
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const DEG2RAD = 0.017453292519943295
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -- ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - hybrid rendering")
+
+  -- This Shader calculates pixel depth and color using raymarch
+  shdr_raymarch = penguray::load_shader_fragment(window, "resources/shaders/glsl330/hybrid_raymarch.fs")
+
+  -- This Shader is a standard rasterization fragment shader with the addition of depth writing
+  -- You are required to write depth for all shaders if one shader does it
+  shdr_raster = penguray::load_shader_fragment(window, "resources/shaders/glsl330/hybrid_raster.fs")
+
+  -- Shader locations used to store camera values
+  march_cam_pos_loc = shdr_raymarch.location("camPos")
+  march_cam_dir_loc = shdr_raymarch.location("camDir")
+  march_screen_center_loc = shdr_raymarch.location("screenCenter")
+
+  -- Transfer screenCenter position to shader. Which is used to calculate ray direction
+  screen_center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  shdr_raymarch.set_vec2(march_screen_center_loc, screen_center)
+
+  -- Use Customized function to create writable depth texture buffer
+  target = penguray::depth_render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT, true)
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(0.5), float::from(1.0), float::from(1.5)), rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Camera FOV is pre-calculated in the camera distance
+  cam_dist = float::from(1.0) / float::from(math::tan((camera.fovy() * float::from(0.5) * float::from(DEG2RAD)) as double))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  -- ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -- -----------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    -- Update Camera Position in the ray march shader
+    shdr_raymarch.set_vec3(march_cam_pos_loc, camera.position())
+
+    -- Update Camera Looking Vector. Vector length determines FOV
+    cam_dir = pengumath::Vector3Scale(pengumath::Vector3Normalize(pengumath::Vector3Subtract(camera.target(), camera.position())), cam_dist)
+    shdr_raymarch.set_vec3(march_cam_dir_loc, cam_dir)
+    -- -----------------------------------------------------------------------------------
+
+    -- Draw
+    -- -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Draw into our custom render texture (framebuffer)
+    draw_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::WHITE)
+
+      -- Raymarch Scene
+      penguray::enable_depth_test()
+      draw_raymarch = (f: ref<penguray::FrameGuard>) -> void
+        f.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::WHITE)
+
+      penguray::with_shader(m, shdr_raymarch, draw_raymarch)
+
+      -- Rasterize Scene
+      draw_3d = (f: ref<penguray::FrameGuard>) -> void
+        draw_raster = (s: ref<penguray::FrameGuard>) -> void
+          cube_size = rl::Vector3(float::from(1.0), float::from(1.0), float::from(1.0))
+          s.draw_cube_wires_v(rl::Vector3(float::from(0.0), float::from(0.5), float::from(1.0)), cube_size, rl::RED)
+          s.draw_cube_v(rl::Vector3(float::from(0.0), float::from(0.5), float::from(1.0)), cube_size, rl::PURPLE)
+          s.draw_cube_wires_v(rl::Vector3(float::from(0.0), float::from(0.5), float::from(-1.0)), cube_size, rl::DARKGREEN)
+          s.draw_cube_v(rl::Vector3(float::from(0.0), float::from(0.5), float::from(-1.0)), cube_size, rl::YELLOW)
+          s.draw_grid(10, float::from(1.0))
+
+        penguray::with_shader(f, shdr_raster, draw_raster)
+
+      camera.with(m, draw_3d)
+
+    target.with(ref(frame), draw_target)
+
+    -- Draw into screen our custom render texture
+    frame.clear_background(rl::RAYWHITE)
+
+    target.draw_color(ref(frame), 0, 0, rl::WHITE)
+
+    frame.draw_fps(10, 10)
+    -- -----------------------------------------------------------------------------------

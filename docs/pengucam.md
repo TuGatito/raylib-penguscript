@@ -129,6 +129,10 @@ main = -> void
     camara.with(ref(marco), dibujar)
 ~~~
 
+`CameraRig` también ofrece `mut orbit(angulo)`, que rota la posición de la
+cámara alrededor de su objetivo en el eje Y con la misma idea que
+`UpdateCamera(..., CAMERA_ORBITAL)`.
+
 ## Por qué `CameraRig` y no `Camera`
 
 Raylib define `echo Camera = Camera3D`. El compilador de PenguScript reduce los

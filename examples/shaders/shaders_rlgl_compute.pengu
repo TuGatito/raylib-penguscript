@@ -1,0 +1,146 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - rlgl compute
+--
+--   WARNING: This example requires raylib compiled with OpenGL 4.3 version for
+--         compute shaders support, shaders used in this example are #version 430
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 4.0, last time updated with raylib 4.0
+--
+--   Example contributed by Teddy Astie (@tsnake41) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Teddy Astie (@tsnake41)
+--
+-- *******************************************************************************************
+
+-- Safe adaptation: Game of Life runs on the CPU and is uploaded to a texture
+-- each frame, avoiding low-level compute shader and SSBO calls while preserving the
+-- same mouse brush controls and visuals.
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const GRID_WIDTH = 128
+const GRID_HEIGHT = 128
+const CELL_SIZE = 6
+const SCREEN_WIDTH = 768
+const SCREEN_HEIGHT = 768
+
+cell_index = (x: int, y: int) -> int
+  y * GRID_WIDTH + x
+
+cell_at = (cells: vector<int>, x: int, y: int) -> int
+  if x < 0 or y < 0 or x >= GRID_WIDTH or y >= GRID_HEIGHT
+    return 0
+  cells[y * GRID_WIDTH + x]
+
+paint_brush = ( mut cells: vector<int>, center_x: int, center_y: int, brush_size: int, value: int) -> void
+  half = brush_size / 2
+  mut y = center_y - half
+  while y < center_y - half + brush_size
+    mut x = center_x - half
+    while x < center_x - half + brush_size
+      if x >= 0 and y >= 0 and x < GRID_WIDTH and y < GRID_HEIGHT
+        cells[cell_index(x, y)] = value
+      x += 1
+    y += 1
+
+step_simulation = ( mut cells: vector<int>) -> void
+  mut next: vector<int> = []
+  next.resize(size_t::from(GRID_WIDTH * GRID_HEIGHT))
+  mut y = 0
+  while y < GRID_HEIGHT
+    mut x = 0
+    while x < GRID_WIDTH
+      neighbors = cell_at(cells, x - 1, y - 1) + cell_at(cells, x, y - 1) + cell_at(cells, x + 1, y - 1) + cell_at(cells, x - 1, y) + cell_at(cells, x + 1, y) + cell_at(cells, x - 1, y + 1) + cell_at(cells, x, y + 1) + cell_at(cells, x + 1, y + 1)
+      alive = cells[cell_index(x, y)] != 0
+      if alive and(neighbors == 2 or neighbors == 3)
+        next[cell_index(x, y)] = 1
+      else if not alive and neighbors == 3
+        next[cell_index(x, y)] = 1
+      x += 1
+    y += 1
+  mut i = 0
+  while i < GRID_WIDTH * GRID_HEIGHT
+    cells[i] = next[i]
+    i += 1
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - rlgl compute")
+  window.set_target_fps(0)
+
+  mut cells: vector<int> = []
+  cells.resize(size_t::from(GRID_WIDTH * GRID_HEIGHT))
+  mut brush_size = 4
+
+  -- Seed a simple glider so the simulation is visible immediately.
+  cells[cell_index(10, 10)] = 1
+  cells[cell_index(11, 11)] = 1
+  cells[cell_index(12, 10)] = 1
+  cells[cell_index(12, 11)] = 1
+  cells[cell_index(12, 9)] = 1
+
+  mut canvas = penguray::gen_image_color(GRID_WIDTH, GRID_HEIGHT, rl::BLACK)
+  mut texture = penguray::texture_from_image(window, canvas)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    brush_size += int::from(window.mouse_wheel())
+    if brush_size < 1
+      brush_size = 1
+    if brush_size > 32
+      brush_size = 32
+
+    mouse_cell_x = window.mouse_x() / CELL_SIZE
+    mouse_cell_y = window.mouse_y() / CELL_SIZE
+    mut painting = false
+    if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      paint_brush( mut cells, mouse_cell_x, mouse_cell_y, brush_size, 1)
+      painting = true
+    else if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+      paint_brush( mut cells, mouse_cell_x, mouse_cell_y, brush_size, 0)
+      painting = true
+
+    if not painting
+      step_simulation( mut cells)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::BLANK)
+
+    mut y = 0
+    while y < GRID_HEIGHT
+      mut x = 0
+      while x < GRID_WIDTH
+        mut color = rl::BLACK
+        if cells[cell_index(x, y)] != 0
+          color = rl::WHITE
+        canvas.draw_pixel(x, y, color)
+        x += 1
+      y += 1
+    texture.update_from_image(ref(frame), canvas)
+
+    texture.draw_pro(ref(frame), rl::Rectangle(float::from(0.0), float::from(0.0), float::from(GRID_WIDTH), float::from(GRID_HEIGHT)), rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+
+    draw_brush = rl::Rectangle(float::from(window.mouse_x() - brush_size * CELL_SIZE / 2), float::from(window.mouse_y() - brush_size * CELL_SIZE / 2), float::from(brush_size * CELL_SIZE), float::from(brush_size * CELL_SIZE))
+    frame.draw_rectangle_lines(draw_brush, float::from(1.0), rl::RED)
+    frame.draw_text("Use Mouse wheel to increase/decrease brush size", 10, 10, 20, rl::WHITE)
+    frame.draw_fps(window.render_width() - 100, 10)
+    ------------------------------------------------------------------------------------

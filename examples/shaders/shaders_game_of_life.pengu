@@ -1,0 +1,264 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - game of life
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Jordi Santonja (@JordSant) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jordi Santonja (@JordSant)
+--
+-- *******************************************************************************************
+
+-- Safe adaptation: RenderTextureHandle does not expose its texture handle for
+-- image_from_texture(), so DRAW mode paints directly into the current world
+-- render texture using a 1x1 ImageHandle instead of copying a viewport image.
+-- Left mouse button paints live cells and right mouse button erases cells;
+-- presets and texture updates run inside the active frame guard. The two
+-- 2048x2048 render textures, evolution shader, GUI and controls are kept.
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MENU_WIDTH = 100
+const WINDOW_WIDTH = SCREEN_WIDTH - MENU_WIDTH
+const WINDOW_HEIGHT = SCREEN_HEIGHT
+
+const WORLD_WIDTH = 2048
+const WORLD_HEIGHT = 2048
+const RANDOM_TILES = 8
+const GLSL_VERSION = 330
+
+const MODE_RUN = 0
+const MODE_PAUSE = 1
+const MODE_DRAW = 2
+
+const PRESET_NAMES: vector<string> = ["Glider", "R-pentomino", "Acorn", "Spaceships", "Still lifes", "Oscillators", "Puffer train", "Glider Gun", "Breeder", "Random"]
+const PRESET_FILES: vector<string> = ["resources/game_of_life/glider.png", "resources/game_of_life/r_pentomino.png", "resources/game_of_life/acorn.png", "resources/game_of_life/spaceships.png", "resources/game_of_life/still_lifes.png", "resources/game_of_life/oscillators.png", "resources/game_of_life/puffer_train.png", "resources/game_of_life/glider_gun.png", "resources/game_of_life/breeder.png", ""]
+const PRESET_POSITION_X: vector<float> = [float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.1), float::from(0.5), float::from(0.5), float::from(0.1), float::from(0.2), float::from(0.1), float::from(0.5)]
+const PRESET_POSITION_Y: vector<float> = [float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.5), float::from(0.2), float::from(0.5), float::from(0.5)]
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - game of life")
+
+  -- Load shader
+  shdr_game_of_life = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/game_of_life.fs")
+
+  -- Set shader uniform size of the world
+  mut resolution_loc = -1
+  if shdr_game_of_life.is_valid()
+    resolution_loc = shdr_game_of_life.location("resolution")
+    if resolution_loc >= 0
+      shdr_game_of_life.set_vec2(resolution_loc, rl::Vector2(float::from(WORLD_WIDTH), float::from(WORLD_HEIGHT)))
+
+  -- Define two textures: the current world and the previous world
+  rt_world1 = penguray::render_texture(window, WORLD_WIDTH, WORLD_HEIGHT)
+  rt_world2 = penguray::render_texture(window, WORLD_WIDTH, WORLD_HEIGHT)
+
+  -- Handles to the two textures, to be swapped
+  mut rt_world_current = rt_world2
+  mut rt_world_previous = rt_world1
+
+  -- Image used as a one-pixel brush in DRAW mode
+  mut brush_image = penguray::gen_image_color(1, 1, rl::BLACK)
+
+  mut zoom = 1
+  mut offset_x = float::from(WORLD_WIDTH - WINDOW_WIDTH) / float::from(2.0)
+  mut offset_y = float::from(WORLD_HEIGHT - WINDOW_HEIGHT) / float::from(2.0)
+  mut frames_per_step = 1
+  mut frame_counter = 0
+
+  mut preset = -1
+  mut mode = MODE_RUN
+  mut button_zoom_in = false
+  mut button_zoom_out = false
+  mut button_faster = false
+  mut button_slower = false
+  mut previous_mouse_position = rl::Vector2(float::from(0.0), float::from(0.0))
+  mut initialized = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    frame = window.begin_frame()
+
+    if not initialized
+      clear_world = (m: ref<penguray::FrameGuard>) -> void
+        m.clear_background(rl::RAYWHITE)
+      rt_world_current.with(ref(frame), clear_world)
+      im_pentomino = penguray::load_image("resources/game_of_life/r_pentomino.png")
+      pentomino_destination = rl::Rectangle(float::from(WORLD_WIDTH / 2), float::from(WORLD_HEIGHT / 2), float::from(im_pentomino.width()), float::from(im_pentomino.height()))
+      rt_world_current.update_rec_from_image(ref(frame), pentomino_destination, im_pentomino)
+      initialized = true
+
+    -- Update
+    ----------------------------------------------------------------------------------
+    frame_counter += 1
+
+    -- Change zoom: both by buttons or by mouse wheel
+    mouse_wheel_move = window.mouse_wheel()
+    if button_zoom_in or(button_zoom_out and zoom > 1) or(mouse_wheel_move != float::from(0.0))
+      center_x = offset_x + (float::from(WINDOW_WIDTH) / float::from(2.0)) / float::from(zoom)
+      center_y = offset_y + (float::from(WINDOW_HEIGHT) / float::from(2.0)) / float::from(zoom)
+      if button_zoom_in or mouse_wheel_move > float::from(0.0)
+        zoom *= 2
+      if(button_zoom_out or mouse_wheel_move < float::from(0.0)) and zoom > 1
+        zoom /= 2
+      offset_x = center_x - (float::from(WINDOW_WIDTH) / float::from(2.0)) / float::from(zoom)
+      offset_y = center_y - (float::from(WINDOW_HEIGHT) / float::from(2.0)) / float::from(zoom)
+
+    -- Change speed: number of frames per step
+    if button_faster and frames_per_step > 1
+      frames_per_step -= 1
+    if button_slower
+      frames_per_step += 1
+
+    -- Mouse management
+    if mode == MODE_RUN or mode == MODE_PAUSE
+      mouse_position = window.mouse_position()
+      if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT) and mouse_position.x < float::from(WINDOW_WIDTH)
+        offset_x -= (mouse_position.x - previous_mouse_position.x) / float::from(zoom)
+        offset_y -= (mouse_position.y - previous_mouse_position.y) / float::from(zoom)
+      previous_mouse_position = mouse_position
+    else
+      -- MODE_DRAW
+      offset_decimal_x = offset_x - float::floor(offset_x)
+      offset_decimal_y = offset_y - float::floor(offset_y)
+      mut size_in_world_x = int::from(float::ceil((float::from(WINDOW_WIDTH) + offset_decimal_x * float::from(zoom)) / float::from(zoom)))
+      mut size_in_world_y = int::from(float::ceil((float::from(WINDOW_HEIGHT) + offset_decimal_y * float::from(zoom)) / float::from(zoom)))
+      if offset_x + float::from(size_in_world_x) >= float::from(WORLD_WIDTH)
+        size_in_world_x = WORLD_WIDTH - int::from(float::floor(offset_x))
+      if offset_y + float::from(size_in_world_y) >= float::from(WORLD_HEIGHT)
+        size_in_world_y = WORLD_HEIGHT - int::from(float::floor(offset_y))
+
+      mouse_position = window.mouse_position()
+      if mouse_position.x < float::from(WINDOW_WIDTH) and(mode == MODE_DRAW) and(window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT) or window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT))
+        mut mouse_x = int::from((mouse_position.x + offset_decimal_x * float::from(zoom)) / float::from(zoom))
+        mut mouse_y = int::from((mouse_position.y + offset_decimal_y * float::from(zoom)) / float::from(zoom))
+        if mouse_x >= size_in_world_x
+          mouse_x = size_in_world_x - 1
+        if mouse_y >= size_in_world_y
+          mouse_y = size_in_world_y - 1
+        world_x = int::from(float::floor(offset_x)) + mouse_x
+        world_y = int::from(float::floor(offset_y)) + mouse_y
+        if world_x >= 0 and world_y >= 0 and world_x < WORLD_WIDTH and world_y < WORLD_HEIGHT
+          mut paint_color = rl::RAYWHITE
+          if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+            paint_color = rl::BLACK
+          brush_image.draw_pixel(0, 0, paint_color)
+          brush_destination = rl::Rectangle(float::from(world_x), float::from(world_y), float::from(1.0), float::from(1.0))
+          rt_world_current.update_rec_from_image(ref(frame), brush_destination, brush_image)
+
+    -- Load selected preset
+    if preset >= 0
+      if preset < PRESET_NAMES.size() - 1
+        pattern = penguray::load_image(PRESET_FILES[preset])
+        clear_preset_world = (m: ref<penguray::FrameGuard>) -> void
+          m.clear_background(rl::RAYWHITE)
+        rt_world_current.with(ref(frame), clear_preset_world)
+        pattern_destination = rl::Rectangle(float::from(WORLD_WIDTH) * PRESET_POSITION_X[preset] - float::from(pattern.width()) / float::from(2.0), float::from(WORLD_HEIGHT) * PRESET_POSITION_Y[preset] - float::from(pattern.height()) / float::from(2.0), float::from(pattern.width()), float::from(pattern.height()))
+        rt_world_current.update_rec_from_image(ref(frame), pattern_destination, pattern)
+      else
+        -- Last preset: random values
+        pattern_width = WORLD_WIDTH / RANDOM_TILES
+        pattern_height = WORLD_HEIGHT / RANDOM_TILES
+        mut random_pattern = penguray::gen_image_color(pattern_width, pattern_height, rl::RAYWHITE)
+        for i in 0..<RANDOM_TILES
+          for j in 0..<RANDOM_TILES
+            random_pattern.clear(rl::RAYWHITE)
+            for x in 0..<pattern_width
+              for y in 0..<pattern_height
+                if penguray::random_value(0, 100) < 15
+                  random_pattern.draw_pixel(x, y, rl::BLACK)
+            random_destination = rl::Rectangle(float::from(pattern_width * i), float::from(pattern_height * j), float::from(pattern_width), float::from(pattern_height))
+            rt_world_current.update_rec_from_image(ref(frame), random_destination, random_pattern)
+
+      mode = MODE_PAUSE
+      offset_x = float::from(WORLD_WIDTH) * PRESET_POSITION_X[preset] - float::from(WINDOW_WIDTH) / float::from(zoom) / float::from(2.0)
+      offset_y = float::from(WORLD_HEIGHT) * PRESET_POSITION_Y[preset] - float::from(WINDOW_HEIGHT) / float::from(zoom) / float::from(2.0)
+      preset = -1
+
+    -- Check window draw inside world limits
+    if offset_x < float::from(0.0)
+      offset_x = float::from(0.0)
+    if offset_y < float::from(0.0)
+      offset_y = float::from(0.0)
+    if offset_x > float::from(WORLD_WIDTH) - float::from(WINDOW_WIDTH) / float::from(zoom)
+      offset_x = float::from(WORLD_WIDTH) - float::from(WINDOW_WIDTH) / float::from(zoom)
+    if offset_y > float::from(WORLD_HEIGHT) - float::from(WINDOW_HEIGHT) / float::from(zoom)
+      offset_y = float::from(WORLD_HEIGHT) - float::from(WINDOW_HEIGHT) / float::from(zoom)
+
+    -- Rectangles for drawing texture portion to screen
+    texture_source_to_screen = rl::Rectangle(offset_x, offset_y, float::from(WINDOW_WIDTH) / float::from(zoom), float::from(WINDOW_HEIGHT) / float::from(zoom))
+
+    -- Draw to texture
+    ----------------------------------------------------------------------------------
+    if mode == MODE_RUN and(frame_counter % frames_per_step) == 0
+      -- Swap worlds
+      temp_world = rt_world_current
+      rt_world_current = rt_world_previous
+      rt_world_previous = temp_world
+
+      -- Draw to texture
+      world_source = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(WORLD_WIDTH), float::from(-WORLD_HEIGHT))
+      world_destination = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(WORLD_WIDTH), float::from(WORLD_HEIGHT))
+      draw_evolution = (m: ref<penguray::FrameGuard>) -> void
+        draw_step = (s: ref<penguray::FrameGuard>) -> void
+          rt_world_previous.draw_pro(s, world_source, world_destination, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::RAYWHITE)
+        penguray::with_shader(m, shdr_game_of_life, draw_step)
+      rt_world_current.with(ref(frame), draw_evolution)
+
+    -- Draw to screen
+    ----------------------------------------------------------------------------------
+    texture_on_screen = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(WINDOW_WIDTH), float::from(WINDOW_HEIGHT))
+    rt_world_current.draw_pro(ref(frame), texture_source_to_screen, texture_on_screen, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+
+    frame.draw_line(rl::Vector2(float::from(WINDOW_WIDTH), float::from(0.0)), rl::Vector2(float::from(WINDOW_WIDTH), float::from(SCREEN_HEIGHT)), rl::Color(218, 218, 218, 255))
+    frame.draw_rectangle(rl::Rectangle(float::from(WINDOW_WIDTH), float::from(0.0), float::from(SCREEN_WIDTH - WINDOW_WIDTH), float::from(SCREEN_HEIGHT)), rl::Color(232, 232, 232, 255))
+
+    frame.draw_text("Conway's", 704, 4, 20, rl::DARKBLUE)
+    frame.draw_text(" game of", 704, 19, 20, rl::DARKBLUE)
+    frame.draw_text("  life", 708, 34, 20, rl::DARKBLUE)
+    frame.draw_text("in raylib", 757, 42, 6, rl::BLACK)
+
+    frame.draw_text("Presets", 710, 58, 8, rl::GRAY)
+    preset = -1
+    for i in 0..<PRESET_NAMES.size()
+      button_bounds = rl::Rectangle(float::from(710.0), float::from(70.0 + 18.0 * float::from(i)), float::from(80.0), float::from(16.0))
+      if pengugui::is_pressed(pengugui::button(ref(frame), button_bounds, PRESET_NAMES[i]))
+        preset = i
+
+    pengugui::toggle_group(ref(frame), rl::Rectangle(float::from(710.0), float::from(258.0), float::from(80.0), float::from(16.0)), "Run\nPause\nDraw", mut mode)
+
+    frame.draw_text("Zoom: #{zoom}x", 710, 316, 8, rl::GRAY)
+    button_zoom_in = pengugui::is_pressed(pengugui::button(ref(frame), rl::Rectangle(float::from(710.0), float::from(328.0), float::from(80.0), float::from(16.0)), "Zoom in"))
+    button_zoom_out = pengugui::is_pressed(pengugui::button(ref(frame), rl::Rectangle(float::from(710.0), float::from(346.0), float::from(80.0), float::from(16.0)), "Zoom out"))
+
+    plural = if frames_per_step > 1 then "s" else ""
+    frame.draw_text("Speed: #{frames_per_step} frame#{plural}", 710, 370, 8, rl::GRAY)
+    button_faster = pengugui::is_pressed(pengugui::button(ref(frame), rl::Rectangle(float::from(710.0), float::from(382.0), float::from(80.0), float::from(16.0)), "Faster"))
+    button_slower = pengugui::is_pressed(pengugui::button(ref(frame), rl::Rectangle(float::from(710.0), float::from(400.0), float::from(80.0), float::from(16.0)), "Slower"))
+
+    frame.draw_fps(712, 426)
+    ----------------------------------------------------------------------------------

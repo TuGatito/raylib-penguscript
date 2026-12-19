@@ -1,0 +1,128 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - hot reloading
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 for shaders support and only #version 330
+--         is currently supported. OpenGL ES 2.0 platforms are not supported at the moment
+--
+--   Example originally created with raylib 3.0, last time updated with raylib 3.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2020-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+-- Safe adaptation: the asctime(localtime(...)) line is formatted with the
+-- standard time::format_datetime helper instead of direct C time calls.
+
+invoke "std/float"
+invoke "std/time"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - hot reloading")
+
+  frag_shader_path = "resources/shaders/glsl#{GLSL_VERSION}/reload.fs"
+  mut frag_shader_mod_time = penguray::file_mod_time(frag_shader_path)
+
+  -- Load raymarching shader (default vertex shader)
+  mut shader = penguray::load_shader_fragment(window, frag_shader_path)
+
+  -- Get shader locations for required uniforms
+  mut resolution_loc = -1
+  mut mouse_loc = -1
+  mut time_loc = -1
+  if shader.is_valid()
+    resolution_loc = shader.location("resolution")
+    mouse_loc = shader.location("mouse")
+    time_loc = shader.location("time")
+
+  resolution = rl::Vector2(float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+  if resolution_loc >= 0
+    shader.set_vec2(resolution_loc, resolution)
+
+  mut total_time = float::from(0.0)
+  mut shader_auto_reloading = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    total_time += penguray::frame_time()
+    mouse = window.mouse_position()
+
+    -- Set shader required uniform values
+    if time_loc >= 0
+      shader.set_float(time_loc, total_time)
+    if mouse_loc >= 0
+      shader.set_vec2(mouse_loc, mouse)
+
+    -- Hot shader reloading
+    if shader_auto_reloading or window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      current_mod_time = penguray::file_mod_time(frag_shader_path)
+
+      -- Check if shader file has been modified
+      if current_mod_time != frag_shader_mod_time
+        -- Try reloading updated shader
+        updated_shader = penguray::load_shader_fragment(window, frag_shader_path)
+
+        if updated_shader.is_valid() and updated_shader.id() != penguray::default_shader_id()
+          shader = updated_shader
+
+          -- Get shader locations for required uniforms
+          resolution_loc = shader.location("resolution")
+          mouse_loc = shader.location("mouse")
+          time_loc = shader.location("time")
+
+          -- Reset required uniforms
+          if resolution_loc >= 0
+            shader.set_vec2(resolution_loc, resolution)
+
+        frag_shader_mod_time = current_mod_time
+
+    if window.key_pressed(rl::KeyboardKey::KEY_A)
+      shader_auto_reloading = not shader_auto_reloading
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- We only draw a white full-screen rectangle, frame is generated in shader
+    draw_fullscreen = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::WHITE)
+
+    if shader.is_valid()
+      penguray::with_shader(ref(frame), shader, draw_fullscreen)
+    else
+      draw_fullscreen(ref(frame))
+
+    autoload_text = if shader_auto_reloading then "AUTO" else "MANUAL"
+    autoload_color = if shader_auto_reloading then rl::RED else rl::BLACK
+    frame.draw_text("PRESS [A] to TOGGLE SHADER AUTOLOADING: #{autoload_text}", 10, 10, 10, autoload_color)
+    if not shader_auto_reloading
+      frame.draw_text("MOUSE CLICK to SHADER RE-LOADING", 10, 30, 10, rl::BLACK)
+
+    timestamp = time::format_datetime(frag_shader_mod_time * int64_t::from(1000))
+    frame.draw_text("Shader last modification: #{timestamp}", 10, 430, 10, rl::BLACK)
+    ----------------------------------------------------------------------------------

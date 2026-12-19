@@ -37,6 +37,9 @@ const BLEND_ADD: int = 0x8006
 const BLEND_MIN: int = 0x8007
 const BLEND_MAX: int = 0x8008
 
+const CULL_FACE_FRONT: int = 0
+const CULL_FACE_BACK: int = 1
+
 validate_dimension = (name: string, value: int) -> void
   if value <= 0 or value > MAX_DIM
     assert::fail("#{name} must be between 1 and #{MAX_DIM}")
@@ -174,6 +177,10 @@ enchanting Window
   key_pressed = (key: rl::KeyboardKey) -> bool
     unsafe
       rl::IsKeyPressed(key as int)
+
+  key_pressed_repeat = (key: rl::KeyboardKey) -> bool
+    unsafe
+      rl::IsKeyPressedRepeat(key as int)
 
   key_released = (key: rl::KeyboardKey) -> bool
     unsafe
@@ -871,11 +878,39 @@ enchanting FrameGuard
     unsafe
       rl::DrawCubeWires(position, width, height, depth, color)
 
+  draw_cube_v = (position: rl::Vector3, size: rl::Vector3, color: rl::Color) -> void
+    if not float::is_finite(position.x) or not float::is_finite(position.y) or not float::is_finite(position.z)
+      assert::fail("draw_cube_v needs a finite position")
+    if not float::is_finite(size.x) or not float::is_finite(size.y) or not float::is_finite(size.z)
+      assert::fail("draw_cube_v needs a finite size")
+    if size.x <= float::from(0.0) or size.y <= float::from(0.0) or size.z <= float::from(0.0)
+      assert::fail("draw_cube_v needs positive dimensions")
+    unsafe
+      rl::DrawCubeV(position, size, color)
+
+  draw_cube_wires_v = (position: rl::Vector3, size: rl::Vector3, color: rl::Color) -> void
+    if not float::is_finite(position.x) or not float::is_finite(position.y) or not float::is_finite(position.z)
+      assert::fail("draw_cube_wires_v needs a finite position")
+    if not float::is_finite(size.x) or not float::is_finite(size.y) or not float::is_finite(size.z)
+      assert::fail("draw_cube_wires_v needs a finite size")
+    if size.x <= float::from(0.0) or size.y <= float::from(0.0) or size.z <= float::from(0.0)
+      assert::fail("draw_cube_wires_v needs positive dimensions")
+    unsafe
+      rl::DrawCubeWiresV(position, size, color)
+
   draw_sphere = (center: rl::Vector3, radius: float, color: rl::Color) -> void
     if not float::is_finite(radius) or radius < float::from(0.0)
       assert::fail("draw_sphere needs a non-negative radius")
     unsafe
       rl::DrawSphere(center, radius, color)
+
+  draw_sphere_ex = (center: rl::Vector3, radius: float, rings: int, sectors: int, color: rl::Color) -> void
+    if not float::is_finite(radius) or radius < float::from(0.0)
+      assert::fail("draw_sphere_ex needs a non-negative radius")
+    if rings < 3 or sectors < 3
+      assert::fail("draw_sphere_ex needs rings and sectors >= 3")
+    unsafe
+      rl::DrawSphereEx(center, radius, rings, sectors, color)
 
   draw_sphere_wires = (center: rl::Vector3, radius: float, rings: int, sectors: int, color: rl::Color) -> void
     if not float::is_finite(radius) or radius < float::from(0.0)
@@ -1229,6 +1264,16 @@ enchanting ImageHandle
       assert::fail("ImageHandle.pixel_color needs coordinates inside the image")
     unsafe
       rl::GetImageColor(rlx::rp_image_get(@_state.id), x, y)
+
+  mut draw_pixel = (x: int, y: int, color: rl::Color) -> void
+    @ensure_valid("ImageHandle.draw_pixel")
+    if x < 0 or y < 0 or x >= @width() or y >= @height()
+      assert::fail("ImageHandle.draw_pixel needs coordinates inside the image")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_image_draw_pixel_direct(@_state.id, x, y, color)
+    if ok == 0
+      assert::fail("ImageHandle.draw_pixel could not update the pixel")
 
   mut set_pixel = (x: int, y: int, color: rl::Color) -> void
     @ensure_valid("ImageHandle.set_pixel")
@@ -2062,6 +2107,33 @@ enchanting RenderTextureHandle
     unsafe
       rl::SetTextureFilter(@_state.handle.texture, filter)
 
+  generate_mipmaps = -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.generate_mipmaps needs a valid resource")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_texture_generate_mipmaps(@_state.handle.texture)
+    if ok == 0
+      assert::fail("RenderTextureHandle.generate_mipmaps could not generate mipmaps")
+
+  mut update_rec_from_image = (frame: ref<FrameGuard>, crop: rl::Rectangle, image: ImageHandle, src_x: int = 0, src_y: int = 0) -> void
+    if not @is_valid()
+      assert::fail("RenderTextureHandle.update_rec_from_image needs a valid resource")
+    image.ensure_valid("RenderTextureHandle.update_rec_from_image")
+    if crop.width <= float::from(0.0) or crop.height <= float::from(0.0)
+      assert::fail("RenderTextureHandle.update_rec_from_image needs a positive crop")
+    if src_x < 0 or src_y < 0
+      assert::fail("RenderTextureHandle.update_rec_from_image needs a non-negative origin")
+    if src_x + int::from(crop.width) > image.width() or src_y + int::from(crop.height) > image.height()
+      assert::fail("RenderTextureHandle.update_rec_from_image needs a region inside the image")
+    if image.format() != @_state.handle.texture.format
+      assert::fail("RenderTextureHandle.update_rec_from_image needs an image of the same format")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_update_texture_rec_from_image(@_state.handle.texture, crop, image._state.id, src_x, src_y)
+    if ok == 0
+      assert::fail("RenderTextureHandle.update_rec_from_image could not update the texture")
+
 render_texture = (window: Window, width: int, height: int) -> RenderTextureHandle
   if width <= 0 or width > 16384
     assert::fail("width must be between 1 and 16384")
@@ -2083,6 +2155,133 @@ render_texture_ex = (window: Window, width: int, height: int, format: int) -> Re
   rt = unsafe
     rl::LoadRenderTextureEx(width, height, format)
   RenderTextureHandle(shared<RenderTextureState>(window_state, rt))
+
+rune DepthRenderTextureState
+  private _window: shared<WindowState>
+  private handle: rl::RenderTexture
+
+  private constructor(window: shared<WindowState>, handle: rl::RenderTexture)
+    @_window = window
+    @handle = handle
+
+  destructor
+    unsafe
+      rlx::rp_depth_render_texture_unload(@handle)
+
+rune DepthRenderTextureHandle
+  private _state: shared<DepthRenderTextureState>
+
+  private constructor(state: shared<DepthRenderTextureState>)
+    @_state = state
+
+enchanting DepthRenderTextureHandle
+  is_valid = -> bool
+    unsafe
+      rlx::rp_depth_render_texture_valid(@_state.handle) != 0
+
+  width = -> int
+    @_state.handle.depth.width
+
+  height = -> int
+    @_state.handle.depth.height
+
+  has_color = -> bool
+    @_state.handle.texture.id != 0
+
+  with = (frame: ref<FrameGuard>, draw: function<(ref<FrameGuard>) -> void>) -> void
+    if not @is_valid()
+      assert::fail("DepthRenderTextureHandle.with needs a valid resource")
+    mode = TextureModeGuard(@_state.handle)
+    draw(frame)
+
+  draw_color = (frame: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid() or not @has_color()
+      assert::fail("DepthRenderTextureHandle.draw_color needs a color target")
+    unsafe
+      rl::DrawTextureRec(@_state.handle.texture, rl::Rectangle(float::from(0.0), float::from(0.0), float::from(@_state.handle.texture.width), float::from(-@_state.handle.texture.height)), rl::Vector2(float::from(x), float::from(y)), tint)
+
+  draw_color_rec = (frame: ref<FrameGuard>, crop: rl::Rectangle, position: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid() or not @has_color()
+      assert::fail("DepthRenderTextureHandle.draw_color_rec needs a color target")
+    unsafe
+      rl::DrawTextureRec(@_state.handle.texture, crop, position, tint)
+
+  draw_depth = (frame: ref<FrameGuard>, crop: rl::Rectangle, position: rl::Vector2, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("DepthRenderTextureHandle.draw_depth needs a valid resource")
+    unsafe
+      rl::DrawTextureRec(@_state.handle.depth, crop, position, tint)
+
+  draw_depth_pro = (frame: ref<FrameGuard>, crop: rl::Rectangle, destination: rl::Rectangle, origin: rl::Vector2, rotation: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("DepthRenderTextureHandle.draw_depth_pro needs a valid resource")
+    if not float::is_finite(rotation)
+      assert::fail("rotation must be a finite number")
+    unsafe
+      rl::DrawTexturePro(@_state.handle.depth, crop, destination, origin, rotation, tint)
+
+  set_filter = (filter: int) -> void
+    if not @is_valid()
+      assert::fail("DepthRenderTextureHandle.set_filter needs a valid resource")
+    if filter < 0 or filter > 5
+      assert::fail("filter must be between 0 and 5")
+    unsafe
+      if @_state.handle.depth.id != 0
+        rl::SetTextureFilter(@_state.handle.depth, filter)
+      if @_state.handle.texture.id != 0
+        rl::SetTextureFilter(@_state.handle.texture, filter)
+
+  generate_mipmaps = -> void
+    if not @is_valid()
+      assert::fail("DepthRenderTextureHandle.generate_mipmaps needs a valid resource")
+    if @_state.handle.depth.id != 0
+      mut ok: int = 0
+      unsafe
+        ok = rlx::rp_texture_generate_mipmaps(@_state.handle.depth)
+      if ok == 0
+        assert::fail("DepthRenderTextureHandle.generate_mipmaps could not generate mipmaps")
+
+depth_render_texture = (window: Window, width: int, height: int, with_color: bool = true) -> DepthRenderTextureHandle
+  if width <= 0 or width > 16384
+    assert::fail("width must be between 1 and 16384")
+  if height <= 0 or height > 16384
+    assert::fail("height must be between 1 and 16384")
+  window_state = window._state
+  mut flag: int = 0
+  if with_color
+    flag = 1
+  target = unsafe
+    rlx::rp_depth_render_texture_load(width, height, flag)
+  mut valid: int = 0
+  unsafe
+    valid = rlx::rp_depth_render_texture_valid(target)
+  if valid == 0
+    assert::fail("depth_render_texture could not create the framebuffer")
+  DepthRenderTextureHandle(shared<DepthRenderTextureState>(window_state, target))
+
+set_cull_face = (mode: int) -> void
+  if mode != CULL_FACE_FRONT and mode != CULL_FACE_BACK
+    assert::fail("set_cull_face needs CULL_FACE_FRONT or CULL_FACE_BACK")
+  unsafe
+    rlgl::rlSetCullFace(mode)
+
+enable_depth_test = -> void
+  unsafe
+    rlgl::rlEnableDepthTest()
+
+disable_depth_test = -> void
+  unsafe
+    rlgl::rlDisableDepthTest()
+
+default_shader_id = -> uint32_t
+  unsafe
+    rlgl::rlGetShaderIdDefault()
+
+file_mod_time = (path: string) -> int64_t
+  if path.is_empty()
+    assert::fail("file_mod_time needs a path")
+  unsafe
+    rl::GetFileModTime(path)
 
 -- ===========================================================================
 -- Fonts
@@ -2434,6 +2633,53 @@ enchanting ShaderHandle
     unsafe
       rl::GetShaderLocationAttrib(@_state.handle, name)
 
+  set_location_index = (index: int, loc: int) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_location_index needs a valid shader")
+    if index < 0 or index > 29
+      assert::fail("ShaderHandle.set_location_index needs an index between 0 and 29")
+    if loc < -1
+      assert::fail("ShaderHandle.set_location_index needs loc >= -1")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_location_array(@_state.handle, index, loc)
+    if ok == 0
+      assert::fail("ShaderHandle.set_location_index could not update the location")
+
+  location_index = (index: int) -> int
+    if not @is_valid()
+      assert::fail("ShaderHandle.location_index needs a valid shader")
+    if index < 0 or index > 29
+      assert::fail("ShaderHandle.location_index needs an index between 0 and 29")
+    unsafe
+      rlx::rp_shader_get_location_array(@_state.handle, index)
+
+  set_sampler = (loc: int, unit: int) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_sampler needs a valid shader")
+    if loc < 0
+      assert::fail("ShaderHandle.set_sampler needs a location >= 0")
+    if unit < 0 or unit > 31
+      assert::fail("ShaderHandle.set_sampler needs a texture unit between 0 and 31")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_sampler_unit(@_state.handle, loc, unit)
+    if ok == 0
+      assert::fail("ShaderHandle.set_sampler could not update the sampler")
+
+  set_ivec3_array = (loc: int, values: vector<int>) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_ivec3_array needs a valid shader")
+    if loc < 0
+      assert::fail("ShaderHandle.set_ivec3_array needs a location >= 0")
+    if #values == 0 or(#values % 3) != 0
+      assert::fail("ShaderHandle.set_ivec3_array needs a non-empty multiple of 3 values")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_array_ivec3(@_state.handle, loc, raw<int>(ref(values[0])), int::from(#values / 3))
+    if ok == 0
+      assert::fail("ShaderHandle.set_ivec3_array could not update the uniform")
+
   set_float = (loc: int, value: float) -> void
     if not @is_valid()
       assert::fail("ShaderHandle.set_float needs a valid shader")
@@ -2532,6 +2778,19 @@ enchanting ShaderHandle
       ok = rlx::rp_shader_set_texture(@_state.handle, loc, texture._state.handle)
     if ok == 0
       assert::fail("ShaderHandle.set_texture could not update the uniform")
+
+  set_depth_texture = (loc: int, target: DepthRenderTextureHandle) -> void
+    if not @is_valid()
+      assert::fail("ShaderHandle.set_depth_texture needs a valid shader")
+    if loc < 0
+      assert::fail("ShaderHandle.set_depth_texture needs a location >= 0")
+    if not target.is_valid()
+      assert::fail("ShaderHandle.set_depth_texture needs a valid render target")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_shader_set_texture(@_state.handle, loc, target._state.handle.depth)
+    if ok == 0
+      assert::fail("ShaderHandle.set_depth_texture could not update the uniform")
 
   set_float_array = (loc: int, values: vector<float>) -> void
     if not @is_valid()
@@ -2916,6 +3175,20 @@ enchanting MeshHandle
     if ok == 0
       assert::fail("MeshHandle.update_buffer could not update the buffer")
 
+  mut set_texcoords2 = (coords: vector<rl::Vector2>) -> void
+    if not @is_valid()
+      assert::fail("MeshHandle.set_texcoords2 needs a valid mesh")
+    if #coords == 0
+      assert::fail("MeshHandle.set_texcoords2 needs at least one coordinate")
+    for coord in coords
+      if not float::is_finite(coord.x) or not float::is_finite(coord.y)
+        assert::fail("MeshHandle.set_texcoords2 needs finite coordinates")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_mesh_set_texcoords2(@_state.handle, raw<rl::Vector2>(ref(coords[0])), int::from(#coords))
+    if ok == 0
+      assert::fail("MeshHandle.set_texcoords2 could not upload the texture coordinates")
+
 rune MaterialState
   private _window: shared<WindowState>
   private id: uint64_t
@@ -3032,6 +3305,40 @@ enchanting MaterialHandle
       assert::fail("MaterialHandle.param needs a parameter between 0 and 3")
     unsafe
       rlx::rp_material_get_param(@_state.id, index)
+
+  has_map_texture = (map_type: int) -> bool
+    if not @is_valid()
+      assert::fail("MaterialHandle.has_map_texture needs a valid material")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.has_map_texture needs a map between 0 and 10")
+    unsafe
+      rlx::rp_material_get_texture(@_state.id, map_type) != 0
+
+  set_map_filter = (map_type: int, filter: int) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_map_filter needs a valid material")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.set_map_filter needs a map between 0 and 10")
+    if filter < 0 or filter > 5
+      assert::fail("filter must be between 0 and 5")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_material_set_map_filter(@_state.id, map_type, filter)
+    if ok == 0
+      assert::fail("MaterialHandle.set_map_filter needs a texture on the map")
+
+  set_map_wrap = (map_type: int, mode: int) -> void
+    if not @is_valid()
+      assert::fail("MaterialHandle.set_map_wrap needs a valid material")
+    if map_type < 0 or map_type > 10
+      assert::fail("MaterialHandle.set_map_wrap needs a map between 0 and 10")
+    if mode < 0 or mode > 3
+      assert::fail("mode must be between 0 and 3")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_material_set_map_wrap(@_state.id, map_type, mode)
+    if ok == 0
+      assert::fail("MaterialHandle.set_map_wrap needs a texture on the map")
 
 material_default = (window: Window) -> MaterialHandle
   window_state = window._state
@@ -3379,6 +3686,86 @@ enchanting ModelHandle
     if ok == 0
       assert::fail("ModelHandle.generate_tangents could not generate tangents")
 
+  mut set_transform = (transform: rl::Matrix) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_transform needs a valid model")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_transform(@_state.id, transform)
+    if ok == 0
+      assert::fail("ModelHandle.set_transform could not update the transform")
+
+  mut reset_shader = (material: int) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.reset_shader needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.reset_shader needs a valid material index")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_reset_shader(@_state.id, material)
+    if ok == 0
+      assert::fail("ModelHandle.reset_shader could not restore the default shader")
+
+  has_map_texture = (material: int, map_type: int) -> bool
+    if not @is_valid()
+      assert::fail("ModelHandle.has_map_texture needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.has_map_texture needs a valid material index")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.has_map_texture needs a map between 0 and 10")
+    unsafe
+      rlx::rp_model_get_map_texture(@_state.id, material, map_type) != 0
+
+  map_value = (material: int, map_type: int) -> float
+    if not @is_valid()
+      assert::fail("ModelHandle.map_value needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.map_value needs a valid material index")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.map_value needs a map between 0 and 10")
+    unsafe
+      rlx::rp_model_map_value(@_state.id, material, map_type)
+
+  map_color = (material: int, map_type: int) -> rl::Color
+    if not @is_valid()
+      assert::fail("ModelHandle.map_color needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.map_color needs a valid material index")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.map_color needs a map between 0 and 10")
+    unsafe
+      rlx::rp_model_map_color(@_state.id, material, map_type)
+
+  set_map_filter = (material: int, map_type: int, filter: int) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_map_filter needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_map_filter needs a valid material index")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.set_map_filter needs a map between 0 and 10")
+    if filter < 0 or filter > 5
+      assert::fail("filter must be between 0 and 5")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_map_filter(@_state.id, material, map_type, filter)
+    if ok == 0
+      assert::fail("ModelHandle.set_map_filter needs a texture on the map")
+
+  set_map_wrap = (material: int, map_type: int, mode: int) -> void
+    if not @is_valid()
+      assert::fail("ModelHandle.set_map_wrap needs a valid model")
+    if material < 0 or material >= @material_count()
+      assert::fail("ModelHandle.set_map_wrap needs a valid material index")
+    if map_type < 0 or map_type > 10
+      assert::fail("ModelHandle.set_map_wrap needs a map between 0 and 10")
+    if mode < 0 or mode > 3
+      assert::fail("mode must be between 0 and 3")
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_model_set_map_wrap(@_state.id, material, map_type, mode)
+    if ok == 0
+      assert::fail("ModelHandle.set_map_wrap needs a texture on the map")
+
 rune ModelAnimationSetState
   private _window: shared<WindowState>
   private id: uint64_t
@@ -3555,6 +3942,17 @@ model_from_plane = (window: Window, width: float, length: float, resolution_x: i
   mut mesh = unsafe
     rl::GenMeshPlane(width, length, resolution_x, resolution_z)
   model_from_generated(window, mesh, "model_from_plane")
+
+model_from_torus = (window: Window, radius: float, ring_segments: int, sides: int) -> ModelHandle
+  if not float::is_finite(radius)
+    assert::fail("radius must be a finite number")
+  if radius <= float::from(0.0)
+    assert::fail("model_from_torus needs a positive radius")
+  if ring_segments < 3 or sides < 3 or ring_segments > 1024 or sides > 1024
+    assert::fail("model_from_torus needs ring segments and sides between 3 and 1024")
+  mut mesh = unsafe
+    rl::GenMeshTorus(radius, float::from(1.0), ring_segments, sides)
+  model_from_generated(window, mesh, "model_from_torus")
 
 -- ===========================================================================
 -- Audio

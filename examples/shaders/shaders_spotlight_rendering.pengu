@@ -1,0 +1,243 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - spotlight rendering
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 3.7
+--
+--   Example contributed by Chris Camacho (@chriscamacho) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+--
+-- ********************************************************************************************
+--
+--   The shader makes alpha holes in the foreground to give the appearance of a top
+--   down look at a spotlight casting a pool of light...
+--
+--   The right hand side of the screen there is just enough light to see whats
+--   going on without the spot light, great for a stealth type game where you
+--   have to avoid the spotlights
+--
+--   The left hand side of the screen is in pitch dark except for where the spotlights are
+--
+--   Although this example doesn't scale like the letterbox example, you could integrate
+--   the two techniques, but by scaling the actual colour of the render texture rather
+--   than using alpha as a mask
+--
+-- ********************************************************************************************/
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const MAX_SPOTS = 3
+-- NOTE: It must be the same as define in shader
+const MAX_STARS = 400
+
+----------------------------------------------------------------------------------
+-- Types and Structures Definition
+----------------------------------------------------------------------------------
+-- Spot data
+rune Spot
+  position: rl::Vector2
+  speed: rl::Vector2
+  inner: float
+  radius: float
+
+  -- Shader locations
+  position_loc: int
+  inner_loc: int
+  radius_loc: int
+
+  constructor(position: rl::Vector2, speed: rl::Vector2, inner: float, radius: float, position_loc: int, inner_loc: int, radius_loc: int)
+    @position = position
+    @speed = speed
+    @inner = inner
+    @radius = radius
+    @position_loc = position_loc
+    @inner_loc = inner_loc
+    @radius_loc = radius_loc
+
+-- Stars in the star field have a position and velocity
+rune Star
+  position: rl::Vector2
+  speed: rl::Vector2
+
+  constructor(position: rl::Vector2, speed: rl::Vector2)
+    @position = position
+    @speed = speed
+
+--------------------------------------------------------------------------------------
+-- Module Functions Definition
+--------------------------------------------------------------------------------------
+
+reset_star = ( mut star: Star) -> void
+  star.position = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+
+  star.speed.x = float::from(penguray::random_value(-1000, 1000)) / float::from(100.0)
+  star.speed.y = float::from(penguray::random_value(-1000, 1000)) / float::from(100.0)
+
+  while star.speed.x.abs() + star.speed.y.abs() <= float::from(1.0)
+    star.speed.x = float::from(penguray::random_value(-1000, 1000)) / float::from(100.0)
+    star.speed.y = float::from(penguray::random_value(-1000, 1000)) / float::from(100.0)
+
+  star.position = pengumath::Vector2Add(star.position, pengumath::Vector2Multiply(star.speed, rl::Vector2(float::from(8.0), float::from(8.0))))
+
+update_star = ( mut star: Star) -> void
+  star.position = pengumath::Vector2Add(star.position, star.speed)
+
+  if star.position.x < float::from(0.0) or star.position.x > float::from(SCREEN_WIDTH) or star.position.y < float::from(0.0) or star.position.y > float::from(SCREEN_HEIGHT)
+    reset_star( mut star)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - spotlight rendering")
+  window.hide_cursor()
+
+  tex_ray = penguray::load_texture(window, "resources/raysan.png")
+
+  mut stars: vector<Star> = []
+
+  for _ in 0..<MAX_STARS
+    mut star = Star(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(0.0), float::from(0.0)))
+    reset_star( mut star)
+    stars.push(star)
+
+  -- Progress all the stars on, so they don't all start in the centre
+  for _ in 0..<(SCREEN_WIDTH / 2)
+    for n in 0..<MAX_STARS
+      mut star = stars[n]
+      update_star( mut star)
+      stars[n] = star
+
+  mut frame_counter = 0
+
+  -- Use default vert shader
+  shdr_spot = penguray::load_shader_fragment(window, "resources/shaders/glsl330/spotlight.fs")
+
+  -- Get the locations of spots in the shader
+  mut spots: vector<Spot> = []
+  for i in 0..<MAX_SPOTS
+    spots.push(Spot(rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), float::from(0.0), 0, 0, 0))
+
+  for i in 0..<MAX_SPOTS
+    pos_name = "spots[#{i}].pos"
+    inner_name = "spots[#{i}].inner"
+    radius_name = "spots[#{i}].radius"
+
+    mut spot = spots[i]
+    spot.position_loc = shdr_spot.location(pos_name)
+    spot.inner_loc = shdr_spot.location(inner_name)
+    spot.radius_loc = shdr_spot.location(radius_name)
+    spots[i] = spot
+
+  -- Tell the shader how wide the screen is so we can have
+  -- a pitch black half and a dimly lit half
+  w_loc = shdr_spot.location("screenWidth")
+  shdr_spot.set_float(w_loc, float::from(window.width()))
+
+  -- Randomize the locations and velocities of the spotlights
+  -- and initialize the shader locations
+  for i in 0..<MAX_SPOTS
+    mut spot = spots[i]
+    spot.position.x = float::from(penguray::random_value(64, SCREEN_WIDTH - 64))
+    spot.position.y = float::from(penguray::random_value(64, SCREEN_HEIGHT - 64))
+    spot.speed = rl::Vector2(float::from(0.0), float::from(0.0))
+
+    while spot.speed.x.abs() + spot.speed.y.abs() < float::from(2.0)
+      spot.speed.x = float::from(penguray::random_value(-400, 40)) / float::from(25.0)
+      spot.speed.y = float::from(penguray::random_value(-400, 40)) / float::from(25.0)
+
+    spot.inner = float::from(28.0) * float::from(i + 1)
+    spot.radius = float::from(48.0) * float::from(i + 1)
+
+    shdr_spot.set_vec2(spot.position_loc, spot.position)
+    shdr_spot.set_float(spot.inner_loc, spot.inner)
+    shdr_spot.set_float(spot.radius_loc, spot.radius)
+    spots[i] = spot
+
+  window.set_target_fps(60)
+  -- Set to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    frame_counter += 1
+
+    -- Move the stars, resetting them if the go offscreen
+    for n in 0..<MAX_STARS
+      mut star = stars[n]
+      update_star( mut star)
+      stars[n] = star
+
+    -- Update the spots, send them to the shader
+    for i in 0..<MAX_SPOTS
+      mut spot = spots[i]
+      if i == 0
+        mp = window.mouse_position()
+        spot.position.x = mp.x
+        spot.position.y = float::from(SCREEN_HEIGHT) - mp.y
+      else
+        spot.position.x += spot.speed.x
+        spot.position.y += spot.speed.y
+
+        if spot.position.x < float::from(64.0)
+          spot.speed.x = -spot.speed.x
+        if spot.position.x > float::from(SCREEN_WIDTH - 64)
+          spot.speed.x = -spot.speed.x
+        if spot.position.y < float::from(64.0)
+          spot.speed.y = -spot.speed.y
+        if spot.position.y > float::from(SCREEN_HEIGHT - 64)
+          spot.speed.y = -spot.speed.y
+
+      shdr_spot.set_vec2(spot.position_loc, spot.position)
+      spots[i] = spot
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::DARKBLUE)
+
+    -- Draw stars and bobs
+    for n in 0..<MAX_STARS
+      -- Single pixel is just too small these days!
+      frame.draw_rectangle(rl::Rectangle(float::from(int::from(stars[n].position.x)), float::from(int::from(stars[n].position.y)), float::from(2.0), float::from(2.0)), rl::WHITE)
+
+    for i in 0..<16
+      tex_x = int::from(float::from(SCREEN_WIDTH) / float::from(2.0) + float::from(math::cos(((frame_counter + i * 8) as double) / 51.45)) * (float::from(SCREEN_WIDTH) / float::from(2.2)) - float::from(32.0))
+      tex_y = int::from(float::from(SCREEN_HEIGHT) / float::from(2.0) + float::from(math::sin(((frame_counter + i * 8) as double) / 17.87)) * (float::from(SCREEN_HEIGHT) / float::from(4.2)))
+      tex_ray.draw(ref(frame), tex_x, tex_y, rl::WHITE)
+
+    -- Draw spot lights
+    draw_spot_lights = (s: ref<penguray::FrameGuard>) -> void
+      -- Instead of a blank rectangle you could render here
+      -- a render texture of the full screen used to do screen
+      -- scaling (slight adjustment to shader would be required
+      -- to actually pay attention to the colour!)
+      s.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shdr_spot, draw_spot_lights)
+
+    frame.draw_fps(10, 10)
+
+    frame.draw_text("Move the mouse!", 10, 30, 20, rl::GREEN)
+    frame.draw_text("Pitch Black", int::from(float::from(SCREEN_WIDTH) * float::from(0.2)), SCREEN_HEIGHT / 2, 20, rl::GREEN)
+    frame.draw_text("Dark", int::from(float::from(SCREEN_WIDTH) * float::from(0.66)), SCREEN_HEIGHT / 2, 20, rl::GREEN)
+    ------------------------------------------------------------------------------------

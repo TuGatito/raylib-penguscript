@@ -1,0 +1,89 @@
+-- Safe rlights-style helper for shader examples.
+--
+-- Lights are plain values that store the shader uniform locations for a fixed
+-- light slot (`lights[N]`). Updating a light sends its current state to the
+-- shader without exposing `unsafe`, `raw<T>` or pointer lifetimes.
+
+realm pengulights
+
+invoke "std/assert"
+invoke "std/float"
+invoke "../native/raylib.d" as rl
+invoke "../src/penguray" as ray
+
+const MAX_LIGHTS: int = 4
+
+const LIGHT_DIRECTIONAL: int = 0
+const LIGHT_POINT: int = 1
+const LIGHT_SPOT: int = 2
+
+rune Light
+  enabled: bool
+  kind: int
+  position: rl::Vector3
+  target: rl::Vector3
+  color: rl::Color
+  intensity: float
+  enabled_loc: int
+  type_loc: int
+  position_loc: int
+  target_loc: int
+  color_loc: int
+  intensity_loc: int
+
+  constructor(enabled: bool, kind: int, position: rl::Vector3, target: rl::Vector3, color: rl::Color, intensity: float, enabled_loc: int, type_loc: int, position_loc: int, target_loc: int, color_loc: int, intensity_loc: int)
+    @enabled = enabled
+    @kind = kind
+    @position = position
+    @target = target
+    @color = color
+    @intensity = intensity
+    @enabled_loc = enabled_loc
+    @type_loc = type_loc
+    @position_loc = position_loc
+    @target_loc = target_loc
+    @color_loc = color_loc
+    @intensity_loc = intensity_loc
+
+create_light = (slot: int, kind: int, position: rl::Vector3, target: rl::Vector3, color: rl::Color, shader: ray::ShaderHandle) -> Light
+  if slot < 0 or slot >= MAX_LIGHTS
+    assert::fail("create_light needs a slot between 0 and #{MAX_LIGHTS - 1}")
+  if kind != LIGHT_DIRECTIONAL and kind != LIGHT_POINT and kind != LIGHT_SPOT
+    assert::fail("create_light needs LIGHT_DIRECTIONAL, LIGHT_POINT or LIGHT_SPOT")
+  if not shader.is_valid()
+    assert::fail("create_light needs a valid shader")
+  light = Light( true, kind, position, target, color, float::from(1.0), shader.location("lights[#{slot}].enabled"), shader.location("lights[#{slot}].type"), shader.location("lights[#{slot}].position"), shader.location("lights[#{slot}].target"), shader.location("lights[#{slot}].color"), shader.location("lights[#{slot}].intensity"))
+  update_light(shader, light)
+  light
+
+create_light_with_intensity = (slot: int, kind: int, position: rl::Vector3, target: rl::Vector3, color: rl::Color, intensity: float, shader: ray::ShaderHandle) -> Light
+  if slot < 0 or slot >= MAX_LIGHTS
+    assert::fail("create_light_with_intensity needs a slot between 0 and #{MAX_LIGHTS - 1}")
+  if kind != LIGHT_DIRECTIONAL and kind != LIGHT_POINT and kind != LIGHT_SPOT
+    assert::fail("create_light_with_intensity needs a valid light kind")
+  if not float::is_finite(intensity)
+    assert::fail("create_light_with_intensity needs a finite intensity")
+  if not shader.is_valid()
+    assert::fail("create_light_with_intensity needs a valid shader")
+  light = Light( true, kind, position, target, color, intensity, shader.location("lights[#{slot}].enabled"), shader.location("lights[#{slot}].type"), shader.location("lights[#{slot}].position"), shader.location("lights[#{slot}].target"), shader.location("lights[#{slot}].color"), shader.location("lights[#{slot}].intensity"))
+  update_light(shader, light)
+  light
+
+update_light = (shader: ray::ShaderHandle, light: Light) -> void
+  if not shader.is_valid()
+    assert::fail("update_light needs a valid shader")
+  if light.enabled_loc >= 0
+    mut enabled_value: int = 0
+    if light.enabled
+      enabled_value = 1
+    shader.set_int(light.enabled_loc, enabled_value)
+  if light.type_loc >= 0
+    shader.set_int(light.type_loc, light.kind)
+  if light.position_loc >= 0
+    shader.set_vec3(light.position_loc, light.position)
+  if light.target_loc >= 0
+    shader.set_vec3(light.target_loc, light.target)
+  if light.color_loc >= 0
+    shader.set_vec4(light.color_loc, ray::color_normalize(light.color))
+  if light.intensity_loc >= 0
+    shader.set_float(light.intensity_loc, light.intensity)

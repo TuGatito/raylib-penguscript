@@ -1,0 +1,191 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - depth rendering
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Luís Almeida (@luis605) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Luís Almeida (@luis605)
+--
+-- ********************************************************************************************
+
+-- Safe adaptation: the writable depth target uses DepthRenderTextureHandle and
+-- CAMERA_FREE is reimplemented with CameraRig operations.
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Camera speeds used by rcamera UpdateCamera()
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_PAN_SPEED = 2.0
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+
+-- Safe equivalent of rcamera UpdateCamera() for CAMERA_FREE using CameraRig operations
+update_free_camera = ( mut camera: pengucam::CameraRig, window: ref<penguray::Window>, delta: float) -> void
+  move_in_world_plane = false
+  rotate_around_target = false
+  lock_view = true
+  rotate_up = false
+
+  camera_move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  camera_rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+  camera_pan_speed = float::from(CAMERA_PAN_SPEED) * delta
+
+  mouse_delta = window.mouse_delta()
+
+  -- Camera rotation
+  if window.key_down(rl::KeyboardKey::KEY_DOWN)
+    camera.pitch(-camera_rotation_speed, lock_view, rotate_around_target, rotate_up)
+  if window.key_down(rl::KeyboardKey::KEY_UP)
+    camera.pitch(camera_rotation_speed, lock_view, rotate_around_target, rotate_up)
+  if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+    camera.yaw(-camera_rotation_speed, rotate_around_target)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT)
+    camera.yaw(camera_rotation_speed, rotate_around_target)
+  if window.key_down(rl::KeyboardKey::KEY_Q)
+    camera.roll(-camera_rotation_speed)
+  if window.key_down(rl::KeyboardKey::KEY_E)
+    camera.roll(camera_rotation_speed)
+
+  -- Camera pan
+  if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+    mouse_motion = window.mouse_delta()
+    if mouse_motion.x > float::from(0.0)
+      camera.move_right(camera_pan_speed, move_in_world_plane)
+    if mouse_motion.x < float::from(0.0)
+      camera.move_right(-camera_pan_speed, move_in_world_plane)
+    if mouse_motion.y > float::from(0.0)
+      camera.move_up(-camera_pan_speed)
+    if mouse_motion.y < float::from(0.0)
+      camera.move_up(camera_pan_speed)
+  else
+    -- Mouse support
+    camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), rotate_around_target)
+    camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), lock_view, rotate_around_target, rotate_up)
+
+  -- Keyboard support
+  if window.key_down(rl::KeyboardKey::KEY_W)
+    camera.move_forward(camera_move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_A)
+    camera.move_right(-camera_move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_S)
+    camera.move_forward(-camera_move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_D)
+    camera.move_right(camera_move_speed, move_in_world_plane)
+
+  -- Gamepad movement (axis values: 0=LEFT_X, 1=LEFT_Y, 2=RIGHT_X, 3=RIGHT_Y)
+  if window.gamepad_available(0)
+    right_x = window.gamepad_axis_movement(0, 2)
+    right_y = window.gamepad_axis_movement(0, 3)
+    left_x = window.gamepad_axis_movement(0, 0)
+    left_y = window.gamepad_axis_movement(0, 1)
+
+    camera.yaw(-(right_x * float::from(2.0)) * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), rotate_around_target)
+    camera.pitch(-(right_y * float::from(2.0)) * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), lock_view, rotate_around_target, rotate_up)
+
+    if left_y <= float::from(-0.25)
+      camera.move_forward(camera_move_speed, move_in_world_plane)
+    if left_x <= float::from(-0.25)
+      camera.move_right(-camera_move_speed, move_in_world_plane)
+    if left_y >= float::from(0.25)
+      camera.move_forward(-camera_move_speed, move_in_world_plane)
+    if left_x >= float::from(0.25)
+      camera.move_right(camera_move_speed, move_in_world_plane)
+
+  if window.key_down(rl::KeyboardKey::KEY_SPACE)
+    camera.move_up(camera_move_speed)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+    camera.move_up(-camera_move_speed)
+
+  -- Zoom target distance
+  camera.move_to_target(-window.mouse_wheel())
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_SUBTRACT)
+    camera.move_to_target(float::from(2.0))
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_ADD)
+    camera.move_to_target(float::from(-2.0))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -- ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - depth rendering")
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(4.0), float::from(1.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load render texture with a depth texture attached
+  target = penguray::depth_render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT, true)
+
+  -- Load depth shader and get depth texture shader location
+  depth_shader = penguray::load_shader_fragment(window, "resources/shaders/glsl330/depth_render.fs")
+  depth_loc = depth_shader.location("depthTexture")
+  flip_texture_loc = depth_shader.location("flipY")
+  depth_shader.set_int(flip_texture_loc, 1)
+  -- Flip Y texture
+
+  -- Load scene models
+  cube = penguray::model_from_cube(window, float::from(1.0), float::from(1.0), float::from(1.0))
+  floor = penguray::model_from_plane(window, float::from(20.0), float::from(20.0), 1, 1)
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  -- ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    -- -----------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    update_free_camera( mut camera, ref(window), delta)
+    -- -----------------------------------------------------------------------------------
+
+    -- Draw
+    -- -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    draw_target = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::WHITE)
+
+      draw_scene = (f: ref<penguray::FrameGuard>) -> void
+        cube.draw(f, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(3.0), rl::YELLOW)
+        floor.draw(f, rl::Vector3(float::from(10.0), float::from(0.0), float::from(2.0)), float::from(2.0), rl::RED)
+
+      camera.with(m, draw_scene)
+
+    target.with(ref(frame), draw_target)
+
+    -- Draw into screen (main framebuffer)
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_depth = (m: ref<penguray::FrameGuard>) -> void
+      depth_shader.set_depth_texture(depth_loc, target)
+      target.draw_depth(m, penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), depth_shader, draw_depth)
+
+    info_rec = penguray::rectangle(float::from(10.0), float::from(10.0), float::from(320.0), float::from(93.0))
+    frame.draw_rectangle(info_rec, penguray::fade(rl::SKYBLUE, float::from(0.5)))
+    frame.draw_rectangle_lines(info_rec, float::from(1.0), rl::BLUE)
+
+    frame.draw_text("Camera Controls:", 20, 20, 10, rl::BLACK)
+    frame.draw_text("- WASD to move", 40, 40, 10, rl::DARKGRAY)
+    frame.draw_text("- Mouse Wheel Pressed to Pan", 40, 60, 10, rl::DARKGRAY)
+    frame.draw_text("- Z to zoom to (0, 0, 0)", 40, 80, 10, rl::DARKGRAY)
+    -- -----------------------------------------------------------------------------------

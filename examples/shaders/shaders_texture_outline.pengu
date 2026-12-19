@@ -1,0 +1,87 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - texture outline
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   Example originally created with raylib 4.0, last time updated with raylib 4.0
+--
+--   Example contributed by Serenity Skiff (@GoldenThumbs) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Serenity Skiff (@GoldenThumbs) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - texture outline")
+
+  texture = penguray::load_texture(window, "resources/fudesumi.png")
+
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/outline.fs")
+
+  mut outline_size = float::from(2.0)
+  outline_color = rl::Vector4(float::from(1.0), float::from(0.0), float::from(0.0), float::from(1.0))
+  -- Normalized RED color
+  texture_size = rl::Vector2(float::from(texture.width()), float::from(texture.height()))
+
+  -- Get shader locations
+  outline_size_loc = shader.location("outlineSize")
+  outline_color_loc = shader.location("outlineColor")
+  texture_size_loc = shader.location("textureSize")
+
+  -- Set shader values (they can be changed later)
+  shader.set_float(outline_size_loc, outline_size)
+  shader.set_vec4(outline_color_loc, outline_color)
+  shader.set_vec2(texture_size_loc, texture_size)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    outline_size += window.mouse_wheel()
+    if outline_size < float::from(1.0)
+      outline_size = float::from(1.0)
+
+    shader.set_float(outline_size_loc, outline_size)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_outline = (m: ref<penguray::FrameGuard>) -> void
+      texture.draw(m, window.width() / 2 - texture.width() / 2, -30, rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_outline)
+
+    frame.draw_text("Shader-based\ntexture\noutline", 10, 10, 20, rl::GRAY)
+    frame.draw_text("Scroll mouse wheel to\nchange outline size", 10, 72, 20, rl::GRAY)
+    frame.draw_text("Outline size: #{int::from(outline_size)} px", 10, 120, 20, rl::MAROON)
+
+    frame.draw_fps(710, 10)
+    ------------------------------------------------------------------------------------

@@ -1,0 +1,160 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - simple mask
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 3.7
+--
+--   Example contributed by Chris Camacho (@chriscamacho) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+--
+-- ********************************************************************************************
+--
+--   After a model is loaded it has a default material, this material can be
+--   modified in place rather than creating one from scratch...
+--   While all of the maps have particular names, they can be used for any purpose
+--   except for three maps that are applied as cubic maps (see below)
+--
+-- ********************************************************************************************/
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const CAMERA_FIRST_PERSON = 3
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+
+-- Safe equivalent of rcamera UpdateCamera() in first person mode using CameraRig operations
+update_camera_first_person = ( mut camera: pengucam::CameraRig, window: ref<penguray::Window>, delta: float) -> void
+  mouse_delta = window.mouse_delta()
+  camera_move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  camera_rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+
+  -- Camera rotation
+  if window.key_down(rl::KeyboardKey::KEY_DOWN)
+    camera.pitch(-camera_rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_UP)
+    camera.pitch(camera_rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+    camera.yaw(-camera_rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT)
+    camera.yaw(camera_rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_Q)
+    camera.roll(-camera_rotation_speed)
+  if window.key_down(rl::KeyboardKey::KEY_E)
+    camera.roll(camera_rotation_speed)
+
+  -- Mouse support
+  camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), false)
+  camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), true, false, false)
+
+  -- Keyboard support
+  if window.key_down(rl::KeyboardKey::KEY_W)
+    camera.move_forward(camera_move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_A)
+    camera.move_right(-camera_move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_S)
+    camera.move_forward(-camera_move_speed, true)
+  if window.key_down(rl::KeyboardKey::KEY_D)
+    camera.move_right(camera_move_speed, true)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - simple mask")
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(0.0), float::from(1.0), float::from(2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Define our three models to show the shader on
+  mut model_torus = penguray::model_from_torus(window, float::from(0.3), 16, 32)
+  mut model_cube = penguray::model_from_cube(window, float::from(0.8), float::from(0.8), float::from(0.8))
+  -- Generate model to be shaded just to see the gaps in the other two
+  mut model_sphere = penguray::model_from_sphere(window, float::from(1.0), 16, 16)
+
+  -- Load the shader
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl330/mask.fs")
+
+  -- Load and apply the diffuse texture (colour map)
+  tex_diffuse = penguray::load_texture(window, "resources/plasma.png")
+  model_torus.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, tex_diffuse)
+  model_cube.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, tex_diffuse)
+
+  -- Using MATERIAL_MAP_EMISSION as a spare slot to use for 2nd texture
+  -- NOTE: Don't use MATERIAL_MAP_IRRADIANCE, MATERIAL_MAP_PREFILTER or MATERIAL_MAP_CUBEMAP as they are bound as cube maps
+  tex_mask = penguray::load_texture(window, "resources/mask.png")
+  model_torus.set_texture(0, penguray::MATERIAL_MAP_EMISSION, tex_mask)
+  model_cube.set_texture(0, penguray::MATERIAL_MAP_EMISSION, tex_mask)
+  shader.set_location_index(20, shader.location("mask"))
+
+  -- Frame is incremented each frame to animate the shader
+  shader_frame = shader.location("frame")
+
+  -- Apply the shader to the two models
+  model_torus.set_shader(0, shader)
+  model_cube.set_shader(0, shader)
+
+  mut frames_counter = 0
+  mut rotation = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+  -- Model rotation angles
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+  window.set_target_fps(60)
+  -- Set to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    update_camera_first_person( mut camera, ref(window), penguray::frame_time())
+
+    frames_counter += 1
+    rotation.x += float::from(0.01)
+    rotation.y += float::from(0.005)
+    rotation.z -= float::from(0.0025)
+
+    -- Send frames counter to shader for animation
+    shader.set_int(shader_frame, frames_counter)
+
+    -- Rotate one of the models
+    model_torus.set_transform(pengumath::MatrixRotateXYZ(rotation))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::DARKBLUE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      model_torus.draw(m, rl::Vector3(float::from(0.5), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+      model_cube.draw_ex(m, rl::Vector3(float::from(-0.5), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(1.0), float::from(1.0), float::from(0.0)), float::from(50.0), rl::Vector3(float::from(1.0), float::from(1.0), float::from(1.0)), rl::WHITE)
+      model_sphere.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(-1.5)), float::from(1.0), rl::WHITE)
+      m.draw_grid(10, float::from(1.0))
+      -- Draw a grid
+
+    camera.with(ref(frame), draw_scene)
+
+    frame_text = "Frame: #{frames_counter}"
+    frame.draw_rectangle(rl::Rectangle(float::from(16.0), float::from(698.0), float::from(penguray::measure_text(frame_text, 20) + 8), float::from(42.0)), rl::BLUE)
+    frame.draw_text(frame_text, 20, 700, 20, rl::WHITE)
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

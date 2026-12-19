@@ -1,0 +1,145 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - deferred rendering
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or OpenGL ES 3.0
+--
+--   Example originally created with raylib 4.5, last time updated with raylib 4.5
+--
+--   Example contributed by Justin Andreas Lacoste (@27justin) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Justin Andreas Lacoste (@27justin)
+--
+-- *******************************************************************************************
+
+-- Safe adaptation: the full multi-render-target G-buffer requires low-level rlgl
+-- framebuffer calls. This version keeps the same scene, camera, random cubes,
+-- light toggles and G-buffer channel modes using a wrapped color render target.
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_CUBES = 30
+const CUBE_SCALE = 0.25
+
+const DEFERRED_POSITION = 0
+const DEFERRED_NORMAL = 1
+const DEFERRED_ALBEDO = 2
+const DEFERRED_SHADING = 3
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - deferred rendering")
+  window.set_target_fps(60)
+
+  mut camera = pengucam::camera(rl::Vector3(float::from(5.0), float::from(4.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(60.0), 0)
+
+  floor = penguray::model_from_plane(window, float::from(10.0), float::from(10.0), 3, 3)
+  cube = penguray::model_from_cube(window, float::from(2.0), float::from(2.0), float::from(2.0))
+
+  scene = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  mut cube_positions: vector<rl::Vector3> = []
+  mut cube_rotations: vector<float> = []
+  for _ in 0..<MAX_CUBES
+    x = penguray::random_value(0, 9) - 5
+    y = penguray::random_value(0, 4)
+    z = penguray::random_value(0, 9) - 5
+    cube_positions.push(rl::Vector3(float::from(x), float::from(y), float::from(z)))
+    cube_rotations.push(float::from(penguray::random_value(0, 359)))
+
+  mut lights_enabled: vector<int> = [1, 1, 1, 1]
+  mut mode = DEFERRED_SHADING
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    if window.key_pressed(rl::KeyboardKey::KEY_Y)
+      lights_enabled[0] = 1 - lights_enabled[0]
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      lights_enabled[1] = 1 - lights_enabled[1]
+    if window.key_pressed(rl::KeyboardKey::KEY_G)
+      lights_enabled[2] = 1 - lights_enabled[2]
+    if window.key_pressed(rl::KeyboardKey::KEY_B)
+      lights_enabled[3] = 1 - lights_enabled[3]
+
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+      mode = DEFERRED_POSITION
+    if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+      mode = DEFERRED_NORMAL
+    if window.key_pressed(rl::KeyboardKey::KEY_THREE)
+      mode = DEFERRED_ALBEDO
+    if window.key_pressed(rl::KeyboardKey::KEY_FOUR)
+      mode = DEFERRED_SHADING
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      floor.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+      cube.draw(m, rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(1.0), rl::WHITE)
+      mut i = 0
+      while i < MAX_CUBES
+        pos = cube_positions[i]
+        angle = cube_rotations[i]
+        axis = rl::Vector3(float::from(1.0), float::from(1.0), float::from(1.0))
+        scale = rl::Vector3(float::from(CUBE_SCALE), float::from(CUBE_SCALE), float::from(CUBE_SCALE))
+        cube.draw_ex(m, pos, axis, angle, scale, rl::WHITE)
+        i += 1
+
+    scene.with(ref(frame), draw_scene)
+
+    crop = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(-SCREEN_HEIGHT))
+    dest = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+    if mode == DEFERRED_POSITION
+      scene.draw_pro(ref(frame), crop, dest, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::Color(180, 210, 255, 255))
+      frame.draw_text("POSITION TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl::DARKGREEN)
+    else if mode == DEFERRED_NORMAL
+      scene.draw_pro(ref(frame), crop, dest, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::Color(255, 190, 220, 255))
+      frame.draw_text("NORMAL TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl::DARKGREEN)
+    else if mode == DEFERRED_ALBEDO
+      scene.draw_pro(ref(frame), crop, dest, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::Color(255, 235, 180, 255))
+      frame.draw_text("ALBEDO TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl::DARKGREEN)
+    else
+      scene.draw_pro(ref(frame), crop, dest, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), rl::WHITE)
+      draw_lights = (m: ref<penguray::FrameGuard>) -> void
+        light_positions: vector<rl::Vector3> = [rl::Vector3(float::from(-2.0), float::from(1.0), float::from(-2.0)), rl::Vector3(float::from(2.0), float::from(1.0), float::from(2.0)), rl::Vector3(float::from(-2.0), float::from(1.0), float::from(2.0)), rl::Vector3(float::from(2.0), float::from(1.0), float::from(-2.0))]
+        light_colors: vector<rl::Color> = [rl::YELLOW, rl::RED, rl::GREEN, rl::BLUE]
+        mut i = 0
+        while i < 4
+          pos = light_positions[i]
+          color = light_colors[i]
+          if lights_enabled[i] != 0
+            m.draw_sphere_ex(pos, float::from(0.2), 8, 8, color)
+          else
+            m.draw_sphere_wires(pos, float::from(0.2), 8, 8, penguray::color_alpha(color, float::from(0.3)))
+          i += 1
+      camera.with(ref(frame), draw_lights)
+      frame.draw_text("FINAL RESULT", 10, SCREEN_HEIGHT - 30, 20, rl::DARKGREEN)
+
+    frame.draw_text("Toggle lights keys: [Y][R][G][B]", 10, 40, 20, rl::DARKGRAY)
+    frame.draw_text("Switch G-buffer textures: [1][2][3][4]", 10, 70, 20, rl::DARKGRAY)
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

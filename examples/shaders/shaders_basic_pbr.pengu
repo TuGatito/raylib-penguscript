@@ -1,0 +1,221 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - basic pbr
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.5
+--
+--   Example contributed by Afan OLOVCIC (@_DevDad) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Afan OLOVCIC (@_DevDad)
+--
+--   Model: "Old Rusty Car" (https://skfb.ly/LxRy) by Renafox,
+--   licensed under Creative Commons Attribution-NonCommercial
+--   (http://creativecommons.org/licenses/by-nc/4.0/)
+--
+-- ********************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengulights"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const MAX_LIGHTS = 4
+
+const SHADER_LOC_VECTOR_VIEW = 11
+const SHADER_LOC_COLOR_DIFFUSE = 12
+const SHADER_LOC_MAP_ALBEDO = 15
+const SHADER_LOC_MAP_METALNESS = 16
+const SHADER_LOC_MAP_NORMAL = 17
+const SHADER_LOC_MAP_EMISSION = 20
+
+----------------------------------------------------------------------------------
+-- Program main entry point
+----------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -- ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - basic pbr", FLAG_MSAA_4X_HINT)
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(2.0), float::from(2.0), float::from(6.0)), rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load PBR shader and setup all required locations
+  shader = penguray::load_shader(window, "resources/shaders/glsl330/pbr.vs", "resources/shaders/glsl330/pbr.fs")
+  shader.set_location_index(SHADER_LOC_MAP_ALBEDO, shader.location("albedoMap"))
+  -- WARNING: Metalness, roughness, and ambient occlusion are all packed into a MRA texture
+  -- They are passed as to the SHADER_LOC_MAP_METALNESS location for convenience,
+  -- shader already takes care of it accordingly
+  shader.set_location_index(SHADER_LOC_MAP_METALNESS, shader.location("mraMap"))
+  shader.set_location_index(SHADER_LOC_MAP_NORMAL, shader.location("normalMap"))
+  -- WARNING: Similar to the MRA map, the emissive map packs different information
+  -- into a single texture: it stores height and emission data
+  -- It is binded to SHADER_LOC_MAP_EMISSION location an properly processed on shader
+  shader.set_location_index(SHADER_LOC_MAP_EMISSION, shader.location("emissiveMap"))
+  shader.set_location_index(SHADER_LOC_COLOR_DIFFUSE, shader.location("albedoColor"))
+
+  -- Setup additional required shader locations, including lights data
+  shader.set_location_index(SHADER_LOC_VECTOR_VIEW, shader.location("viewPos"))
+  light_count_loc = shader.location("numOfLights")
+  max_light_count = MAX_LIGHTS
+  shader.set_int(light_count_loc, max_light_count)
+
+  -- Setup ambient color and intensity parameters
+  ambient_intensity = float::from(0.02)
+  ambient_color = rl::Color(26, 32, 135, 255)
+  ambient_color_normalized = penguray::color_normalize(ambient_color)
+  shader.set_vec3(shader.location("ambientColor"), rl::Vector3(ambient_color_normalized.x, ambient_color_normalized.y, ambient_color_normalized.z))
+  shader.set_float(shader.location("ambient"), ambient_intensity)
+
+  -- Get location for shader parameters that can be modified in real time
+  metallic_value_loc = shader.location("metallicValue")
+  roughness_value_loc = shader.location("roughnessValue")
+  emissive_intensity_loc = shader.location("emissivePower")
+  emissive_color_loc = shader.location("emissiveColor")
+  texture_tiling_loc = shader.location("tiling")
+
+  -- Load old car model using PBR maps and shader
+  -- WARNING: We know this model consists of a single model.meshes[0] and
+  -- that model.materials[0] is by default assigned to that mesh
+  -- There could be more complex models consisting of multiple meshes and
+  -- multiple materials defined for those meshes... but always 1 mesh = 1 material
+  mut car = penguray::load_model(window, "resources/models/old_car_new.glb")
+
+  -- Assign already setup PBR shader to model.materials[0], used by models.meshes[0]
+  car.set_shader(0, shader)
+
+  -- Setup materials[0].maps default parameters
+  car.set_color(0, penguray::MATERIAL_MAP_ALBEDO, rl::WHITE)
+  car.set_value(0, penguray::MATERIAL_MAP_METALNESS, float::from(1.0))
+  car.set_value(0, penguray::MATERIAL_MAP_ROUGHNESS, float::from(0.0))
+  car.set_value(0, penguray::MATERIAL_MAP_OCCLUSION, float::from(1.0))
+  car.set_color(0, penguray::MATERIAL_MAP_EMISSION, rl::Color(255, 162, 0, 255))
+
+  -- Setup materials[0].maps default textures
+  car.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, penguray::load_texture(window, "resources/old_car_d.png"))
+  car.set_texture(0, penguray::MATERIAL_MAP_METALNESS, penguray::load_texture(window, "resources/old_car_mra.png"))
+  car.set_texture(0, penguray::MATERIAL_MAP_NORMAL, penguray::load_texture(window, "resources/old_car_n.png"))
+  car.set_texture(0, penguray::MATERIAL_MAP_EMISSION, penguray::load_texture(window, "resources/old_car_e.png"))
+
+  -- Load floor model mesh and assign material parameters
+  -- NOTE: A basic plane shape can be generated instead of being loaded from a model file
+  mut floor = penguray::load_model(window, "resources/models/plane.glb")
+
+  -- Assign material shader for our floor model, same PBR shader
+  floor.set_shader(0, shader)
+
+  floor.set_color(0, penguray::MATERIAL_MAP_ALBEDO, rl::WHITE)
+  floor.set_value(0, penguray::MATERIAL_MAP_METALNESS, float::from(0.8))
+  floor.set_value(0, penguray::MATERIAL_MAP_ROUGHNESS, float::from(0.1))
+  floor.set_value(0, penguray::MATERIAL_MAP_OCCLUSION, float::from(1.0))
+  floor.set_color(0, penguray::MATERIAL_MAP_EMISSION, rl::BLACK)
+
+  floor.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, penguray::load_texture(window, "resources/road_a.png"))
+  floor.set_texture(0, penguray::MATERIAL_MAP_METALNESS, penguray::load_texture(window, "resources/road_mra.png"))
+  floor.set_texture(0, penguray::MATERIAL_MAP_NORMAL, penguray::load_texture(window, "resources/road_n.png"))
+
+  -- Models texture tiling parameter can be stored in the Material struct if required (CURRENTLY NOT USED)
+  -- NOTE: Material.params[4] are available for generic parameters storage (float)
+  car_texture_tiling = rl::Vector2(float::from(0.5), float::from(0.5))
+  floor_texture_tiling = rl::Vector2(float::from(0.5), float::from(0.5))
+
+  -- Create some lights
+  mut lights: vector<pengulights::Light> = []
+  lights.push(pengulights::create_light_with_intensity(0, pengulights::LIGHT_POINT, rl::Vector3(float::from(-1.0), float::from(1.0), float::from(-2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::YELLOW, float::from(4.0), shader))
+  lights.push(pengulights::create_light_with_intensity(1, pengulights::LIGHT_POINT, rl::Vector3(float::from(2.0), float::from(1.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::GREEN, float::from(3.3), shader))
+  lights.push(pengulights::create_light_with_intensity(2, pengulights::LIGHT_POINT, rl::Vector3(float::from(-2.0), float::from(1.0), float::from(1.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::RED, float::from(8.3), shader))
+  lights.push(pengulights::create_light_with_intensity(3, pengulights::LIGHT_POINT, rl::Vector3(float::from(1.0), float::from(1.0), float::from(-2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::BLUE, float::from(2.0), shader))
+
+  -- Setup material texture maps usage in shader
+  -- NOTE: By default, the texture maps are always used
+  usage = 1
+  shader.set_int(shader.location("useTexAlbedo"), usage)
+  shader.set_int(shader.location("useTexNormal"), usage)
+  shader.set_int(shader.location("useTexMRA"), usage)
+  shader.set_int(shader.location("useTexEmissive"), usage)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  -- ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    -- -----------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    -- Update the shader with the camera view vector (points towards { 0.0f, 0.0f, 0.0f })
+    camera_pos = camera.position()
+    shader.set_vec3(shader.location_index(SHADER_LOC_VECTOR_VIEW), camera_pos)
+
+    -- Check key inputs to enable/disable lights
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+      lights[2].enabled = not lights[2].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+      lights[1].enabled = not lights[1].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_THREE)
+      lights[3].enabled = not lights[3].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_FOUR)
+      lights[0].enabled = not lights[0].enabled
+
+    -- Update light values on shader (actually, only enable/disable them)
+    for i in 0..<MAX_LIGHTS
+      pengulights::update_light(shader, lights[i])
+    -- -----------------------------------------------------------------------------------
+
+    -- Draw
+    -- -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::BLACK)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      -- Set floor model texture tiling and emissive color parameters on shader
+      shader.set_vec2(texture_tiling_loc, floor_texture_tiling)
+      floor_emissive_color = penguray::color_normalize(floor.map_color(0, penguray::MATERIAL_MAP_EMISSION))
+      shader.set_vec4(emissive_color_loc, floor_emissive_color)
+
+      -- Set floor metallic and roughness values
+      shader.set_float(metallic_value_loc, floor.map_value(0, penguray::MATERIAL_MAP_METALNESS))
+      shader.set_float(roughness_value_loc, floor.map_value(0, penguray::MATERIAL_MAP_ROUGHNESS))
+
+      floor.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(5.0), rl::WHITE)
+      -- Draw floor model
+
+      -- Set old car model texture tiling, emissive color and emissive intensity parameters on shader
+      shader.set_vec2(texture_tiling_loc, car_texture_tiling)
+      car_emissive_color = penguray::color_normalize(car.map_color(0, penguray::MATERIAL_MAP_EMISSION))
+      shader.set_vec4(emissive_color_loc, car_emissive_color)
+      emissive_intensity = float::from(0.01)
+      shader.set_float(emissive_intensity_loc, emissive_intensity)
+
+      -- Set old car metallic and roughness values
+      shader.set_float(metallic_value_loc, car.map_value(0, penguray::MATERIAL_MAP_METALNESS))
+      shader.set_float(roughness_value_loc, car.map_value(0, penguray::MATERIAL_MAP_ROUGHNESS))
+
+      car.draw(m, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(0.25), rl::WHITE)
+      -- Draw car model
+
+      -- Draw spheres to show the lights positions
+      for i in 0..<MAX_LIGHTS
+        light_color = lights[i].color
+        if lights[i].enabled
+          m.draw_sphere_ex(lights[i].position, float::from(0.2), 8, 8, light_color)
+        else
+          m.draw_sphere_wires(lights[i].position, float::from(0.2), 8, 8, penguray::color_alpha(light_color, float::from(0.3)))
+
+    camera.with(ref(frame), draw_scene)
+
+    frame.draw_text("Toggle lights: [1][2][3][4]", 10, 40, 20, rl::LIGHTGRAY)
+
+    frame.draw_text("(c) Old Rusty Car model by Renafox (https://skfb.ly/LxRy)", SCREEN_WIDTH - 320, SCREEN_HEIGHT - 20, 10, rl::LIGHTGRAY)
+
+    frame.draw_fps(10, 10)
+    -- -----------------------------------------------------------------------------------

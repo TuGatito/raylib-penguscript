@@ -1,0 +1,97 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - shapes textures
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3), to test this example
+--         on OpenGL ES 2.0 platforms (Android, Raspberry Pi, HTML5), use #version 100 shaders
+--         raylib comes with shaders ready for both versions, check raylib/shaders install folder
+--
+--   Example originally created with raylib 1.7, last time updated with raylib 3.7
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - shapes textures")
+
+  texture = penguray::load_texture(window, "resources/fudesumi.png")
+
+  -- Load shader to be used on some parts drawing
+  -- NOTE 1: Using GLSL 330 shader version, on OpenGL ES 2.0 use GLSL 100 shader version
+  -- NOTE 2: Default vertex shader (0) is used
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/grayscale.fs")
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- TODO: Update your variables here
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Start drawing with default shader
+    frame.draw_text("USING DEFAULT SHADER", 20, 40, 10, rl::RED)
+
+    frame.draw_circle(rl::Vector2(float::from(80.0), float::from(120.0)), float::from(35.0), rl::DARKBLUE)
+    frame.draw_circle_gradient(rl::Vector2(float::from(80.0), float::from(220.0)), float::from(60.0), rl::GREEN, rl::SKYBLUE)
+    frame.draw_circle_lines_v(rl::Vector2(float::from(80.0), float::from(340.0)), float::from(80.0), rl::DARKBLUE)
+
+    -- Activate our custom shader to be applied on next shapes/textures drawings
+    draw_shapes = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_text("USING CUSTOM SHADER", 190, 40, 10, rl::RED)
+
+      m.draw_rectangle(rl::Rectangle(float::from(250.0 - 60.0), float::from(90.0), float::from(120.0), float::from(60.0)), rl::RED)
+      m.draw_rectangle_gradient_h(250 - 90, 170, 180, 130, rl::MAROON, rl::GOLD)
+      m.draw_rectangle_lines(rl::Rectangle(float::from(250.0 - 40.0), float::from(320.0), float::from(80.0), float::from(60.0)), float::from(1.0), rl::ORANGE)
+
+    penguray::with_shader(ref(frame), shader, draw_shapes)
+
+    -- Default shader is active again
+    frame.draw_text("USING DEFAULT SHADER", 370, 40, 10, rl::RED)
+
+    frame.draw_triangle(rl::Vector2(float::from(430.0), float::from(80.0)), rl::Vector2(float::from(430.0 - 60.0), float::from(150.0)), rl::Vector2(float::from(430.0 + 60.0), float::from(150.0)), rl::VIOLET)
+
+    frame.draw_triangle_lines(rl::Vector2(float::from(430.0), float::from(160.0)), rl::Vector2(float::from(430.0 - 20.0), float::from(230.0)), rl::Vector2(float::from(430.0 + 20.0), float::from(230.0)), rl::DARKBLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(430.0), float::from(320.0)), 6, float::from(80.0), float::from(0.0), rl::BROWN)
+
+    -- Activate our custom shader for texture drawing
+    draw_texture = (m: ref<penguray::FrameGuard>) -> void
+      texture.draw(m, 500, -30, rl::WHITE)
+      -- Using custom shader
+
+    penguray::with_shader(ref(frame), shader, draw_texture)
+
+    frame.draw_text("(c) Fudesumi sprite by Eiden Marsal", 380, SCREEN_HEIGHT - 20, 10, rl::GRAY)
+    ------------------------------------------------------------------------------------

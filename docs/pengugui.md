@@ -75,7 +75,12 @@ activo: bool)`, `checkbox(bounds, texto, mut marcado: bool)`,
 valor: int, minimo, maximo, edit_mode = false)`, `spinner`, `slider(bounds,
 izq, der, mut valor: float, minimo, maximo)`, `slider_bar`, `progress_bar`
 (valor por copia), `status_bar`, `panel`, `group_box`, `line`, `window_box`,
-`dummy_rec`, `list_view(bounds, texto, mut scroll: int, mut activo: int)`,
+`dropdown_box(bounds, texto, mut activo, edicion = false)` y
+`toggle_group(bounds, texto, mut activo)` envuelven los desplegables y grupos
+de botones de raygui; `scroll_panel(bounds, texto, contenido, mut scroll, mut
+vista)` devuelve el estado de interacción y actualiza el desplazamiento y el
+rectángulo visible. `dummy_rec`, `list_view(bounds, texto, mut scroll: int,
+mut activo: int)`,
 `tab_bar`, `message_box(bounds, titulo, mensaje, botones, mut boton: int)`,
 `color_picker(bounds, texto, mut color: Color)`, `color_panel`,
 `color_bar_alpha(bounds, texto, mut alpha: float)`, `color_bar_hue`,

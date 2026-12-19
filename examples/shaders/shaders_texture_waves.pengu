@@ -1,0 +1,97 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - texture waves
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3), to test this example
+--         on OpenGL ES 2.0 platforms (Android, Raspberry Pi, HTML5), use #version 100 shaders
+--         raylib comes with shaders ready for both versions, check raylib/shaders install folder
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 3.7
+--
+--   Example contributed by Anata (@anatagawa) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Anata (@anatagawa) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - texture waves")
+
+  -- Load texture to apply shaders
+  texture = penguray::load_texture(window, "resources/space.png")
+
+  -- Load shader and setup location points and values
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/wave.fs")
+
+  seconds_loc = shader.location("seconds")
+  freq_x_loc = shader.location("freqX")
+  freq_y_loc = shader.location("freqY")
+  amp_x_loc = shader.location("ampX")
+  amp_y_loc = shader.location("ampY")
+  speed_x_loc = shader.location("speedX")
+  speed_y_loc = shader.location("speedY")
+
+  -- Shader uniform values that can be updated at any time
+  freq_x = float::from(25.0)
+  freq_y = float::from(25.0)
+  amp_x = float::from(5.0)
+  amp_y = float::from(5.0)
+  speed_x = float::from(8.0)
+  speed_y = float::from(8.0)
+
+  screen_size = rl::Vector2(float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+  shader.set_vec2(shader.location("size"), screen_size)
+  shader.set_float(freq_x_loc, freq_x)
+  shader.set_float(freq_y_loc, freq_y)
+  shader.set_float(amp_x_loc, amp_x)
+  shader.set_float(amp_y_loc, amp_y)
+  shader.set_float(speed_x_loc, speed_x)
+  shader.set_float(speed_y_loc, speed_y)
+
+  mut seconds = float::from(0.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    seconds += penguray::frame_time()
+    shader.set_float(seconds_loc, seconds)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_waves = (m: ref<penguray::FrameGuard>) -> void
+      texture.draw(m, 0, 0, rl::WHITE)
+      texture.draw(m, texture.width(), 0, rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_waves)
+    ------------------------------------------------------------------------------------

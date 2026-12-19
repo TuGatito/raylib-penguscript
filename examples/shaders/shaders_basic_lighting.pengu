@@ -1,0 +1,111 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - basic lighting
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: This example requires raylib OpenGL 3.3 or ES2 versions for shaders support,
+--         OpenGL 1.1 does not support shaders, recompile raylib to OpenGL 3.3 version
+--
+--   NOTE: Shaders used in this example are #version 330 (OpenGL 3.3)
+--
+--   Example originally created with raylib 3.0, last time updated with raylib 4.2
+--
+--   Example contributed by Chris Camacho (@chriscamacho) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Chris Camacho (@chriscamacho) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengulights"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_LIGHTS = 4
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - basic lighting", uint32_t::from(32))
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(2.0), float::from(4.0), float::from(6.0)), rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load basic lighting shader
+  shader = penguray::load_shader(window, "resources/shaders/glsl330/lighting.vs", "resources/shaders/glsl330/lighting.fs")
+
+  -- Get some required shader locations
+  shader.set_location_index(11, shader.location("viewPos"))
+
+  -- Ambient light level (some basic lighting)
+  ambient_loc = shader.location("ambient")
+  shader.set_vec4(ambient_loc, rl::Vector4(float::from(0.1), float::from(0.1), float::from(0.1), float::from(1.0)))
+
+  -- Create lights
+  mut lights: vector<pengulights::Light> = [pengulights::create_light(0, pengulights::LIGHT_POINT, rl::Vector3(float::from(-2.0), float::from(1.0), float::from(-2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::YELLOW, shader), pengulights::create_light(1, pengulights::LIGHT_POINT, rl::Vector3(float::from(2.0), float::from(1.0), float::from(2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::RED, shader), pengulights::create_light(2, pengulights::LIGHT_POINT, rl::Vector3(float::from(-2.0), float::from(1.0), float::from(2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::GREEN, shader), pengulights::create_light(3, pengulights::LIGHT_POINT, rl::Vector3(float::from(2.0), float::from(1.0), float::from(-2.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::BLUE, shader)]
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    camera.orbit(float::from(0.5) * penguray::frame_time())
+
+    -- Update the shader with the camera view vector (points towards { 0.0f, 0.0f, 0.0f })
+    shader.set_vec3(shader.location_index(11), camera.position())
+
+    -- Check key inputs to enable/disable lights
+    if window.key_pressed(rl::KeyboardKey::KEY_Y)
+      lights[0].enabled = not lights[0].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      lights[1].enabled = not lights[1].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_G)
+      lights[2].enabled = not lights[2].enabled
+    if window.key_pressed(rl::KeyboardKey::KEY_B)
+      lights[3].enabled = not lights[3].enabled
+
+    -- Update light values (actually, only enable/disable them)
+    for i in 0..<MAX_LIGHTS
+      pengulights::update_light(shader, lights[i])
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      draw_shaded = (s: ref<penguray::FrameGuard>) -> void
+        s.draw_plane(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector2(float::from(10.0), float::from(10.0)), rl::WHITE)
+        s.draw_cube(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(2.0), float::from(4.0), float::from(2.0), rl::WHITE)
+
+      penguray::with_shader(m, shader, draw_shaded)
+
+      -- Draw spheres to show where the lights are
+      for i in 0..<MAX_LIGHTS
+        if lights[i].enabled
+          m.draw_sphere_ex(lights[i].position, float::from(0.2), 8, 8, lights[i].color)
+        else
+          m.draw_sphere_wires(lights[i].position, float::from(0.2), 8, 8, penguray::color_alpha(lights[i].color, float::from(0.3)))
+
+      m.draw_grid(10, float::from(1.0))
+
+    camera.with(ref(frame), draw_scene)
+
+    frame.draw_fps(10, 10)
+    frame.draw_text("Use keys [Y][R][G][B] to toggle lights", 10, 40, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

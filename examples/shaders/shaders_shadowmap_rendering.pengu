@@ -1,0 +1,169 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - shadowmap rendering
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.0
+--
+--   Example contributed by TheManTheMythTheGameDev (@TheManTheMythTheGameDev) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 TheManTheMythTheGameDev (@TheManTheMythTheGameDev)
+--
+-- ********************************************************************************************
+
+-- Safe adaptations:
+-- - The shadow target is a depth-only DepthRenderTextureHandle (with_color = false).
+-- - Binding the depth texture to the model shader uses set_depth_texture(); a matching
+--   background rectangle primes the batch so the safe wrapper binds the extra sampler
+--   unit without direct rlActiveTextureSlot()/rlEnableTexture() calls.
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const SHADOWMAP_RESOLUTION = 1024
+const SHADER_LOC_VECTOR_VIEW = 11
+
+-- Draw full scene projecting shadows
+-- NOTE: Required to be called several time to generate shadowmap
+draw_scene = (frame: ref<penguray::FrameGuard>, cube: penguray::ModelHandle, robot: penguray::ModelHandle) -> void
+  cube.draw_ex(frame, pengumath::Vector3Zero(), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(0.0), rl::Vector3(float::from(10.0), float::from(1.0), float::from(10.0)), rl::BLUE)
+  cube.draw_ex(frame, rl::Vector3(float::from(1.5), float::from(1.0), float::from(-1.5)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(0.0), pengumath::Vector3One(), rl::WHITE)
+  robot.draw_ex(frame, rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(0.0), rl::Vector3(float::from(1.0), float::from(1.0), float::from(1.0)), rl::RED)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -- ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - shadowmap rendering", FLAG_MSAA_4X_HINT)
+
+  mut camera = pengucam::camera(rl::Vector3(float::from(10.0), float::from(10.0), float::from(10.0)), pengumath::Vector3Zero(), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  shadow_shader = penguray::load_shader(window, "resources/shaders/glsl330/shadowmap.vs", "resources/shaders/glsl330/shadowmap.fs")
+  shadow_shader.set_location_index(SHADER_LOC_VECTOR_VIEW, shadow_shader.location("viewPos"))
+
+  mut light_dir = pengumath::Vector3Normalize(rl::Vector3(float::from(0.35), float::from(-1.0), float::from(-0.35)))
+  light_color = rl::WHITE
+  light_color_normalized = penguray::color_normalize(light_color)
+  light_dir_loc = shadow_shader.location("lightDir")
+  light_col_loc = shadow_shader.location("lightColor")
+  shadow_shader.set_vec3(light_dir_loc, light_dir)
+  shadow_shader.set_vec4(light_col_loc, light_color_normalized)
+  ambient_loc = shadow_shader.location("ambient")
+  ambient = rl::Vector4(float::from(0.1), float::from(0.1), float::from(0.1), float::from(1.0))
+  shadow_shader.set_vec4(ambient_loc, ambient)
+  light_vp_loc = shadow_shader.location("lightVP")
+  shadow_map_loc = shadow_shader.location("shadowMap")
+  shadow_map_resolution = SHADOWMAP_RESOLUTION
+  shadow_shader.set_int(shadow_shader.location("shadowMapResolution"), shadow_map_resolution)
+
+  mut cube = penguray::model_from_cube(window, float::from(1.0), float::from(1.0), float::from(1.0))
+  cube.set_shader(0, shadow_shader)
+  mut robot = penguray::load_model(window, "resources/models/robot.glb")
+  for i in 0..<robot.material_count()
+    robot.set_shader(i, shadow_shader)
+
+  anims = penguray::load_model_animations(window, "resources/models/robot.glb")
+
+  shadow_map = penguray::depth_render_texture(window, SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION, false)
+
+  -- For the shadowmapping algorithm, we will be rendering everything from the light's point of view
+  mut light_camera = pengucam::camera(pengumath::Vector3Scale(light_dir, float::from(-15.0)), pengumath::Vector3Zero(), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(20.0), 1)
+
+  mut frame_counter = 0
+
+  window.set_target_fps(60)
+  -- ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -- -----------------------------------------------------------------------------------
+    delta_time = penguray::frame_time()
+
+    camera.orbit(float::from(0.5) * delta_time)
+
+    -- send the updated camera position to the shader so that it can calculate the correct lighting for the scene
+    camera_pos = camera.position()
+    shadow_shader.set_vec3(shadow_shader.location_index(SHADER_LOC_VECTOR_VIEW), camera_pos)
+
+    frame_counter += 1
+    frame_counter %= anims.keyframe_count(0)
+    anims.update(robot, 0, float::from(frame_counter))
+
+    -- Move light with arrow keys
+    camera_speed = float::from(0.05)
+    if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      if light_dir.x < float::from(0.6)
+        light_dir.x += camera_speed * float::from(60.0) * delta_time
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      if light_dir.x > float::from(-0.6)
+        light_dir.x -= camera_speed * float::from(60.0) * delta_time
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      if light_dir.z < float::from(0.6)
+        light_dir.z += camera_speed * float::from(60.0) * delta_time
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      if light_dir.z > float::from(-0.6)
+        light_dir.z -= camera_speed * float::from(60.0) * delta_time
+
+    light_dir = pengumath::Vector3Normalize(light_dir)
+    light_camera.set_position(pengumath::Vector3Scale(light_dir, float::from(-15.0)))
+    shadow_shader.set_vec3(light_dir_loc, light_dir)
+    -- -----------------------------------------------------------------------------------
+
+    -- Draw
+    -- -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- PASS 01: Render all objects into the shadowmap render texture
+    -- We record all the objects' depths (as rendered from the light source's point of view) in a buffer
+    -- Anything that is "visible" to the light is in light, anything that isn't is in shadow
+    -- We can later use the depth buffer when rendering everything from the player's point of view
+    -- to determine whether a given point is "visible" to the light
+    draw_shadow_pass = (m: ref<penguray::FrameGuard>) -> void
+      m.clear_background(rl::WHITE)
+
+      draw_shadow_scene = (f: ref<penguray::FrameGuard>) -> void
+        draw_scene(f, cube, robot)
+
+      light_camera.with(m, draw_shadow_scene)
+
+    shadow_map.with(ref(frame), draw_shadow_pass)
+
+    light_view = light_camera.view_matrix()
+    light_proj = light_camera.projection_matrix(float::from(1.0))
+    light_view_proj = pengumath::MatrixMultiply(light_view, light_proj)
+
+    -- PASS 02: Draw the scene into main framebuffer, using the generated shadowmap
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Prime the batch so with_shader() flushes it and binds the shadow depth sampler
+    frame.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::RAYWHITE)
+
+    shadow_shader.set_matrix(light_vp_loc, light_view_proj)
+    shadow_shader.set_depth_texture(shadow_map_loc, shadow_map)
+
+    draw_main_scene = (m: ref<penguray::FrameGuard>) -> void
+      draw_scene(m, cube, robot)
+      -- Draw the same exact things as we drew in the shadowmap!
+
+    penguray::with_shader(ref(frame), shadow_shader, draw_main_scene)
+
+    frame.draw_text("Use the arrow keys to rotate the light!", 10, 10, 30, rl::RED)
+    frame.draw_text("Shadows in raylib using the shadowmapping algorithm!", SCREEN_WIDTH - 280, SCREEN_HEIGHT - 20, 10, rl::GRAY)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_F)
+      window.take_screenshot("shaders_shadowmap.png")
+    -- -----------------------------------------------------------------------------------

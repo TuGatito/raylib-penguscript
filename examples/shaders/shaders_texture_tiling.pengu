@@ -1,0 +1,158 @@
+-- *******************************************************************************************
+--
+--   raylib [shaders] example - texture tiling
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example demonstrates how to tile a texture on a 3D model using raylib
+--
+--   Example originally created with raylib 4.5, last time updated with raylib 4.5
+--
+--   Example contributed by Luis Almeida (@luis605) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Luis Almeida (@luis605)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_PAN_SPEED = 2.0
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+
+-- Adaptation: UpdateCamera(CAMERA_FREE) is replaced by CameraRig yaw/pitch/pan
+-- and movement operations from the safe API.
+update_free_camera = ( mut camera: pengucam::CameraRig, window: ref<penguray::Window>, delta: float) -> void
+  mouse_delta = window.mouse_delta()
+  move_in_world_plane = false
+  rotate_around_target = false
+  lock_view = true
+  rotate_up = false
+
+  move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+  pan_speed = float::from(CAMERA_PAN_SPEED) * delta
+
+  -- Camera rotation
+  if window.key_down(rl::KeyboardKey::KEY_DOWN)
+    camera.pitch(-rotation_speed, lock_view, rotate_around_target, rotate_up)
+  if window.key_down(rl::KeyboardKey::KEY_UP)
+    camera.pitch(rotation_speed, lock_view, rotate_around_target, rotate_up)
+  if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+    camera.yaw(-rotation_speed, rotate_around_target)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT)
+    camera.yaw(rotation_speed, rotate_around_target)
+  if window.key_down(rl::KeyboardKey::KEY_Q)
+    camera.roll(-rotation_speed)
+  if window.key_down(rl::KeyboardKey::KEY_E)
+    camera.roll(rotation_speed)
+
+  -- Camera pan (mouse middle button)
+  if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+    mouse_motion = window.mouse_delta()
+    if mouse_motion.x > float::from(0.0)
+      camera.move_right(pan_speed, move_in_world_plane)
+    if mouse_motion.x < float::from(0.0)
+      camera.move_right(-pan_speed, move_in_world_plane)
+    if mouse_motion.y > float::from(0.0)
+      camera.move_up(-pan_speed)
+    if mouse_motion.y < float::from(0.0)
+      camera.move_up(pan_speed)
+  else
+    -- Mouse rotation
+    camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), rotate_around_target)
+    camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), lock_view, rotate_around_target, rotate_up)
+
+  -- Keyboard movement
+  if window.key_down(rl::KeyboardKey::KEY_W)
+    camera.move_forward(move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_A)
+    camera.move_right(-move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_S)
+    camera.move_forward(-move_speed, move_in_world_plane)
+  if window.key_down(rl::KeyboardKey::KEY_D)
+    camera.move_right(move_speed, move_in_world_plane)
+
+  if window.key_down(rl::KeyboardKey::KEY_SPACE)
+    camera.move_up(move_speed)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+    camera.move_up(-move_speed)
+
+  -- Zoom target distance
+  camera.move_to_target(-window.mouse_wheel())
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_SUBTRACT)
+    camera.move_to_target(float::from(2.0))
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_ADD)
+    camera.move_to_target(float::from(-2.0))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shaders] example - texture tiling")
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(4.0), float::from(4.0), float::from(4.0)), rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+
+  -- Load a cube model
+  mut model = penguray::model_from_cube(window, float::from(1.0), float::from(1.0), float::from(1.0))
+
+  -- Load a texture and assign to cube model
+  texture = penguray::load_texture(window, "resources/cubicmap_atlas.png")
+  model.set_texture(0, penguray::MATERIAL_MAP_ALBEDO, texture)
+
+  -- Set the texture tiling using a shader
+  tiling = rl::Vector2(float::from(3.0), float::from(3.0))
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/tiling.fs")
+  texture.set_wrap(0)
+  -- TEXTURE_WRAP_REPEAT
+  shader.set_vec2(shader.location("tiling"), tiling)
+  model.set_shader(0, shader)
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    update_free_camera( mut camera, ref(window), penguray::frame_time())
+
+    if window.key_pressed(rl::KeyboardKey::KEY_Z)
+      camera.set_target(rl::Vector3(float::from(0.0), float::from(0.5), float::from(0.0)))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      draw_model = (f: ref<penguray::FrameGuard>) -> void
+        model.draw(f, rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), float::from(2.0), rl::WHITE)
+
+      penguray::with_shader(m, shader, draw_model)
+      m.draw_grid(10, float::from(1.0))
+
+    camera.with(ref(frame), draw_scene)
+
+    frame.draw_text("Use mouse to rotate the camera", 10, 10, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------
