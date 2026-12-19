@@ -1,0 +1,132 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - recursive tree
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Jopestpe (@jopestpe)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jopestpe (@jopestpe)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const DEG2RAD = 0.017453292519943295
+
+-- Types and Structures Definition
+rune Branch
+  start_pos: rl::Vector2
+  end_pos: rl::Vector2
+  angle: float
+  length: float
+
+  constructor(start_pos: rl::Vector2, end_pos: rl::Vector2, angle: float, length: float)
+    @start_pos = start_pos
+    @end_pos = end_pos
+    @angle = angle
+    @length = length
+
+sin_f = (angle: float) -> float
+  float::from(math::sin(angle.to_double()))
+
+cos_f = (angle: float) -> float
+  float::from(math::cos(angle.to_double()))
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - recursive tree")
+
+  start = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - float::from(125.0), float::from(SCREEN_HEIGHT))
+  mut angle = float::from(40.0)
+  mut thick = float::from(1.0)
+  mut tree_depth = float::from(10.0)
+  mut branch_decay = float::from(0.66)
+  mut length = float::from(120.0)
+  mut bezier = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    theta = angle * float::from(DEG2RAD)
+    max_branches = int::from(float::pow(float::from(2.0), float::floor(tree_depth)))
+    mut branches: vector<Branch> = []
+    mut count = 0
+
+    initial_end = rl::Vector2(start.x + length * sin_f(float::from(0.0)), start.y - length * cos_f(float::from(0.0)))
+    branches.push(Branch(start, initial_end, float::from(0.0), length))
+    count += 1
+
+    mut i = 0
+    while i < count
+      branch = branches[i]
+      if branch.length >= float::from(2.0)
+        next_length = branch.length * branch_decay
+
+        if count < max_branches and next_length >= float::from(2.0)
+          branch_start = branch.end_pos
+
+          angle1 = branch.angle + theta
+          branch_end1 = rl::Vector2(branch_start.x + next_length * sin_f(angle1), branch_start.y - next_length * cos_f(angle1))
+          branches.push(Branch(branch_start, branch_end1, angle1, next_length))
+          count += 1
+
+          angle2 = branch.angle - theta
+          branch_end2 = rl::Vector2(branch_start.x + next_length * sin_f(angle2), branch_start.y - next_length * cos_f(angle2))
+          branches.push(Branch(branch_start, branch_end2, angle2, next_length))
+          count += 1
+      i += 1
+    ----------------------------------------------------------------------------------
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for index in 0..<count
+      branch = branches[index]
+      if branch.length >= float::from(2.0)
+        if bezier
+          frame.draw_line_bezier(branch.start_pos, branch.end_pos, thick, rl::RED)
+        else
+          frame.draw_line_ex(branch.start_pos, branch.end_pos, thick, rl::RED)
+
+    frame.draw_line(rl::Vector2(float::from(580.0), float::from(0.0)), rl::Vector2(float::from(580.0), float::from(SCREEN_HEIGHT)), rl::Color(218, 218, 218, 255))
+    frame.draw_rectangle(rect(580, 0, SCREEN_WIDTH, SCREEN_HEIGHT), rl::Color(232, 232, 232, 255))
+
+    -- Draw GUI controls
+    ----------------------------------------------------------------------------------
+    pengugui::slider_bar(ref(frame), rect(640, 40, 120, 20), "Angle", float::to_fixed(angle, 0), mut angle, float::from(0.0), float::from(180.0))
+    pengugui::slider_bar(ref(frame), rect(640, 70, 120, 20), "Length", float::to_fixed(length, 0), mut length, float::from(12.0), float::from(240.0))
+    pengugui::slider_bar(ref(frame), rect(640, 100, 120, 20), "Decay", float::to_fixed(branch_decay, 2), mut branch_decay, float::from(0.1), float::from(0.78))
+    pengugui::slider_bar(ref(frame), rect(640, 130, 120, 20), "Depth", float::to_fixed(tree_depth, 0), mut tree_depth, float::from(1.0), float::from(10.0))
+    pengugui::slider_bar(ref(frame), rect(640, 160, 120, 20), "Thick", float::to_fixed(thick, 0), mut thick, float::from(1.0), float::from(8.0))
+    pengugui::checkbox(ref(frame), rect(640, 190, 20, 20), "Bezier", mut bezier)
+    ----------------------------------------------------------------------------------
+
+    frame.draw_fps(10, 10)
+    ----------------------------------------------------------------------------------

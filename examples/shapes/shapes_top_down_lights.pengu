@@ -1,0 +1,346 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - top down lights
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 4.2
+--
+--   Example contributed by Jeffery Myers (@JeffM2501) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2022-2025 Jeffery Myers (@JeffM2501)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_BOXES = 20
+const MAX_SHADOWS = MAX_BOXES * 3
+-- MAX_BOXES*3 - Each box can cast up to two shadow volumes for the edges it is away from, and one for the box itself
+const MAX_LIGHTS = 16
+
+-- Shadow geometry type
+rune ShadowGeometry
+  v0: rl::Vector2
+  v1: rl::Vector2
+  v2: rl::Vector2
+  v3: rl::Vector2
+
+  constructor(v0: rl::Vector2, v1: rl::Vector2, v2: rl::Vector2, v3: rl::Vector2)
+    @v0 = v0
+    @v1 = v1
+    @v2 = v2
+    @v3 = v3
+
+-- Light info type
+rune LightInfo
+  active: bool
+  -- Is this light slot active?
+  dirty: bool
+  -- Does this light need to be updated?
+  valid: bool
+  -- Is this light in a valid position?
+  position: rl::Vector2
+  -- Light position
+  mask: penguray::RenderTextureHandle
+  -- Alpha mask for the light
+  outer_radius: float
+  -- The distance the light touches
+  bounds: rl::Rectangle
+  -- A cached rectangle of the light bounds to help with culling
+  shadows: vector<ShadowGeometry>
+  shadow_count: int
+
+  constructor(position: rl::Vector2, outer_radius: float, mask: penguray::RenderTextureHandle)
+    @active = true
+    @dirty = true
+    @valid = false
+    @position = position
+    @mask = mask
+    @outer_radius = outer_radius
+    @bounds = rl::Rectangle(position.x - outer_radius, position.y - outer_radius, outer_radius * float::from(2.0), outer_radius * float::from(2.0))
+    @shadows = []
+    @shadow_count = 0
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+
+-- Move a light and mark it as dirty so that we update its mask next frame
+move_light = ( mut lights: vector<LightInfo>, slot: int, x: float, y: float) -> void
+  mut light = lights[slot]
+  light.dirty = true
+  light.position.x = x
+  light.position.y = y
+
+  -- update the cached bounds
+  light.bounds.x = x - light.outer_radius
+  light.bounds.y = y - light.outer_radius
+  lights[slot] = light
+
+-- Compute a shadow volume for the edge
+-- It takes the edge and projects it back by the light radius and turns it into a quad
+compute_shadow_volume = (light_position: rl::Vector2, outer_radius: float, sp: rl::Vector2, ep: rl::Vector2) -> ShadowGeometry
+  extension = outer_radius * float::from(2.0)
+
+  sp_vector = pengumath::Vector2Normalize(pengumath::Vector2Subtract(sp, light_position))
+  sp_projection = pengumath::Vector2Add(sp, pengumath::Vector2Scale(sp_vector, extension))
+
+  ep_vector = pengumath::Vector2Normalize(pengumath::Vector2Subtract(ep, light_position))
+  ep_projection = pengumath::Vector2Add(ep, pengumath::Vector2Scale(ep_vector, extension))
+
+  ShadowGeometry(sp, ep, ep_projection, sp_projection)
+
+-- Setup a light
+setup_light = (window: penguray::Window, mut lights: vector<LightInfo>, x: float, y: float, radius: float) -> void
+  mask = penguray::render_texture(window, window.width(), window.height())
+  lights.push(LightInfo(rl::Vector2(x, y), radius, mask))
+
+-- See if a light needs to update its mask; returns true when the light got dirty and its mask must be redrawn
+update_light_geometry = ( mut lights: vector<LightInfo>, slot: int, boxes: vector<rl::Rectangle>) -> bool
+  mut light = lights[slot]
+  if not light.active or not light.dirty
+    return false
+
+  light.dirty = false
+  light.shadow_count = 0
+  light.shadows.clear()
+  light.valid = false
+  mut blocked = false
+
+  for i in 0..<boxes.len()
+    box = boxes[i]
+
+    -- Are we in a box? if so we are not valid
+    if penguray::check_collision_point_rec(light.position, box)
+      blocked = true
+      break
+
+    -- If this box is outside our bounds, we can skip it
+    if not penguray::check_collision_recs(light.bounds, box)
+      continue
+
+    -- Check the edges that are on the same side we are, and cast shadow volumes out from them
+
+    -- Top
+    mut sp = rl::Vector2(box.x, box.y)
+    mut ep = rl::Vector2(box.x + box.width, box.y)
+    if light.position.y > ep.y
+      if light.shadow_count < MAX_SHADOWS
+        light.shadows.push(compute_shadow_volume(light.position, light.outer_radius, sp, ep))
+        light.shadow_count += 1
+
+    -- Right
+    sp = ep
+    ep = rl::Vector2(ep.x, ep.y + box.height)
+    if light.position.x < ep.x
+      if light.shadow_count < MAX_SHADOWS
+        light.shadows.push(compute_shadow_volume(light.position, light.outer_radius, sp, ep))
+        light.shadow_count += 1
+
+    -- Bottom
+    sp = ep
+    ep = rl::Vector2(ep.x - box.width, ep.y)
+    if light.position.y < ep.y
+      if light.shadow_count < MAX_SHADOWS
+        light.shadows.push(compute_shadow_volume(light.position, light.outer_radius, sp, ep))
+        light.shadow_count += 1
+
+    -- Left
+    sp = ep
+    ep = rl::Vector2(ep.x, ep.y - box.height)
+    if light.position.x > ep.x
+      if light.shadow_count < MAX_SHADOWS
+        light.shadows.push(compute_shadow_volume(light.position, light.outer_radius, sp, ep))
+        light.shadow_count += 1
+
+    -- The box itself
+    if light.shadow_count < MAX_SHADOWS
+      light.shadows.push(ShadowGeometry(rl::Vector2(box.x, box.y), rl::Vector2(box.x, box.y + box.height), rl::Vector2(box.x + box.width, box.y + box.height), rl::Vector2(box.x + box.width, box.y)))
+      light.shadow_count += 1
+
+  if blocked
+    lights[slot] = light
+    return false
+
+  light.valid = true
+  lights[slot] = light
+  true
+
+-- Draw the light and shadows to the mask for a light
+draw_light_mask = (frame: ref<penguray::FrameGuard>, light: LightInfo) -> void
+  position = light.position
+  outer_radius = light.outer_radius
+  valid = light.valid
+  shadows = light.shadows
+
+  -- If we are valid, then draw the light radius to the alpha mask
+  draw_radius = (b: ref<penguray::FrameGuard>) -> void
+    if valid
+      b.draw_circle_gradient(position, outer_radius, penguray::color_alpha(rl::WHITE, float::from(0.0)), rl::WHITE)
+
+  -- Draw the shadows to the alpha mask
+  draw_shadows = (b: ref<penguray::FrameGuard>) -> void
+    for i in 0..<shadows.len()
+      shadow = shadows[i]
+      b.draw_triangle_fan([shadow.v0, shadow.v1, shadow.v2, shadow.v3], rl::WHITE)
+
+  draw_mask_scene = (m: ref<penguray::FrameGuard>) -> void
+    m.clear_background(rl::WHITE)
+
+    -- Force the blend mode to only set the alpha of the destination
+    penguray::with_custom_blend(m, penguray::BLEND_SRC_ALPHA, penguray::BLEND_SRC_ALPHA, penguray::BLEND_MIN, draw_radius)
+
+    -- Cut out the shadows from the light radius by forcing the alpha to maximum
+    penguray::with_custom_blend(m, penguray::BLEND_SRC_ALPHA, penguray::BLEND_SRC_ALPHA, penguray::BLEND_MAX, draw_shadows)
+
+  light.mask.with(frame, draw_mask_scene)
+
+-- Set up some boxes
+setup_boxes = (window: penguray::Window) -> vector<rl::Rectangle>
+  mut boxes: vector<rl::Rectangle> = []
+  boxes.push(rl::Rectangle(float::from(150.0), float::from(80.0), float::from(40.0), float::from(40.0)))
+  boxes.push(rl::Rectangle(float::from(1200.0), float::from(700.0), float::from(40.0), float::from(40.0)))
+  boxes.push(rl::Rectangle(float::from(200.0), float::from(600.0), float::from(40.0), float::from(40.0)))
+  boxes.push(rl::Rectangle(float::from(1000.0), float::from(50.0), float::from(40.0), float::from(40.0)))
+  boxes.push(rl::Rectangle(float::from(500.0), float::from(350.0), float::from(40.0), float::from(40.0)))
+
+  for _ in 0..<(MAX_BOXES - 5)
+    boxes.push(rl::Rectangle(float::from(penguray::random_value(0, window.width())), float::from(penguray::random_value(0, window.height())), float::from(penguray::random_value(10, 100)), float::from(penguray::random_value(10, 100))))
+
+  boxes
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - top down lights")
+
+  -- Initialize our 'world' of boxes
+  boxes = setup_boxes(window)
+
+  -- Create a checkerboard ground texture
+  image_checked = penguray::gen_image_checked(64, 64, 32, 32, rl::DARKBROWN, rl::DARKGRAY)
+  tex_background = penguray::texture_from_image(window, image_checked)
+
+  -- Create a global light mask to hold all the blended lights
+  rt_light_mask = penguray::render_texture(window, window.width(), window.height())
+
+  -- Setup initial light
+  mut lights: vector<LightInfo> = []
+  setup_light(window, mut lights, float::from(600.0), float::from(400.0), float::from(300.0))
+
+  mut show_lines = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    -- Drag light 0
+    if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      mouse_position = window.mouse_position()
+      move_light( mut lights, 0, mouse_position.x, mouse_position.y)
+
+    -- Make a new light
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_RIGHT) and lights.len() < MAX_LIGHTS
+      mouse_position = window.mouse_position()
+      setup_light(window, mut lights, mouse_position.x, mouse_position.y, float::from(200.0))
+
+    -- Toggle debug info
+    if window.key_pressed(rl::KeyboardKey::KEY_F1)
+      show_lines = not show_lines
+
+    -- Update the lights and keep track if any were dirty so we know if we need to update the master light mask
+    mut dirty_lights = false
+    mut redraw_slots: vector<int> = []
+    for i in 0..<lights.len()
+      if update_light_geometry( mut lights, i, boxes)
+        dirty_lights = true
+        redraw_slots.push(i)
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Redraw the masks for dirty lights before rebuilding the combined light mask
+    for i in 0..<redraw_slots.len()
+      slot = redraw_slots[i]
+      draw_light_mask(ref(frame), lights[slot])
+
+    light_mask_crop = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(window.width()), -float::from(window.height()))
+
+    -- Merge in all the light masks
+    blend_merged = (b: ref<penguray::FrameGuard>) -> void
+      for i in 0..<lights.len()
+        if lights[i].active
+          mask = lights[i].mask
+          mask.draw_rec(b, light_mask_crop, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    -- Build up the light mask
+    if dirty_lights
+      draw_mask_scene = (m: ref<penguray::FrameGuard>) -> void
+        m.clear_background(rl::BLACK)
+
+        -- Force the blend mode to only set the alpha of the destination
+        penguray::with_custom_blend(m, penguray::BLEND_SRC_ALPHA, penguray::BLEND_SRC_ALPHA, penguray::BLEND_MIN, blend_merged)
+
+      rt_light_mask.with(ref(frame), draw_mask_scene)
+
+    frame.clear_background(rl::BLACK)
+
+    -- Draw the tile background
+    screen_rect = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(window.width()), float::from(window.height()))
+    tex_background.draw_rec(ref(frame), screen_rect, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    -- Overlay the shadows from all the lights
+    mut overlay_alpha = float::from(1.0)
+    if show_lines
+      overlay_alpha = float::from(0.75)
+    rt_light_mask.draw_rec(ref(frame), light_mask_crop, rl::Vector2(float::from(0.0), float::from(0.0)), penguray::color_alpha(rl::WHITE, overlay_alpha))
+
+    -- Draw the lights
+    for i in 0..<lights.len()
+      light = lights[i]
+      if light.active
+        mut light_color = rl::WHITE
+        if i == 0
+          light_color = rl::YELLOW
+        frame.draw_circle(light.position, float::from(10.0), light_color)
+
+    if show_lines
+      light0 = lights[0]
+      for s in 0..<light0.shadow_count
+        shadow = light0.shadows[s]
+        frame.draw_triangle_fan([shadow.v0, shadow.v1, shadow.v2, shadow.v3], rl::DARKPURPLE)
+
+      for b in 0..<boxes.len()
+        box = boxes[b]
+        if penguray::check_collision_recs(box, light0.bounds)
+          frame.draw_rectangle(box, rl::PURPLE)
+
+        frame.draw_rectangle_lines(box, float::from(1.0), rl::DARKBLUE)
+
+      frame.draw_text("(F1) Hide Shadow Volumes", 10, 50, 10, rl::GREEN)
+    else
+      frame.draw_text("(F1) Show Shadow Volumes", 10, 50, 10, rl::GREEN)
+
+    frame.draw_fps(SCREEN_WIDTH - 80, 10)
+    frame.draw_text("Drag to move light #1", 10, 10, 10, rl::DARKGREEN)
+    frame.draw_text("Right click to add new light", 10, 30, 10, rl::DARKGREEN)
+    -----------------------------------------------------------------------------------

@@ -1,0 +1,250 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - simple particles
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.6, last time updated with raylib 5.6
+--
+--   Example contributed by Jordi Santonja (@JordSant)
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jordi Santonja (@JordSant)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_PARTICLES = 3000
+const WATER = 0
+const SMOKE = 1
+const FIRE = 2
+const DEG2RAD = 0.017453292519943295
+
+sub_u8 = (value: uint8_t, amount: int) -> uint8_t
+  mut result = int::from(value) - amount
+  if result < 0
+    result += 256
+  uint8_t::from(result)
+
+-- Particle type (WATER, SMOKE, FIRE)
+rune Particle
+  particle_type: int
+  position: rl::Vector2
+  velocity: rl::Vector2
+  radius: float
+  color: rl::Color
+  life_time: float
+  alive: bool
+
+  constructor()
+    @particle_type = 0
+    @position = rl::Vector2(float::from(0.0), float::from(0.0))
+    @velocity = rl::Vector2(float::from(0.0), float::from(0.0))
+    @radius = float::from(0.0)
+    @color = rl::Color(0, 0, 0, 0)
+    @life_time = float::from(0.0)
+    @alive = false
+
+rune CircularBuffer
+  head: int
+  tail: int
+  buffer: vector<Particle>
+
+  constructor()
+    @head = 0
+    @tail = 0
+    @buffer = []
+    for _ in 0..<3000
+      @buffer.push(Particle())
+
+enchanting CircularBuffer
+  -- Emit a particle into the circular buffer
+  mut emit_particle = (emitter_position: rl::Vector2, particle_type: int) -> void
+    if((@head + 1) % 3000) != @tail
+      mut particle = Particle()
+      particle.position = emitter_position
+      particle.alive = true
+      particle.life_time = float::from(0.0)
+      particle.particle_type = particle_type
+      speed = float::from(penguray::random_value(0, 9)) / float::from(5.0)
+      mut velocity_speed = speed
+      if particle_type == 0
+        particle.radius = float::from(5.0)
+        particle.color = rl::BLUE
+      else if particle_type == 1
+        particle.radius = float::from(7.0)
+        particle.color = rl::GRAY
+      else if particle_type == 2
+        particle.radius = float::from(10.0)
+        particle.color = rl::YELLOW
+        velocity_speed /= float::from(10.0)
+
+      direction = float::from(penguray::random_value(0, 359))
+      rad = direction * float::from(0.017453292519943295)
+      particle.velocity = rl::Vector2(velocity_speed * float::from(math::cos(rad as double)), velocity_speed * float::from(math::sin(rad as double)))
+      @buffer[@head] = particle
+      @head = (@head + 1) % 3000
+
+  mut update_particles = (screen_width: int, screen_height: int) -> void
+    mut i = @tail
+    while i != @head
+      mut particle = @buffer[i]
+      -- Update particle life and positions
+      particle.life_time += float::from(1.0) / float::from(60.0)
+      -- 60 FPS -> 1/60 seconds per frame
+
+      if particle.particle_type == 0
+        particle.position.x += particle.velocity.x
+        particle.velocity.y += float::from(0.2)
+        -- Gravity
+        particle.position.y += particle.velocity.y
+      else if particle.particle_type == 1
+        particle.position.x += particle.velocity.x
+        particle.velocity.y -= float::from(0.05)
+        -- Upwards
+        particle.position.y += particle.velocity.y
+        particle.radius += float::from(0.5)
+        -- Increment radius: smoke expands
+        particle.color.a = uint8_t::from((int::from(particle.color.a) - 4 + 256) % 256)
+        -- Decrement alpha: smoke fades
+
+        -- If alpha transparent, particle dies
+        if particle.color.a < uint8_t::from(4)
+          particle.alive = false
+      else if particle.particle_type == 2
+        -- Add a little horizontal oscillation to fire particles
+        particle.position.x += particle.velocity.x + float::from(math::cos((particle.life_time * float::from(215.0)) as double))
+        particle.velocity.y -= float::from(0.05)
+        -- Upwards
+        particle.position.y += particle.velocity.y
+        particle.radius -= float::from(0.15)
+        -- Decrement radius: fire shrinks
+        particle.color.g = uint8_t::from((int::from(particle.color.g) - 3 + 256) % 256)
+        -- Decrement green: fire turns reddish starting from yellow
+
+        -- If radius too small, particle dies
+        if particle.radius <= float::from(0.02)
+          particle.alive = false
+
+      -- Disable particle when out of screen
+      center = particle.position
+      radius = particle.radius
+
+      if center.x < -radius or center.x > float::from(screen_width) + radius or center.y < -radius or center.y > float::from(screen_height) + radius
+        particle.alive = false
+
+      @buffer[i] = particle
+      i = (i + 1) % 3000
+
+  mut update_circular_buffer = -> void
+    -- Update circular buffer: advance tail over dead particles
+    while @tail != @head and not @buffer[@tail].alive
+      @tail = (@tail + 1) % 3000
+
+  draw_particles = (frame: ref<penguray::FrameGuard>) -> void
+    mut i = @tail
+    while i != @head
+      particle = @buffer[i]
+      if particle.alive
+        frame.draw_circle(particle.position, particle.radius, particle.color)
+      i = (i + 1) % 3000
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - simple particles")
+
+  particle_type_names: vector<string> = ["WATER", "SMOKE", "FIRE"]
+
+  -- Definition of particles
+  mut circular_buffer = CircularBuffer()
+
+  -- Particle emitter parameters
+  mut emission_rate = -2
+  -- Negative: on average every -X frames. Positive: particles per frame
+  mut current_type = WATER
+  mut emitter_position = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    -- Emit new particles: when emissionRate is 1, emit every frame
+    if emission_rate < 0
+      if penguray::random_value(0, -emission_rate - 1) == 0
+        circular_buffer.emit_particle(emitter_position, current_type)
+    else
+      mut i = 0
+      while i <= emission_rate
+        circular_buffer.emit_particle(emitter_position, current_type)
+        i += 1
+
+    -- Update the parameters of each particle
+    circular_buffer.update_particles(SCREEN_WIDTH, SCREEN_HEIGHT)
+
+    -- Remove dead particles from the circular buffer
+    circular_buffer.update_circular_buffer()
+
+    -- Change Particle Emission Rate (UP/DOWN arrows)
+    if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      emission_rate += 1
+    if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      emission_rate -= 1
+
+    -- Change Particle Type (LEFT/RIGHT arrows)
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      if current_type == FIRE
+        current_type = WATER
+      else
+        current_type += 1
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      if current_type == WATER
+        current_type = FIRE
+      else
+        current_type -= 1
+
+    if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      emitter_position = window.mouse_position()
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Call the function with a loop to draw all particles
+    circular_buffer.draw_particles(ref(frame))
+
+    -- Draw UI and Instructions
+    frame.draw_rectangle(rect(5, 5, 315, 75), penguray::fade(rl::SKYBLUE, float::from(0.5)))
+    frame.draw_rectangle_lines(rect(5, 5, 315, 75), float::from(1.0), rl::BLUE)
+
+    frame.draw_text("CONTROLS:", 15, 15, 10, rl::BLACK)
+    frame.draw_text("UP/DOWN: Change Particle Emission Rate", 15, 35, 10, rl::BLACK)
+    frame.draw_text("LEFT/RIGHT: Change Particle Type (Water, Smoke, Fire)", 15, 55, 10, rl::BLACK)
+
+    if emission_rate < 0
+      frame.draw_text("Particles every #{-emission_rate} frames | Type: #{particle_type_names[current_type]}", 15, 95, 10, rl::DARKGRAY)
+    else
+      frame.draw_text("#{emission_rate + 1} Particles per frame | Type: #{particle_type_names[current_type]}", 15, 95, 10, rl::DARKGRAY)
+
+    frame.draw_fps(SCREEN_WIDTH - 80, 10)
+    -----------------------------------------------------------------------------------

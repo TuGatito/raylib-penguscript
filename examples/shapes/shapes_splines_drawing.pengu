@@ -1,0 +1,232 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - splines drawing
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_SPLINE_POINTS = 32
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+
+-- Spline types
+const SPLINE_LINEAR = 0
+const SPLINE_BASIS = 1
+const SPLINE_CATMULLROM = 2
+const SPLINE_BEZIER = 3
+
+-- Cubic Bezier spline control points
+-- NOTE: Every segment has two control points
+rune ControlPoint
+  start: rl::Vector2
+  end: rl::Vector2
+
+  constructor(start: rl::Vector2, end: rl::Vector2)
+    @start = start
+    @end = end
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - splines drawing", FLAG_MSAA_4X_HINT)
+
+  mut points: vector<rl::Vector2> = [rl::Vector2(float::from(50.0), float::from(400.0)), rl::Vector2(float::from(160.0), float::from(220.0)), rl::Vector2(float::from(340.0), float::from(380.0)), rl::Vector2(float::from(520.0), float::from(60.0)), rl::Vector2(float::from(710.0), float::from(260.0))]
+
+  mut point_count = 5
+  mut selected_point = -1
+  mut focused_point = -1
+  -- Encoded control point: index * 2 + 0 for start, index * 2 + 1 for end; -1 means none
+  mut selected_control = -1
+  mut focused_control = -1
+  mut insert_index = 0
+
+  -- Cubic Bezier control points initialization
+  mut control: vector<ControlPoint> = []
+  for i in 0..<(point_count - 1)
+    control.push(ControlPoint(rl::Vector2(points[i].x + float::from(50.0), points[i].y), rl::Vector2(points[i + 1].x - float::from(50.0), points[i + 1].y)))
+
+  -- Spline config variables
+  mut spline_thickness = float::from(8.0)
+  mut spline_type_active = SPLINE_LINEAR
+  -- 0-Linear, 1-BSpline, 2-CatmullRom, 3-Bezier
+  mut spline_type_edit_mode = false
+  mut spline_helpers_active = true
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    mouse_position = window.mouse_position()
+
+    -- Spline points creation logic (at the end of spline)
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_RIGHT) and point_count < MAX_SPLINE_POINTS
+      points.push(mouse_position)
+      insert_index = point_count - 1
+      control.push(ControlPoint(rl::Vector2(points[insert_index].x + float::from(50.0), points[insert_index].y), rl::Vector2(mouse_position.x - float::from(50.0), mouse_position.y)))
+      point_count += 1
+
+    -- Spline point focus and selection logic
+    if selected_point == -1 and(spline_type_active != SPLINE_BEZIER or selected_control == -1)
+      focused_point = -1
+      for i in 0..<point_count
+        if penguray::check_collision_point_circle(mouse_position, points[i], float::from(8.0))
+          focused_point = i
+          break
+      if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        selected_point = focused_point
+
+    -- Spline point movement logic
+    if selected_point >= 0
+      points[selected_point] = mouse_position
+      if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        selected_point = -1
+
+    -- Cubic Bezier spline control points logic
+    if spline_type_active == SPLINE_BEZIER and focused_point == -1
+      -- Spline control point focus and selection logic
+      if selected_control == -1
+        focused_control = -1
+        for i in 0..<(point_count - 1)
+          if penguray::check_collision_point_circle(mouse_position, control[i].start, float::from(6.0))
+            focused_control = i * 2
+            break
+          else if penguray::check_collision_point_circle(mouse_position, control[i].end, float::from(6.0))
+            focused_control = i * 2 + 1
+            break
+        if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+          selected_control = focused_control
+
+      -- Spline control point movement logic
+      if selected_control != -1
+        control_index = selected_control / 2
+        control_end = selected_control % 2
+        mut current_control = control[control_index]
+        if control_end == 0
+          current_control.start = mouse_position
+        else
+          current_control.end = mouse_position
+        control[control_index] = current_control
+        if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+          selected_control = -1
+
+    -- Spline selection logic
+    key_one = window.key_pressed(rl::KeyboardKey::KEY_ONE)
+    key_two = window.key_pressed(rl::KeyboardKey::KEY_TWO)
+    key_three = window.key_pressed(rl::KeyboardKey::KEY_THREE)
+    key_four = window.key_pressed(rl::KeyboardKey::KEY_FOUR)
+
+    if key_one
+      spline_type_active = 0
+    else if key_two
+      spline_type_active = 1
+    else if key_three
+      spline_type_active = 2
+    else if key_four
+      spline_type_active = 3
+
+    -- Clear selection when changing to a spline without control points
+    if key_one or key_two or key_three
+      selected_control = -1
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    frame.clear_background(rl::RAYWHITE)
+
+    if spline_type_active == SPLINE_LINEAR
+      -- Draw spline: linear
+      frame.draw_spline(points, spline_thickness, 0, rl::RED)
+    else if spline_type_active == SPLINE_BASIS
+      -- Draw spline: basis
+      frame.draw_spline(points, spline_thickness, 1, rl::RED)
+    else if spline_type_active == SPLINE_CATMULLROM
+      -- Draw spline: catmull-rom
+      frame.draw_spline(points, spline_thickness, 2, rl::RED)
+    else if spline_type_active == SPLINE_BEZIER
+      -- NOTE: Cubic-bezier spline requires the 2 control points of each segment to be
+      -- provided interleaved with the start and end point of every segment
+      mut points_interleaved: vector<rl::Vector2> = []
+      for i in 0..<(point_count - 1)
+        points_interleaved.push(points[i])
+        points_interleaved.push(control[i].start)
+        points_interleaved.push(control[i].end)
+      points_interleaved.push(points[point_count - 1])
+
+      -- Draw spline: cubic-bezier (with control points)
+      frame.draw_spline(points_interleaved, spline_thickness, 4, rl::RED)
+
+      -- Draw spline control points
+      for i in 0..<(point_count - 1)
+        current_control = control[i]
+        -- Every cubic bezier point has two control points
+        frame.draw_circle(current_control.start, float::from(6.0), rl::GOLD)
+        frame.draw_circle(current_control.end, float::from(6.0), rl::GOLD)
+        if focused_control == i * 2
+          frame.draw_circle(current_control.start, float::from(8.0), rl::GREEN)
+        else if focused_control == i * 2 + 1
+          frame.draw_circle(current_control.end, float::from(8.0), rl::GREEN)
+        frame.draw_line_ex(points[i], current_control.start, float::from(1.0), rl::LIGHTGRAY)
+        frame.draw_line_ex(points[i + 1], current_control.end, float::from(1.0), rl::LIGHTGRAY)
+
+        -- Draw spline control lines
+        frame.draw_line(points[i], current_control.start, rl::GRAY)
+        frame.draw_line(current_control.end, points[i + 1], rl::GRAY)
+
+    if spline_helpers_active
+      -- Draw spline point helpers
+      for i in 0..<point_count
+        if focused_point == i
+          frame.draw_circle_lines_v(points[i], float::from(12.0), rl::BLUE)
+        else
+          frame.draw_circle_lines_v(points[i], float::from(8.0), rl::DARKBLUE)
+        if spline_type_active != SPLINE_LINEAR and spline_type_active != SPLINE_BEZIER and i < point_count - 1
+          frame.draw_line(points[i], points[i + 1], rl::GRAY)
+
+        frame.draw_text("[#{float::to_fixed(points[i].x, 0)}, #{float::to_fixed(points[i].y, 0)}]", int::from(points[i].x), int::from(points[i].y) + 10, 10, rl::BLACK)
+
+    -- Check all possible UI states that require controls lock
+    if spline_type_edit_mode or selected_point != -1 or selected_control != -1
+      pengugui::lock(ref(frame))
+
+    -- Draw spline config
+    pengugui::label(ref(frame), rect(12, 62, 140, 24), "Spline thickness: #{int::from(spline_thickness)}")
+    pengugui::slider_bar(ref(frame), rect(12, 60 + 24, 140, 16), "", "", mut spline_thickness, float::from(1.0), float::from(40.0))
+
+    pengugui::checkbox(ref(frame), rect(12, 110, 20, 20), "Show point helpers", mut spline_helpers_active)
+
+    if spline_type_edit_mode
+      pengugui::unlock(ref(frame))
+
+    pengugui::label(ref(frame), rect(12, 10, 140, 24), "Spline type:")
+    if pengugui::dropdown_box(ref(frame), rect(12, 8 + 24, 140, 28), "LINEAR;BSPLINE;CATMULLROM;BEZIER", mut spline_type_active, spline_type_edit_mode) != 0
+      spline_type_edit_mode = not spline_type_edit_mode
+
+    pengugui::unlock(ref(frame))
+    -----------------------------------------------------------------------------------

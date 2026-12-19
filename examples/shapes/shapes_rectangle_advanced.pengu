@@ -1,0 +1,248 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - rectangle advanced
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by Everton Jr. (@evertonse) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2024-2025 Everton Jr. (@evertonse) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const DEG2RAD = 0.017453292519943295
+
+cos_deg = (degrees: float) -> float
+  float::from(math::cos((degrees * float::from(DEG2RAD)) as double))
+
+sin_deg = (degrees: float) -> float
+  float::from(math::sin((degrees * float::from(DEG2RAD)) as double))
+
+-- Draw rectangle with rounded edges and horizontal gradient, with options to choose side of roundness
+-- NOTE: Adapted from both 'DrawRectangleRounded()' and 'DrawRectangleGradientH()' raylib [rshapes] implementations
+draw_rectangle_rounded_gradient_h = (frame: ref<penguray::FrameGuard>, rec: rl::Rectangle, roundness_left: float, roundness_right: float, segments: int, left: rl::Color, right: rl::Color) -> void
+  -- Neither side is rounded
+  if(roundness_left <= float::from(0.0) and roundness_right <= float::from(0.0)) or rec.width < float::from(1.0) or rec.height < float::from(1.0)
+    frame.draw_rectangle_gradient_ex(rec, left, left, right, right)
+    return
+
+  mut roundness_l = roundness_left
+  mut roundness_r = roundness_right
+  if roundness_l >= float::from(1.0)
+    roundness_l = float::from(1.0)
+  if roundness_r >= float::from(1.0)
+    roundness_r = float::from(1.0)
+
+  -- Calculate corner radius both from right and left
+  mut rec_size = rec.height
+  if rec.width <= rec.height
+    rec_size = rec.width
+  mut radius_left = (rec_size * roundness_l) / float::from(2.0)
+  mut radius_right = (rec_size * roundness_r) / float::from(2.0)
+
+  if radius_left <= float::from(0.0)
+    radius_left = float::from(0.0)
+  if radius_right <= float::from(0.0)
+    radius_right = float::from(0.0)
+
+  if radius_right <= float::from(0.0) and radius_left <= float::from(0.0)
+    return
+
+  step_length = float::from(90.0) / float::from(segments)
+
+  -- Coordinates of the 12 points, adapted from `DrawRectangleRounded`
+  points: vector<rl::Vector2> = [rl::Vector2(rec.x + radius_left, rec.y), rl::Vector2(rec.x + rec.width - radius_right, rec.y), rl::Vector2(rec.x + rec.width, rec.y + radius_right), rl::Vector2(rec.x + rec.width, rec.y + rec.height - radius_right), rl::Vector2(rec.x + rec.width - radius_right, rec.y + rec.height), rl::Vector2(rec.x + radius_left, rec.y + rec.height), rl::Vector2(rec.x, rec.y + rec.height - radius_left), rl::Vector2(rec.x, rec.y + radius_left), rl::Vector2(rec.x + radius_left, rec.y + radius_left), rl::Vector2(rec.x + rec.width - radius_right, rec.y + radius_right), rl::Vector2(rec.x + rec.width - radius_right, rec.y + rec.height - radius_right), rl::Vector2(rec.x + radius_left, rec.y + rec.height - radius_left)]
+
+  centers: vector<rl::Vector2> = [points[8], points[9], points[10], points[11]]
+  angles: vector<float> = [float::from(180.0), float::from(270.0), float::from(0.0), float::from(90.0)]
+
+  shape_rect = penguray::shapes_texture_rect()
+  tex_width = float::from(penguray::shapes_texture_width())
+  tex_height = float::from(penguray::shapes_texture_height())
+
+  u0 = shape_rect.x / tex_width
+  v0 = shape_rect.y / tex_height
+  u1 = (shape_rect.x + shape_rect.width) / tex_width
+  v1 = (shape_rect.y + shape_rect.height) / tex_height
+
+  draw_shapes = (m: ref<penguray::FrameGuard>) -> void
+    draw_batch = (batch: ref<penguray::VertexBatchGuard>) -> void
+      -- Draw all the 4 corners: [1] Upper Left Corner, [3] Upper Right Corner, [5] Lower Right Corner, [7] Lower Left Corner
+      for k in 0..<4
+        mut color = left
+        mut radius = radius_left
+        if k == 0
+          color = left
+          radius = radius_left
+        else if k == 1
+          color = right
+          radius = radius_right
+        else if k == 2
+          color = right
+          radius = radius_right
+        else if k == 3
+          color = left
+          radius = radius_left
+        mut angle = angles[k]
+        center = centers[k]
+
+        for _ in 0..<(segments / 2)
+          batch.set_color(color)
+          batch.tex_coord(u0, v0)
+          batch.vertex(center)
+
+          batch.tex_coord(u1, v0)
+          batch.vertex(rl::Vector2(center.x + cos_deg(angle + step_length * float::from(2.0)) * radius, center.y + sin_deg(angle + step_length * float::from(2.0)) * radius))
+
+          batch.tex_coord(u1, v1)
+          batch.vertex(rl::Vector2(center.x + cos_deg(angle + step_length) * radius, center.y + sin_deg(angle + step_length) * radius))
+
+          batch.tex_coord(u0, v1)
+          batch.vertex(rl::Vector2(center.x + cos_deg(angle) * radius, center.y + sin_deg(angle) * radius))
+
+          angle += step_length * float::from(2.0)
+
+        -- End one even segments
+        if segments % 2 != 0
+          batch.set_color(color)
+          batch.tex_coord(u0, v0)
+          batch.vertex(center)
+
+          batch.tex_coord(u1, v1)
+          batch.vertex(rl::Vector2(center.x + cos_deg(angle + step_length) * radius, center.y + sin_deg(angle + step_length) * radius))
+
+          batch.tex_coord(u0, v1)
+          batch.vertex(rl::Vector2(center.x + cos_deg(angle) * radius, center.y + sin_deg(angle) * radius))
+
+          batch.tex_coord(u1, v0)
+          batch.vertex(center)
+
+      -- Here we use the 'Diagram' to guide ourselves to which point receives what color
+      -- By choosing the color correctly associated with a point the gradient effect
+      -- will naturally come from OpenGL interpolation
+
+      -- [2] Upper Rectangle
+      batch.set_color(left)
+      batch.tex_coord(u0, v0)
+      batch.vertex(points[0])
+      batch.tex_coord(u0, v1)
+      batch.vertex(points[8])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v1)
+      batch.vertex(points[9])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v0)
+      batch.vertex(points[1])
+
+      -- [4] Right Rectangle
+      batch.set_color(right)
+      batch.tex_coord(u0, v0)
+      batch.vertex(points[2])
+      batch.tex_coord(u0, v1)
+      batch.vertex(points[9])
+      batch.tex_coord(u1, v1)
+      batch.vertex(points[10])
+      batch.tex_coord(u1, v0)
+      batch.vertex(points[3])
+
+      -- [6] Bottom Rectangle
+      batch.set_color(left)
+      batch.tex_coord(u0, v0)
+      batch.vertex(points[11])
+      batch.tex_coord(u0, v1)
+      batch.vertex(points[5])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v1)
+      batch.vertex(points[4])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v0)
+      batch.vertex(points[10])
+
+      -- [8] Left Rectangle
+      batch.set_color(left)
+      batch.tex_coord(u0, v0)
+      batch.vertex(points[7])
+      batch.tex_coord(u0, v1)
+      batch.vertex(points[6])
+      batch.tex_coord(u1, v1)
+      batch.vertex(points[11])
+      batch.tex_coord(u1, v0)
+      batch.vertex(points[8])
+
+      -- [9] Middle Rectangle
+      batch.set_color(left)
+      batch.tex_coord(u0, v0)
+      batch.vertex(points[8])
+      batch.tex_coord(u0, v1)
+      batch.vertex(points[11])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v1)
+      batch.vertex(points[10])
+
+      batch.set_color(right)
+      batch.tex_coord(u1, v0)
+      batch.vertex(points[9])
+
+    penguray::with_vertices(m, penguray::VERTEX_QUADS, draw_batch)
+
+  penguray::with_shapes_texture(frame, draw_shapes)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rectangle advanced")
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update rectangle bounds
+    -----------------------------------------------------------------------------------
+    width = float::from(window.width()) / float::from(2.0)
+    height = float::from(window.height()) / float::from(6.0)
+    mut rec = rl::Rectangle(float::from(window.width()) / float::from(2.0) - width / float::from(2.0), float::from(window.height()) / float::from(2.0) - float::from(5.0) * (height / float::from(2.0)), width, height)
+    ---------------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw All Rectangles with different roundness for each side and different gradients
+    draw_rectangle_rounded_gradient_h(ref(frame), rec, float::from(0.8), float::from(0.8), 36, rl::BLUE, rl::RED)
+
+    rec.y += rec.height + float::from(1.0)
+    draw_rectangle_rounded_gradient_h(ref(frame), rec, float::from(0.5), float::from(1.0), 36, rl::RED, rl::PINK)
+
+    rec.y += rec.height + float::from(1.0)
+    draw_rectangle_rounded_gradient_h(ref(frame), rec, float::from(1.0), float::from(0.5), 36, rl::RED, rl::BLUE)
+
+    rec.y += rec.height + float::from(1.0)
+    draw_rectangle_rounded_gradient_h(ref(frame), rec, float::from(0.0), float::from(1.0), 36, rl::BLUE, rl::BLACK)
+
+    rec.y += rec.height + float::from(1.0)
+    draw_rectangle_rounded_gradient_h(ref(frame), rec, float::from(1.0), float::from(0.0), 36, rl::BLUE, rl::PINK)
+    -----------------------------------------------------------------------------------

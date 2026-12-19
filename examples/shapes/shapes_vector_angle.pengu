@@ -1,0 +1,119 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - vector angle
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 1.0, last time updated with raylib 5.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const RAD2DEG = 57.29577951308232
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - vector angle")
+
+  v0 = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  mut v1 = pengumath::Vector2Add(v0, rl::Vector2(float::from(100.0), float::from(80.0)))
+  mut v2 = rl::Vector2(float::from(0.0), float::from(0.0))
+  -- Updated with mouse position
+
+  mut angle = float::from(0.0)
+  -- Angle in degrees
+  mut angle_mode = 0
+  -- 0-Vector2Angle(), 1-Vector2LineAngle()
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    mut start_angle = float::from(0.0)
+
+    if angle_mode == 0
+      start_angle = -pengumath::Vector2LineAngle(v0, v1) * float::from(RAD2DEG)
+    if angle_mode == 1
+      start_angle = float::from(0.0)
+
+    v2 = window.mouse_position()
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      if angle_mode == 0
+        angle_mode = 1
+      else
+        angle_mode = 0
+
+    if angle_mode == 0 and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+      v1 = window.mouse_position()
+
+    if angle_mode == 0
+      -- Calculate angle between two vectors, considering a common origin (v0)
+      v1_normal = pengumath::Vector2Normalize(pengumath::Vector2Subtract(v1, v0))
+      v2_normal = pengumath::Vector2Normalize(pengumath::Vector2Subtract(v2, v0))
+
+      angle = pengumath::Vector2Angle(v1_normal, v2_normal) * float::from(RAD2DEG)
+    else if angle_mode == 1
+      -- Calculate angle defined by a two vectors line, in reference to horizontal line
+      angle = pengumath::Vector2LineAngle(v0, v2) * float::from(RAD2DEG)
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if angle_mode == 0
+      frame.draw_text("MODE 0: Angle between V1 and V2", 10, 10, 20, rl::BLACK)
+      frame.draw_text("Right Click to Move V2", 10, 30, 20, rl::DARKGRAY)
+
+      frame.draw_line_ex(v0, v1, float::from(2.0), rl::BLACK)
+      frame.draw_line_ex(v0, v2, float::from(2.0), rl::RED)
+
+      frame.draw_circle_sector(v0, float::from(40.0), start_angle, start_angle + angle, 32, penguray::fade(rl::GREEN, float::from(0.6)))
+    else if angle_mode == 1
+      frame.draw_text("MODE 1: Angle formed by line V1 to V2", 10, 10, 20, rl::BLACK)
+
+      frame.draw_line(rl::Vector2(float::from(0.0), float::from(SCREEN_HEIGHT) / float::from(2.0)), rl::Vector2(float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT) / float::from(2.0)), rl::LIGHTGRAY)
+      frame.draw_line_ex(v0, v2, float::from(2.0), rl::RED)
+
+      frame.draw_circle_sector(v0, float::from(40.0), start_angle, start_angle - angle, 32, penguray::fade(rl::GREEN, float::from(0.6)))
+
+    frame.draw_text("v0", int::from(v0.x), int::from(v0.y), 10, rl::DARKGRAY)
+
+    -- If the line from v0 to v1 would overlap the text, move it's position up 10
+    if angle_mode == 0 and pengumath::Vector2Subtract(v0, v1).y > float::from(0.0)
+      frame.draw_text("v1", int::from(v1.x), int::from(v1.y) - 10, 10, rl::DARKGRAY)
+    if angle_mode == 0 and pengumath::Vector2Subtract(v0, v1).y < float::from(0.0)
+      frame.draw_text("v1", int::from(v1.x), int::from(v1.y), 10, rl::DARKGRAY)
+
+    -- If angle mode 1, use v1 to emphasize the horizontal line
+    if angle_mode == 1
+      frame.draw_text("v1", int::from(v0.x) + 40, int::from(v0.y), 10, rl::DARKGRAY)
+
+    -- position adjusted by -10 so it isn't hidden by cursor
+    frame.draw_text("v2", int::from(v2.x) - 10, int::from(v2.y) - 10, 10, rl::DARKGRAY)
+
+    frame.draw_text("Press SPACE to change MODE", 460, 10, 20, rl::DARKGRAY)
+    frame.draw_text("ANGLE: #{float::to_fixed(angle, 2)}", 10, 70, 20, rl::LIME)
+    -----------------------------------------------------------------------------------

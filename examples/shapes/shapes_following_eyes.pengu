@@ -1,0 +1,99 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - following eyes
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - following eyes")
+
+  sclera_left_position = rl::Vector2(float::from(window.width()) / float::from(2.0) - float::from(100.0), float::from(window.height()) / float::from(2.0))
+  sclera_right_position = rl::Vector2(float::from(window.width()) / float::from(2.0) + float::from(100.0), float::from(window.height()) / float::from(2.0))
+  sclera_radius = float::from(80.0)
+
+  mut iris_left_position = rl::Vector2(float::from(window.width()) / float::from(2.0) - float::from(100.0), float::from(window.height()) / float::from(2.0))
+  mut iris_right_position = rl::Vector2(float::from(window.width()) / float::from(2.0) + float::from(100.0), float::from(window.height()) / float::from(2.0))
+  iris_radius = float::from(24.0)
+
+  mut angle = float::from(0.0)
+  mut dx = float::from(0.0)
+  mut dy = float::from(0.0)
+  mut dxx = float::from(0.0)
+  mut dyy = float::from(0.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    iris_left_position = window.mouse_position()
+    iris_right_position = window.mouse_position()
+
+    -- Check not inside the left eye sclera
+    if not penguray::check_collision_point_circle(iris_left_position, sclera_left_position, sclera_radius - iris_radius)
+      dx = iris_left_position.x - sclera_left_position.x
+      dy = iris_left_position.y - sclera_left_position.y
+
+      angle = float::from(math::atan2(dy as double, dx as double))
+
+      dxx = (sclera_radius - iris_radius) * float::from(math::cos(angle as double))
+      dyy = (sclera_radius - iris_radius) * float::from(math::sin(angle as double))
+
+      iris_left_position.x = sclera_left_position.x + dxx
+      iris_left_position.y = sclera_left_position.y + dyy
+
+    -- Check not inside the right eye sclera
+    if not penguray::check_collision_point_circle(iris_right_position, sclera_right_position, sclera_radius - iris_radius)
+      dx = iris_right_position.x - sclera_right_position.x
+      dy = iris_right_position.y - sclera_right_position.y
+
+      angle = float::from(math::atan2(dy as double, dx as double))
+
+      dxx = (sclera_radius - iris_radius) * float::from(math::cos(angle as double))
+      dyy = (sclera_radius - iris_radius) * float::from(math::sin(angle as double))
+
+      iris_right_position.x = sclera_right_position.x + dxx
+      iris_right_position.y = sclera_right_position.y + dyy
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_circle(sclera_left_position, sclera_radius, rl::LIGHTGRAY)
+    frame.draw_circle(iris_left_position, iris_radius, rl::BROWN)
+    frame.draw_circle(iris_left_position, float::from(10.0), rl::BLACK)
+
+    frame.draw_circle(sclera_right_position, sclera_radius, rl::LIGHTGRAY)
+    frame.draw_circle(iris_right_position, iris_radius, rl::DARKGREEN)
+    frame.draw_circle(iris_right_position, float::from(10.0), rl::BLACK)
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

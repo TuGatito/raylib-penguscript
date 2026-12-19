@@ -287,6 +287,14 @@ line = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string) -> int
   unsafe
     gui::GuiLine(bounds, text)
 
+dropdown_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, mut active: int, edit_mode: bool = false) -> int
+  unsafe
+    gui::GuiDropdownBox(bounds, text, raw<int>(ref(active)), edit_mode)
+
+scroll_panel = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, text: string, content: rl::Rectangle, mut scroll: rl::Vector2, mut view: rl::Rectangle) -> int
+  unsafe
+    gui::GuiScrollPanel(bounds, text, content, raw<rl::Vector2>(ref(scroll)), raw<rl::Rectangle>(ref(view)))
+
 window_box = (frame: ref<ext::FrameGuard>, bounds: rl::Rectangle, title: string) -> int
   unsafe
     gui::GuiWindowBox(bounds, title)

@@ -437,6 +437,28 @@ Utilidades puras sin `unsafe`: colores (`fade`, `color_to_int`,
   `tests/stress.pengu`, vertical slice `examples/game_slice.pengu` y workflow
   de CI Linux en `.github/workflows/verify.yml`.
 
+## Formas, vértices y mezcla personalizada
+
+`penguray::VERTEX_LINES`, `VERTEX_TRIANGLES` y `VERTEX_QUADS` identifican los
+modos de `with_vertices(ref<marco>, modo, dibujar)`. El callback recibe un
+`VertexBatchGuard` con `set_color(color)`, `color_f(r, g, b, a)`,
+`vertex(Vector2)`, `vertex_xy(x, y)` y `tex_coord(u, v)`; `rlEnd` se ejecuta en
+el destructor de la guarda aunque el callback entre en pánico.
+
+Para dibujar con la textura de formas de raylib se usa
+`with_shapes_texture(ref<marco>, dibujar)` junto a `shapes_texture_rect()`,
+`shapes_texture_width()` y `shapes_texture_height()`. La textura se restaura a
+0 al salir. `with_custom_blend(ref<marco>, origen, destino, ecuación, dibujar)`
+acepta `BLEND_ZERO`, `BLEND_ONE`, `BLEND_SRC_ALPHA`, `BLEND_ONE_MINUS_SRC_ALPHA`
+como factores y `BLEND_ADD`, `BLEND_MIN`, `BLEND_MAX` como ecuación; vacía el
+lote y restaura `BLEND_ALPHA` al terminar. `FrameGuard` también añade
+`draw_spline_segment`, `draw_line_bezier`, `draw_line_dashed`,
+`draw_triangle_lines(_ex)`, `draw_circle_lines_v`, `draw_ellipse_v`,
+`draw_ellipse_lines_v`, `draw_circle_sector_lines`, `draw_ring_lines_v`,
+`enable_backface_culling()` y `disable_backface_culling()`.
+`measure_text(texto, tamano)` y `measure_text_ex(fuente, texto, tamano,
+espaciado)` completan la medición de texto.
+
 ## Límites
 
 La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,

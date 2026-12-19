@@ -1,0 +1,129 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - ellipse collision
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by Ziya (@Monjaris) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Ziya (@Monjaris)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Check if point is inside ellipse
+check_collision_point_ellipse = (point: rl::Vector2, center: rl::Vector2, rx: float, ry: float) -> bool
+  dx = (point.x - center.x) / rx
+  dy = (point.y - center.y) / ry
+  dx * dx + dy * dy <= float::from(1.0)
+
+-- Check if two ellipses collide
+-- Uses radial boundary distance in the direction between centers — scales correctly with radii
+check_collision_ellipses = (c1: rl::Vector2, rx1: float, ry1: float, c2: rl::Vector2, rx2: float, ry2: float) -> bool
+  dx = c2.x - c1.x
+  dy = c2.y - c1.y
+  dist = float::from(math::sqrt((dx * dx + dy * dy) as double))
+
+  -- Ellipses are on top of each other
+  if dist == float::from(0.0)
+    return true
+
+  theta = float::from(math::atan2(dy as double, dx as double))
+  cos_t = float::from(math::cos(theta as double))
+  sin_t = float::from(math::sin(theta as double))
+
+  -- Radial distance from center to ellipse boundary in direction theta
+  -- r(theta) = (rx * ry) / sqrt((ry*cos)^2 + (rx*sin)^2)
+  r1 = (rx1 * ry1) / float::from(math::sqrt(((ry1 * cos_t) * (ry1 * cos_t) + (rx1 * sin_t) * (rx1 * sin_t)) as double))
+  r2 = (rx2 * ry2) / float::from(math::sqrt(((ry2 * cos_t) * (ry2 * cos_t) + (rx2 * sin_t) * (rx2 * sin_t)) as double))
+
+  dist <= r1 + r2
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - ellipse collision")
+  window.set_target_fps(60)
+
+  mut ellipse_a_center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(4.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  ellipse_a_rx = float::from(120.0)
+  ellipse_a_ry = float::from(70.0)
+
+  mut ellipse_b_center = rl::Vector2(float::from(SCREEN_WIDTH) * float::from(3.0) / float::from(4.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  ellipse_b_rx = float::from(90.0)
+  ellipse_b_ry = float::from(140.0)
+
+  -- 0 = controlling A, 1 = controlling B
+  mut controlled = 0
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_A)
+      controlled = 0
+    if window.key_pressed(rl::KeyboardKey::KEY_B)
+      controlled = 1
+
+    mouse_position = window.mouse_position()
+    if controlled == 0
+      ellipse_a_center = mouse_position
+    else
+      ellipse_b_center = mouse_position
+
+    ellipses_collide = check_collision_ellipses(ellipse_a_center, ellipse_a_rx, ellipse_a_ry, ellipse_b_center, ellipse_b_rx, ellipse_b_ry)
+
+    mouse_in_a = check_collision_point_ellipse(mouse_position, ellipse_a_center, ellipse_a_rx, ellipse_a_ry)
+    mouse_in_b = check_collision_point_ellipse(mouse_position, ellipse_b_center, ellipse_b_rx, ellipse_b_ry)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    ellipse_a_color = if ellipses_collide then rl::RED else rl::BLUE
+    ellipse_b_color = if ellipses_collide then rl::RED else rl::GREEN
+
+    frame.draw_ellipse(int::from(ellipse_a_center.x), int::from(ellipse_a_center.y), ellipse_a_rx, ellipse_a_ry, ellipse_a_color)
+
+    frame.draw_ellipse(int::from(ellipse_b_center.x), int::from(ellipse_b_center.y), ellipse_b_rx, ellipse_b_ry, ellipse_b_color)
+
+    frame.draw_ellipse_lines_v(rl::Vector2(float::from(int::from(ellipse_a_center.x)), float::from(int::from(ellipse_a_center.y))), ellipse_a_rx, ellipse_a_ry, rl::WHITE)
+
+    frame.draw_ellipse_lines_v(rl::Vector2(float::from(int::from(ellipse_b_center.x)), float::from(int::from(ellipse_b_center.y))), ellipse_b_rx, ellipse_b_ry, rl::WHITE)
+
+    frame.draw_circle(ellipse_a_center, float::from(4.0), rl::WHITE)
+    frame.draw_circle(ellipse_b_center, float::from(4.0), rl::WHITE)
+
+    if ellipses_collide
+      frame.draw_text("ELLIPSES COLLIDE", SCREEN_WIDTH / 2 - 120, 40, 28, rl::RED)
+    else
+      frame.draw_text("NO COLLISION", SCREEN_WIDTH / 2 - 80, 40, 28, rl::DARKGRAY)
+
+    control_text = if controlled == 0 then "Controlling: A" else "Controlling: B"
+    frame.draw_text(control_text, 20, SCREEN_HEIGHT - 40, 20, rl::YELLOW)
+
+    if mouse_in_a and controlled != 0
+      frame.draw_text("Mouse inside ellipse A", 20, SCREEN_HEIGHT - 70, 20, rl::BLUE)
+    if mouse_in_b and controlled != 1
+      frame.draw_text("Mouse inside ellipse B", 20, SCREEN_HEIGHT - 70, 20, rl::GREEN)
+
+    frame.draw_text("Press [A] or [B] to switch control", 20, 20, 20, rl::GRAY)
+    ------------------------------------------------------------------------------------

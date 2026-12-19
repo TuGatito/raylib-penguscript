@@ -1,0 +1,91 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - bouncing ball
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Ramon Santamaria (@raysan5), reviewed by Jopestpe (@jopestpe)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -----------------------------------------------------------
+  config_flags = uint32_t::from(32)
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - bouncing ball", config_flags)
+
+  mut ball_position = rl::Vector2(float::from(window.width()) / float::from(2.0), float::from(window.height()) / float::from(2.0))
+  mut ball_speed = rl::Vector2(float::from(5.0), float::from(4.0))
+  ball_radius = 20
+  gravity = float::from(0.2)
+
+  mut use_gravity = true
+  mut pause = false
+  mut frames_counter = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_G)
+      use_gravity = not use_gravity
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      pause = not pause
+
+    if not pause
+      ball_position.x += ball_speed.x
+      ball_position.y += ball_speed.y
+
+      if use_gravity
+        ball_speed.y += gravity
+
+      -- Check walls collision for bouncing
+      if(ball_position.x >= float::from(window.width() - ball_radius)) or(ball_position.x <= float::from(ball_radius))
+        ball_speed.x *= float::from(-1.0)
+      if(ball_position.y >= float::from(window.height() - ball_radius)) or(ball_position.y <= float::from(ball_radius))
+        ball_speed.y *= float::from(-0.95)
+    else
+      frames_counter += 1
+    -------------------------------------------------------
+
+    -- Draw
+    -------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_circle(ball_position, float::from(ball_radius), rl::MAROON)
+    frame.draw_text("PRESS SPACE to PAUSE BALL MOVEMENT", 10, window.height() - 25, 20, rl::LIGHTGRAY)
+
+    if use_gravity
+      frame.draw_text("GRAVITY: ON (Press G to disable)", 10, window.height() - 50, 20, rl::DARKGREEN)
+    else
+      frame.draw_text("GRAVITY: OFF (Press G to enable)", 10, window.height() - 50, 20, rl::RED)
+
+    -- On pause, we draw a blinking message
+    if pause and((frames_counter / 30) % 2) != 0
+      frame.draw_text("PAUSED", 350, 200, 30, rl::GRAY)
+
+    frame.draw_fps(10, 10)
+    -------------------------------------------------------

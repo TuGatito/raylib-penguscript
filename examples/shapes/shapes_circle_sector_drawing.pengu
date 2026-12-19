@@ -1,0 +1,87 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - circle sector drawing
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - circle sector drawing")
+
+  center = rl::Vector2(float::from(window.width() - 300) / float::from(2.0), float::from(window.height()) / float::from(2.0))
+
+  mut outer_radius = float::from(180.0)
+  mut start_angle = float::from(0.0)
+  mut end_angle = float::from(180.0)
+  mut segments = float::from(10.0)
+  mut min_segments = float::from(4.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- NOTE: All variables update happens inside GUI control functions
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_line(rl::Vector2(float::from(500.0), float::from(0.0)), rl::Vector2(float::from(500.0), float::from(window.height())), penguray::fade(rl::LIGHTGRAY, float::from(0.6)))
+    frame.draw_rectangle(rect(500, 0, window.width() - 500, window.height()), penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+
+    mut segment_count = int::from(segments)
+    if segment_count < 1
+      segment_count = 1
+    frame.draw_circle_sector(center, outer_radius, start_angle, end_angle, segment_count, penguray::fade(rl::MAROON, float::from(0.3)))
+    frame.draw_circle_sector_lines(center, outer_radius, start_angle, end_angle, segment_count, penguray::fade(rl::MAROON, float::from(0.6)))
+
+    -- Draw GUI controls
+    ------------------------------------------------------------------------------
+    pengugui::slider_bar(ref(frame), rect(600, 40, 120, 20), "StartAngle", start_angle.to_fixed(2), mut start_angle, float::from(0.0), float::from(720.0))
+    pengugui::slider_bar(ref(frame), rect(600, 70, 120, 20), "EndAngle", end_angle.to_fixed(2), mut end_angle, float::from(0.0), float::from(720.0))
+
+    pengugui::slider_bar(ref(frame), rect(600, 140, 120, 20), "Radius", outer_radius.to_fixed(2), mut outer_radius, float::from(0.0), float::from(200.0))
+    pengugui::slider_bar(ref(frame), rect(600, 170, 120, 20), "Segments", segments.to_fixed(2), mut segments, float::from(0.0), float::from(100.0))
+    ------------------------------------------------------------------------------
+
+    min_segments = float::trunc(float::ceil((end_angle - start_angle) / float::from(90.0)))
+    is_manual = segments >= min_segments
+    mode_text = if is_manual then "MANUAL" else "AUTO"
+    mode_color = if is_manual then rl::MAROON else rl::DARKGRAY
+    frame.draw_text("MODE: #{mode_text}", 600, 200, 10, mode_color)
+
+    frame.draw_fps(10, 10)
+    ----------------------------------------------------------------------------------

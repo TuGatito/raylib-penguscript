@@ -1,0 +1,203 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - ball physics
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by David Buzatto (@davidbuzatto) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 David Buzatto (@davidbuzatto)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_BALLS = 5000
+
+-- Ball data type
+rune Ball
+  position: rl::Vector2
+  speed: rl::Vector2
+  prev_position: rl::Vector2
+  radius: float
+  friction: float
+  elasticity: float
+  color: rl::Color
+  grabbed: bool
+
+  constructor(position: rl::Vector2, speed: rl::Vector2, prev_position: rl::Vector2, radius: float, friction: float, elasticity: float, color: rl::Color, grabbed: bool)
+    @position = position
+    @speed = speed
+    @prev_position = prev_position
+    @radius = radius
+    @friction = friction
+    @elasticity = elasticity
+    @color = color
+    @grabbed = grabbed
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - ball physics")
+
+  -- Init first ball in the array
+  mut balls: vector<Ball> = []
+  balls.push(Ball(rl::Vector2(float::from(window.width()) / float::from(2.0), float::from(window.height()) / float::from(2.0)), rl::Vector2(float::from(200.0), float::from(200.0)), rl::Vector2(float::from(0.0), float::from(0.0)), float::from(40.0), float::from(0.99), float::from(0.9), rl::BLUE, false))
+
+  mut ball_count = 1
+  mut grabbed_ball = -1
+  -- Index of the current ball that is grabbed (-1 means none)
+  mut press_offset = rl::Vector2(float::from(0.0), float::from(0.0))
+  -- Mouse press offset relative to the ball that grabbed
+
+  mut gravity = float::from(100.0)
+  -- World gravity
+
+  mut window_position = window.position()
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    mouse_pos = window.mouse_position()
+
+    -- Checks if a ball was grabbed
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      mut i = ball_count - 1
+      while i >= 0
+        ball = balls[i]
+        press_offset.x = mouse_pos.x - ball.position.x
+        press_offset.y = mouse_pos.y - ball.position.y
+
+        -- If the distance between the ball position and the mouse press position
+        -- is less than or equal to the ball radius, the event occurred inside the ball
+        if float::hypot(press_offset.x, press_offset.y) <= ball.radius
+          mut hit_ball = ball
+          hit_ball.grabbed = true
+          balls[i] = hit_ball
+          grabbed_ball = i
+          break
+        i -= 1
+
+    -- Releases any ball that was grabbed
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      if grabbed_ball >= 0
+        mut released_ball = balls[grabbed_ball]
+        released_ball.grabbed = false
+        balls[grabbed_ball] = released_ball
+        grabbed_ball = -1
+
+    -- Creates a new ball
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_RIGHT) or(window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL) and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT))
+      if ball_count < MAX_BALLS
+        new_speed = rl::Vector2(float::from(penguray::random_value(-300, 300)), float::from(penguray::random_value(-300, 300)))
+        new_radius = float::from(20.0) + float::from(penguray::random_value(0, 30))
+        new_color = rl::Color(uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), 255)
+        balls.push(Ball(mouse_pos, new_speed, rl::Vector2(float::from(0.0), float::from(0.0)), new_radius, float::from(0.99), float::from(0.9), new_color, false))
+        ball_count += 1
+
+    -- Get window position change for shaking
+    window_position_delta = pengumath::Vector2Subtract(window_position, window.position())
+
+    if pengumath::Vector2Length(window_position_delta) > float::from(5.0)
+      for i in 0..<ball_count
+        if not balls[i].grabbed
+          mut ball = balls[i]
+          ball.speed = pengumath::Vector2Add(ball.speed, pengumath::Vector2Scale(window_position_delta, float::from(10.0)))
+          balls[i] = ball
+
+    -- Shake balls
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+      for i in 0..<ball_count
+        if not balls[i].grabbed
+          mut ball = balls[i]
+          ball.speed = rl::Vector2(float::from(penguray::random_value(-2000, 2000)), float::from(penguray::random_value(-2000, 2000)))
+          balls[i] = ball
+
+    -- Changes gravity
+    gravity += window.mouse_wheel() * float::from(5.0)
+
+    -- Updates each ball state
+    for i in 0..<ball_count
+      mut ball = balls[i]
+
+      -- The ball is not grabbed
+      if not ball.grabbed
+        -- Ball repositioning using the velocity
+        ball.position.x += ball.speed.x * delta
+        ball.position.y += ball.speed.y * delta
+
+        -- Does the ball hit the screen right boundary?
+        if(ball.position.x + ball.radius) >= float::from(SCREEN_WIDTH)
+          ball.position.x = float::from(SCREEN_WIDTH) - ball.radius
+          -- Ball repositioning
+          ball.speed.x = -ball.speed.x * ball.elasticity
+          -- Elasticity makes the ball lose 10% of its velocity on hit
+        -- Does the ball hit the screen left boundary?
+        else if(ball.position.x - ball.radius) <= float::from(0.0)
+          ball.position.x = ball.radius
+          ball.speed.x = -ball.speed.x * ball.elasticity
+
+        -- The same for y axis
+        if(ball.position.y + ball.radius) >= float::from(SCREEN_HEIGHT)
+          ball.position.y = float::from(SCREEN_HEIGHT) - ball.radius
+          ball.speed.y = -ball.speed.y * ball.elasticity
+        else if(ball.position.y - ball.radius) <= float::from(0.0)
+          ball.position.y = ball.radius
+          ball.speed.y = -ball.speed.y * ball.elasticity
+
+        -- Friction makes the ball lose 1% of its velocity each frame
+        ball.speed.x = ball.speed.x * ball.friction
+        -- Gravity affects only the y axis
+        ball.speed.y = ball.speed.y * ball.friction + gravity
+      else
+        -- Ball repositioning using the mouse position
+        ball.position.x = mouse_pos.x - press_offset.x
+        ball.position.y = mouse_pos.y - press_offset.y
+
+        -- While the ball is grabbed, recalculates its velocity
+        ball.speed.x = (ball.position.x - ball.prev_position.x) / delta
+        ball.speed.y = (ball.position.y - ball.prev_position.y) / delta
+        ball.prev_position = ball.position
+
+      balls[i] = ball
+
+    window_position = window.position()
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for i in 0..<ball_count
+      ball = balls[i]
+      frame.draw_circle(ball.position, ball.radius, ball.color)
+      frame.draw_circle_lines_v(ball.position, ball.radius, rl::BLACK)
+
+    frame.draw_text("grab a ball by pressing with the mouse and throw it by releasing", 10, 10, 10, rl::DARKGRAY)
+    frame.draw_text("right click to create new balls (keep left control pressed to create a lot)", 10, 30, 10, rl::DARKGRAY)
+    frame.draw_text("use mouse wheel to change gravity", 10, 50, 10, rl::DARKGRAY)
+    frame.draw_text("middle click to shake", 10, 70, 10, rl::DARKGRAY)
+    frame.draw_text("BALL COUNT: #{ball_count}", 10, window.height() - 70, 20, rl::BLACK)
+    frame.draw_text("GRAVITY: #{gravity.to_fixed(2)}", 10, window.height() - 40, 20, rl::BLACK)
+    ----------------------------------------------------------------------------------

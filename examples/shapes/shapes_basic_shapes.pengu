@@ -1,0 +1,83 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - basic shapes
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 1.0, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - basic shapes")
+
+  mut rotation = float::from(0.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    rotation += float::from(0.2)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("some basic shapes available on raylib", 20, 20, 20, rl::DARKGRAY)
+
+    -- Circle shapes and lines
+    frame.draw_circle(rl::Vector2(float::from(SCREEN_WIDTH / 5), float::from(120.0)), float::from(35.0), rl::DARKBLUE)
+    frame.draw_circle_gradient(rl::Vector2(float::from(SCREEN_WIDTH) / float::from(5.0), float::from(220.0)), float::from(60.0), rl::GREEN, rl::SKYBLUE)
+    frame.draw_circle_lines_v(rl::Vector2(float::from(SCREEN_WIDTH / 5), float::from(340.0)), float::from(80.0), rl::DARKBLUE)
+    frame.draw_ellipse(SCREEN_WIDTH / 5, 120, float::from(25.0), float::from(20.0), rl::YELLOW)
+    frame.draw_ellipse_lines_v(rl::Vector2(float::from(SCREEN_WIDTH / 5), float::from(120.0)), float::from(30.0), float::from(25.0), rl::YELLOW)
+
+    -- Rectangle shapes and lines
+    frame.draw_rectangle(rect(SCREEN_WIDTH / 4 * 2 - 60, 100, 120, 60), rl::RED)
+    frame.draw_rectangle_gradient_h(SCREEN_WIDTH / 4 * 2 - 90, 170, 180, 130, rl::MAROON, rl::GOLD)
+    frame.draw_rectangle_lines(rect(SCREEN_WIDTH / 4 * 2 - 40, 320, 80, 60), float::from(1.0), rl::ORANGE)
+    -- NOTE: Uses QUADS internally, not lines
+
+    -- Triangle shapes and lines
+    triangle_x = float::from(SCREEN_WIDTH) / float::from(4.0) * float::from(3.0)
+    frame.draw_triangle(rl::Vector2(triangle_x, float::from(80.0)), rl::Vector2(triangle_x - float::from(60.0), float::from(150.0)), rl::Vector2(triangle_x + float::from(60.0), float::from(150.0)), rl::VIOLET)
+
+    frame.draw_triangle_lines(rl::Vector2(triangle_x, float::from(160.0)), rl::Vector2(triangle_x - float::from(20.0), float::from(230.0)), rl::Vector2(triangle_x + float::from(20.0), float::from(230.0)), rl::DARKBLUE)
+
+    -- Polygon shapes and lines
+    poly_center = rl::Vector2(triangle_x, float::from(330.0))
+    frame.draw_poly(poly_center, 6, float::from(80.0), rotation, rl::BROWN)
+    frame.draw_poly_lines(poly_center, 6, float::from(90.0), rotation, rl::BROWN)
+    frame.draw_poly_lines_ex(poly_center, 6, float::from(85.0), rotation, float::from(6.0), rl::BEIGE)
+
+    -- NOTE: We draw all LINES based shapes together to optimize internal drawing,
+    -- this way, all LINES are rendered in a single draw pass
+    frame.draw_line(rl::Vector2(float::from(18.0), float::from(42.0)), rl::Vector2(float::from(SCREEN_WIDTH - 18), float::from(42.0)), rl::BLACK)
+    ------------------------------------------------------------------------------------

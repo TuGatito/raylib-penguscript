@@ -1,0 +1,94 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - rectangle scaling
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MOUSE_SCALE_MARK_SIZE = 12
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rectangle scaling")
+
+  mut rec = rl::Rectangle(float::from(100.0), float::from(100.0), float::from(200.0), float::from(80.0))
+
+  mut mouse_position = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  mut mouse_scale_ready = false
+  mut mouse_scale_mode = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    mouse_position = window.mouse_position()
+
+    corner = penguray::rectangle(rec.x + rec.width - float::from(MOUSE_SCALE_MARK_SIZE), rec.y + rec.height - float::from(MOUSE_SCALE_MARK_SIZE), float::from(MOUSE_SCALE_MARK_SIZE), float::from(MOUSE_SCALE_MARK_SIZE))
+    if penguray::check_collision_point_rec(mouse_position, corner)
+      mouse_scale_ready = true
+      if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        mouse_scale_mode = true
+    else
+      mouse_scale_ready = false
+
+    if mouse_scale_mode
+      mouse_scale_ready = true
+
+      rec.width = mouse_position.x - rec.x
+      rec.height = mouse_position.y - rec.y
+
+      -- Check minimum rec size
+      if rec.width < float::from(MOUSE_SCALE_MARK_SIZE)
+        rec.width = float::from(MOUSE_SCALE_MARK_SIZE)
+      if rec.height < float::from(MOUSE_SCALE_MARK_SIZE)
+        rec.height = float::from(MOUSE_SCALE_MARK_SIZE)
+
+      -- Check maximum rec size
+      if rec.width > float::from(window.width()) - rec.x
+        rec.width = float::from(window.width()) - rec.x
+      if rec.height > float::from(window.height()) - rec.y
+        rec.height = float::from(window.height()) - rec.y
+
+      if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        mouse_scale_mode = false
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Scale rectangle dragging from bottom-right corner!", 10, 10, 20, rl::GRAY)
+
+    frame.draw_rectangle(rec, penguray::fade(rl::GREEN, float::from(0.5)))
+
+    if mouse_scale_ready
+      frame.draw_rectangle_lines(rec, float::from(1.0), rl::RED)
+      frame.draw_triangle(rl::Vector2(rec.x + rec.width - float::from(MOUSE_SCALE_MARK_SIZE), rec.y + rec.height), rl::Vector2(rec.x + rec.width, rec.y + rec.height), rl::Vector2(rec.x + rec.width, rec.y + rec.height - float::from(MOUSE_SCALE_MARK_SIZE)), rl::RED)
+    ----------------------------------------------------------------------------------

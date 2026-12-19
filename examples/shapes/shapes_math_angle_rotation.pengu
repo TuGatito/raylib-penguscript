@@ -1,0 +1,97 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - math angle rotation
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 5.6
+--
+--   Example contributed by Kris (@krispy-snacc) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Kris (@krispy-snacc)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 720
+const SCREEN_HEIGHT = 400
+const DEG2RAD: float = 0.017453292519943295
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - math angle rotation")
+  window.set_target_fps(60)
+
+  center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  line_length = float::from(150.0)
+
+  -- Predefined angles for fixed lines
+  angles: vector<int> = [0, 30, 60, 90]
+  num_angles = int::from(#angles)
+
+  mut total_angle = float::from(0.0)
+  -- Animated rotation angle
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ------------------------------------------------------------------------------------
+    total_angle += float::from(1.0)
+    -- degrees per frame
+    if total_angle >= float::from(360.0)
+      total_angle -= float::from(360.0)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::WHITE)
+
+    frame.draw_text("Fixed angles + rotating line", 10, 10, 20, rl::LIGHTGRAY)
+
+    -- Draw fixed-angle lines with colorful gradient
+    for i in 0..<num_angles
+      rad = float::from(angles[i]) * DEG2RAD
+      cos_rad = float::from(math::cos(rad as double))
+      sin_rad = float::from(math::sin(rad as double))
+      end_point = rl::Vector2(center.x + cos_rad * line_length, center.y + sin_rad * line_length)
+
+      -- Gradient color from green → cyan → blue → magenta
+      mut col = rl::WHITE
+      if i == 0
+        col = rl::GREEN
+      else if i == 1
+        col = rl::ORANGE
+      else if i == 2
+        col = rl::BLUE
+      else if i == 3
+        col = rl::MAGENTA
+
+      frame.draw_line_ex(center, end_point, float::from(5.0), col)
+
+      -- Draw angle label slightly offset along the line
+      text_pos = rl::Vector2(center.x + cos_rad * (line_length + float::from(20.0)), center.y + sin_rad * (line_length + float::from(20.0)))
+      frame.draw_text("#{angles[i]}°", int::from(text_pos.x), int::from(text_pos.y), 20, col)
+
+    -- Draw animated rotating line with changing color
+    anim_rad = total_angle * DEG2RAD
+    anim_cos = float::from(math::cos(anim_rad as double))
+    anim_sin = float::from(math::sin(anim_rad as double))
+    anim_end = rl::Vector2(center.x + anim_cos * line_length, center.y + anim_sin * line_length)
+
+    -- Cycle through HSV colors for animated line
+    anim_col = penguray::color_from_hsv(float::from(math::fmod(total_angle as double, 360.0)), float::from(0.8), float::from(0.9))
+    frame.draw_line_ex(center, anim_end, float::from(5.0), anim_col)
+    ------------------------------------------------------------------------------------

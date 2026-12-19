@@ -1,0 +1,96 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - dashed line
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by Luís Almeida (@luis605)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Luís Almeida (@luis605)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const COLOR_COUNT = 8
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - dashed line")
+
+  -- Line Properties
+  line_start_position = rl::Vector2(float::from(20.0), float::from(50.0))
+  mut line_end_position = rl::Vector2(float::from(780.0), float::from(400.0))
+  mut dash_length = float::from(25.0)
+  mut blank_length = float::from(15.0)
+
+  -- Color selection
+  line_colors: vector<rl::Color> = [rl::RED, rl::ORANGE, rl::GOLD, rl::GREEN, rl::BLUE, rl::VIOLET, rl::PINK, rl::BLACK]
+  mut color_index = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    line_end_position = window.mouse_position()
+    -- Line endpoint follows the mouse
+
+    -- Change Dash Length (UP/DOWN arrows)
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      dash_length += float::from(1.0)
+    if window.key_down(rl::KeyboardKey::KEY_DOWN) and dash_length > float::from(1.0)
+      dash_length -= float::from(1.0)
+
+    -- Change Space Length (LEFT/RIGHT arrows)
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      blank_length += float::from(1.0)
+    if window.key_down(rl::KeyboardKey::KEY_LEFT) and blank_length > float::from(1.0)
+      blank_length -= float::from(1.0)
+
+    -- Cycle through colors ('C' key)
+    if window.key_pressed(rl::KeyboardKey::KEY_C)
+      color_index = (color_index + 1) % COLOR_COUNT
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw the dashed line with the current properties
+    frame.draw_line_dashed(line_start_position, line_end_position, int::from(dash_length), int::from(blank_length), line_colors[color_index])
+
+    -- Draw UI and Instructions
+    frame.draw_rectangle(rect(5, 5, 265, 95), penguray::fade(rl::SKYBLUE, float::from(0.5)))
+    frame.draw_rectangle_lines(rect(5, 5, 265, 95), float::from(1.0), rl::BLUE)
+
+    frame.draw_text("CONTROLS:", 15, 15, 10, rl::BLACK)
+    frame.draw_text("UP/DOWN: Change Dash Length", 15, 35, 10, rl::BLACK)
+    frame.draw_text("LEFT/RIGHT: Change Space Length", 15, 55, 10, rl::BLACK)
+    frame.draw_text("C: Cycle Color", 15, 75, 10, rl::BLACK)
+
+    frame.draw_text("Dash: #{dash_length.to_fixed(0)} | Space: #{blank_length.to_fixed(0)}", 15, 115, 10, rl::DARKGRAY)
+
+    frame.draw_fps(SCREEN_WIDTH - 80, 10)
+    ------------------------------------------------------------------------------------

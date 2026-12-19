@@ -1,0 +1,85 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - lines bezier
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 1.7, last time updated with raylib 1.7
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - lines bezier", uint32_t::from(32))
+
+  mut start_point = rl::Vector2(float::from(30.0), float::from(30.0))
+  mut end_point = rl::Vector2(float::from(SCREEN_WIDTH) - float::from(30.0), float::from(SCREEN_HEIGHT) - float::from(30.0))
+  mut move_start_point = false
+  mut move_end_point = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    mouse = window.mouse_position()
+
+    if penguray::check_collision_point_circle(mouse, start_point, float::from(10.0)) and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      move_start_point = true
+    else if penguray::check_collision_point_circle(mouse, end_point, float::from(10.0)) and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      move_end_point = true
+
+    if move_start_point
+      start_point = mouse
+      if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        move_start_point = false
+
+    if move_end_point
+      end_point = mouse
+      if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        move_end_point = false
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("MOVE START-END POINTS WITH MOUSE", 15, 20, 20, rl::GRAY)
+
+    -- Draw line Cubic Bezier, in-out interpolation (easing), no control points
+    frame.draw_line_bezier(start_point, end_point, float::from(4.0), rl::BLUE)
+
+    -- Draw start-end spline circles with some details
+    mut start_color = rl::BLUE
+    if move_start_point
+      start_color = rl::RED
+    mut end_color = rl::BLUE
+    if move_end_point
+      end_color = rl::RED
+
+    start_radius = if penguray::check_collision_point_circle(mouse, start_point, float::from(10.0)) then float::from(14.0) else float::from(8.0)
+    end_radius = if penguray::check_collision_point_circle(mouse, end_point, float::from(10.0)) then float::from(14.0) else float::from(8.0)
+    frame.draw_circle(start_point, start_radius, start_color)
+    frame.draw_circle(end_point, end_radius, end_color)
+    ------------------------------------------------------------------------------------

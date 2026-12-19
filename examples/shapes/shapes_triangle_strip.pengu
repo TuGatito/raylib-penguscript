@@ -1,0 +1,99 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - triangle strip
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Jopestpe (@jopestpe)
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jopestpe (@jopestpe)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const DEG2RAD = 0.017453292519943295
+const RAD2DEG = 57.29577951308232
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - triangle strip")
+
+  mut points: vector<rl::Vector2> = []
+  for _ in 0..<122
+    points.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+  center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - float::from(125.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  mut segments = float::from(6.0)
+  inside_radius = float::from(100.0)
+  outside_radius = float::from(150.0)
+  mut outline = true
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    point_count = int::from(segments)
+    angle_step = (float::from(360.0) / float::from(point_count)) * float::from(DEG2RAD)
+
+    for i in 0..<point_count
+      angle1 = float::from(i) * angle_step
+      points[i * 2] = rl::Vector2(center.x + float::from(math::cos(angle1 as double)) * inside_radius, center.y + float::from(math::sin(angle1 as double)) * inside_radius)
+      angle2 = angle1 + angle_step / float::from(2.0)
+      points[i * 2 + 1] = rl::Vector2(center.x + float::from(math::cos(angle2 as double)) * outside_radius, center.y + float::from(math::sin(angle2 as double)) * outside_radius)
+
+    points[point_count * 2] = points[0]
+    points[point_count * 2 + 1] = points[1]
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    for i in 0..<point_count
+      a = points[i * 2]
+      b = points[i * 2 + 1]
+      c = points[i * 2 + 2]
+      d = points[i * 2 + 3]
+
+      angle1 = float::from(i) * angle_step
+      frame.draw_triangle(c, b, a, penguray::color_from_hsv(angle1 * float::from(RAD2DEG), float::from(1.0), float::from(1.0)))
+      frame.draw_triangle(d, b, c, penguray::color_from_hsv((angle1 + angle_step / float::from(2.0)) * float::from(RAD2DEG), float::from(1.0), float::from(1.0)))
+
+      if outline
+        frame.draw_triangle_lines(a, b, c, rl::BLACK)
+        frame.draw_triangle_lines(c, b, d, rl::BLACK)
+
+    frame.draw_line(rl::Vector2(float::from(580.0), float::from(0.0)), rl::Vector2(float::from(580.0), float::from(window.height())), rl::Color(218, 218, 218, 255))
+    frame.draw_rectangle(rect(580, 0, window.width(), window.height()), rl::Color(232, 232, 232, 255))
+
+    -- Draw GUI controls
+    ------------------------------------------------------------------------------
+    pengugui::slider_bar(ref(frame), rect(640, 40, 120, 20), "Segments", float::to_fixed(segments, 0), mut segments, float::from(6.0), float::from(60.0))
+    pengugui::checkbox(ref(frame), rect(640, 70, 20, 20), "Outline", mut outline)
+    ------------------------------------------------------------------------------
+
+    frame.draw_fps(10, 10)
+    -----------------------------------------------------------------------------------

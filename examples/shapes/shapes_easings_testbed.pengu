@@ -1,0 +1,293 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - easings testbed
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Juan Miguel López (@flashback-fx) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2019-2025 Juan Miguel López (@flashback-fx) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/penguease"
+
+const FONT_SIZE = 20
+
+const D_STEP: float = float::from(20.0)
+const D_STEP_FINE: float = float::from(2.0)
+const D_MIN: float = float::from(1.0)
+const D_MAX: float = float::from(10000.0)
+
+----------------------------------------------------------------------------------
+-- Types and Structures Definition
+----------------------------------------------------------------------------------
+-- Easing types
+const EASE_LINEAR_NONE = 0
+const EASE_LINEAR_IN = 1
+const EASE_LINEAR_OUT = 2
+const EASE_LINEAR_IN_OUT = 3
+const EASE_SINE_IN = 4
+const EASE_SINE_OUT = 5
+const EASE_SINE_IN_OUT = 6
+const EASE_CIRC_IN = 7
+const EASE_CIRC_OUT = 8
+const EASE_CIRC_IN_OUT = 9
+const EASE_CUBIC_IN = 10
+const EASE_CUBIC_OUT = 11
+const EASE_CUBIC_IN_OUT = 12
+const EASE_QUAD_IN = 13
+const EASE_QUAD_OUT = 14
+const EASE_QUAD_IN_OUT = 15
+const EASE_EXPO_IN = 16
+const EASE_EXPO_OUT = 17
+const EASE_EXPO_IN_OUT = 18
+const EASE_BACK_IN = 19
+const EASE_BACK_OUT = 20
+const EASE_BACK_IN_OUT = 21
+const EASE_BOUNCE_OUT = 22
+const EASE_BOUNCE_IN = 23
+const EASE_BOUNCE_IN_OUT = 24
+const EASE_ELASTIC_IN = 25
+const EASE_ELASTIC_OUT = 26
+const EASE_ELASTIC_IN_OUT = 27
+const NUM_EASING_TYPES = 28
+const EASING_NONE = NUM_EASING_TYPES
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+-- Get the easing name for the selected index
+easing_name = (easing: int) -> string
+  if easing == EASE_LINEAR_NONE
+    return "EaseLinearNone"
+  if easing == EASE_LINEAR_IN
+    return "EaseLinearIn"
+  if easing == EASE_LINEAR_OUT
+    return "EaseLinearOut"
+  if easing == EASE_LINEAR_IN_OUT
+    return "EaseLinearInOut"
+  if easing == EASE_SINE_IN
+    return "EaseSineIn"
+  if easing == EASE_SINE_OUT
+    return "EaseSineOut"
+  if easing == EASE_SINE_IN_OUT
+    return "EaseSineInOut"
+  if easing == EASE_CIRC_IN
+    return "EaseCircIn"
+  if easing == EASE_CIRC_OUT
+    return "EaseCircOut"
+  if easing == EASE_CIRC_IN_OUT
+    return "EaseCircInOut"
+  if easing == EASE_CUBIC_IN
+    return "EaseCubicIn"
+  if easing == EASE_CUBIC_OUT
+    return "EaseCubicOut"
+  if easing == EASE_CUBIC_IN_OUT
+    return "EaseCubicInOut"
+  if easing == EASE_QUAD_IN
+    return "EaseQuadIn"
+  if easing == EASE_QUAD_OUT
+    return "EaseQuadOut"
+  if easing == EASE_QUAD_IN_OUT
+    return "EaseQuadInOut"
+  if easing == EASE_EXPO_IN
+    return "EaseExpoIn"
+  if easing == EASE_EXPO_OUT
+    return "EaseExpoOut"
+  if easing == EASE_EXPO_IN_OUT
+    return "EaseExpoInOut"
+  if easing == EASE_BACK_IN
+    return "EaseBackIn"
+  if easing == EASE_BACK_OUT
+    return "EaseBackOut"
+  if easing == EASE_BACK_IN_OUT
+    return "EaseBackInOut"
+  if easing == EASE_BOUNCE_OUT
+    return "EaseBounceOut"
+  if easing == EASE_BOUNCE_IN
+    return "EaseBounceIn"
+  if easing == EASE_BOUNCE_IN_OUT
+    return "EaseBounceInOut"
+  if easing == EASE_ELASTIC_IN
+    return "EaseElasticIn"
+  if easing == EASE_ELASTIC_OUT
+    return "EaseElasticOut"
+  if easing == EASE_ELASTIC_IN_OUT
+    return "EaseElasticInOut"
+  "None"
+
+-- Evaluate the easing function for the selected index
+easing_value = (easing: int, t: float, b: float, c: float, d: float) -> float
+  if easing == EASE_LINEAR_NONE
+    return penguease::EaseLinearNone(t, b, c, d)
+  if easing == EASE_LINEAR_IN
+    return penguease::EaseLinearIn(t, b, c, d)
+  if easing == EASE_LINEAR_OUT
+    return penguease::EaseLinearOut(t, b, c, d)
+  if easing == EASE_LINEAR_IN_OUT
+    return penguease::EaseLinearInOut(t, b, c, d)
+  if easing == EASE_SINE_IN
+    return penguease::EaseSineIn(t, b, c, d)
+  if easing == EASE_SINE_OUT
+    return penguease::EaseSineOut(t, b, c, d)
+  if easing == EASE_SINE_IN_OUT
+    return penguease::EaseSineInOut(t, b, c, d)
+  if easing == EASE_CIRC_IN
+    return penguease::EaseCircIn(t, b, c, d)
+  if easing == EASE_CIRC_OUT
+    return penguease::EaseCircOut(t, b, c, d)
+  if easing == EASE_CIRC_IN_OUT
+    return penguease::EaseCircInOut(t, b, c, d)
+  if easing == EASE_CUBIC_IN
+    return penguease::EaseCubicIn(t, b, c, d)
+  if easing == EASE_CUBIC_OUT
+    return penguease::EaseCubicOut(t, b, c, d)
+  if easing == EASE_CUBIC_IN_OUT
+    return penguease::EaseCubicInOut(t, b, c, d)
+  if easing == EASE_QUAD_IN
+    return penguease::EaseQuadIn(t, b, c, d)
+  if easing == EASE_QUAD_OUT
+    return penguease::EaseQuadOut(t, b, c, d)
+  if easing == EASE_QUAD_IN_OUT
+    return penguease::EaseQuadInOut(t, b, c, d)
+  if easing == EASE_EXPO_IN
+    return penguease::EaseExpoIn(t, b, c, d)
+  if easing == EASE_EXPO_OUT
+    return penguease::EaseExpoOut(t, b, c, d)
+  if easing == EASE_EXPO_IN_OUT
+    return penguease::EaseExpoInOut(t, b, c, d)
+  if easing == EASE_BACK_IN
+    return penguease::EaseBackIn(t, b, c, d)
+  if easing == EASE_BACK_OUT
+    return penguease::EaseBackOut(t, b, c, d)
+  if easing == EASE_BACK_IN_OUT
+    return penguease::EaseBackInOut(t, b, c, d)
+  if easing == EASE_BOUNCE_OUT
+    return penguease::EaseBounceOut(t, b, c, d)
+  if easing == EASE_BOUNCE_IN
+    return penguease::EaseBounceIn(t, b, c, d)
+  if easing == EASE_BOUNCE_IN_OUT
+    return penguease::EaseBounceInOut(t, b, c, d)
+  if easing == EASE_ELASTIC_IN
+    return penguease::EaseElasticIn(t, b, c, d)
+  if easing == EASE_ELASTIC_OUT
+    return penguease::EaseElasticOut(t, b, c, d)
+  if easing == EASE_ELASTIC_IN_OUT
+    return penguease::EaseElasticInOut(t, b, c, d)
+  penguease::NoEase(t, b, c, d)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(800, 450, "raylib [shapes] example - easings testbed")
+
+  mut ball_position = rl::Vector2(float::from(100.0), float::from(100.0))
+
+  mut t = float::from(0.0)
+  -- Current time (in any unit measure, but same unit as duration)
+  mut d = float::from(300.0)
+  -- Total time it should take to complete (duration)
+  mut paused = true
+  mut bounded_t = true
+  -- If true, t will stop when d >= td, otherwise t will keep adding td to its value every loop
+
+  mut easing_x = EASING_NONE
+  -- Easing selected for x axis
+  mut easing_y = EASING_NONE
+  -- Easing selected for y axis
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_T)
+      bounded_t = not bounded_t
+
+    -- Choose easing for the X axis
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      easing_x += 1
+
+      if easing_x > EASING_NONE
+        easing_x = 0
+    else if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      if easing_x == 0
+        easing_x = EASING_NONE
+      else
+        easing_x -= 1
+
+    -- Choose easing for the Y axis
+    if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      easing_y += 1
+
+      if easing_y > EASING_NONE
+        easing_y = 0
+    else if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      if easing_y == 0
+        easing_y = EASING_NONE
+      else
+        easing_y -= 1
+
+    -- Change d (duration) value
+    if window.key_pressed(rl::KeyboardKey::KEY_W) and d < D_MAX - D_STEP
+      d += D_STEP
+    else if window.key_pressed(rl::KeyboardKey::KEY_Q) and d > D_MIN + D_STEP
+      d -= D_STEP
+
+    if window.key_down(rl::KeyboardKey::KEY_S) and d < D_MAX - D_STEP_FINE
+      d += D_STEP_FINE
+    else if window.key_down(rl::KeyboardKey::KEY_A) and d > D_MIN + D_STEP_FINE
+      d -= D_STEP_FINE
+
+    -- Play, pause and restart controls
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE) or window.key_pressed(rl::KeyboardKey::KEY_T) or window.key_pressed(rl::KeyboardKey::KEY_RIGHT) or window.key_pressed(rl::KeyboardKey::KEY_LEFT) or window.key_pressed(rl::KeyboardKey::KEY_DOWN) or window.key_pressed(rl::KeyboardKey::KEY_UP) or window.key_pressed(rl::KeyboardKey::KEY_W) or window.key_pressed(rl::KeyboardKey::KEY_Q) or window.key_down(rl::KeyboardKey::KEY_S) or window.key_down(rl::KeyboardKey::KEY_A) or(window.key_pressed(rl::KeyboardKey::KEY_ENTER) and bounded_t == true and t >= d)
+      t = float::from(0.0)
+      ball_position.x = float::from(100.0)
+      ball_position.y = float::from(100.0)
+      paused = true
+
+    if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+      paused = not paused
+
+    -- Movement computation
+    if not paused and((bounded_t and t < d) or not bounded_t)
+      ball_position.x = easing_value(easing_x, t, float::from(100.0), float::from(700.0 - 170.0), d)
+      ball_position.y = easing_value(easing_y, t, float::from(100.0), float::from(400.0 - 170.0), d)
+      t += float::from(1.0)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw information text
+    frame.draw_text("Easing x: #{easing_name(easing_x)}", 20, FONT_SIZE, FONT_SIZE, rl::LIGHTGRAY)
+    frame.draw_text("Easing y: #{easing_name(easing_y)}", 20, FONT_SIZE * 2, FONT_SIZE, rl::LIGHTGRAY)
+    bound_mode = if bounded_t == true then "b" else "u"
+    frame.draw_text("t (#{bound_mode}) = #{t.to_fixed(2)} d = #{d.to_fixed(2)}", 20, FONT_SIZE * 3, FONT_SIZE, rl::LIGHTGRAY)
+
+    -- Draw instructions text
+    frame.draw_text("Use ENTER to play or pause movement, use SPACE to restart", 20, window.height() - FONT_SIZE * 2, FONT_SIZE, rl::LIGHTGRAY)
+    frame.draw_text("Use Q and W or A and S keys to change duration", 20, window.height() - FONT_SIZE * 3, FONT_SIZE, rl::LIGHTGRAY)
+    frame.draw_text("Use LEFT or RIGHT keys to choose easing for the x axis", 20, window.height() - FONT_SIZE * 4, FONT_SIZE, rl::LIGHTGRAY)
+    frame.draw_text("Use UP or DOWN keys to choose easing for the y axis", 20, window.height() - FONT_SIZE * 5, FONT_SIZE, rl::LIGHTGRAY)
+
+    -- Draw ball
+    frame.draw_circle(ball_position, float::from(16.0), rl::MAROON)
+    ------------------------------------------------------------------------------------

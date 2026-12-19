@@ -1,0 +1,159 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - double pendulum
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.5
+--
+--   Example contributed by JoeCheong (@Joecheong2006) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 JoeCheong (@Joecheong2006)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const SIMULATION_STEPS = 30
+const G: float = float::from(9.81)
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+cos_f = (value: float) -> float
+  float::from(math::cos(value as double))
+
+----------------------------------------------------------------------------------
+-- Module Functions Definition
+----------------------------------------------------------------------------------
+-- Calculate pendulum end point
+calculate_pendulum_endpoint = (l: float, theta: float) -> rl::Vector2
+  rl::Vector2(float::from(10.0) * l * sin_f(theta), float::from(10.0) * l * cos_f(theta))
+
+-- Calculate double pendulum end point
+calculate_double_pendulum_endpoint = (l1: float, theta1: float, l2: float, theta2: float) -> rl::Vector2
+  endpoint1 = calculate_pendulum_endpoint(l1, theta1)
+  endpoint2 = calculate_pendulum_endpoint(l2, theta2)
+  rl::Vector2(endpoint1.x + endpoint2.x, endpoint1.y + endpoint2.y)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - double pendulum", uint32_t::from(8192))
+
+  -- Simulation Parameters
+  l1 = float::from(15.0)
+  m1 = float::from(0.2)
+  mut theta1 = float::from(math::radians_per_degree * 170.0)
+  mut w1 = float::from(0.0)
+  l2 = float::from(15.0)
+  m2 = float::from(0.1)
+  mut theta2 = float::from(math::radians_per_degree * 0.0)
+  mut w2 = float::from(0.0)
+  length_scaler = float::from(0.1)
+  total_m = m1 + m2
+
+  mut previous_position = calculate_double_pendulum_endpoint(l1, theta1, l2, theta2)
+  previous_position.x += float::from(SCREEN_WIDTH) / float::from(2.0)
+  previous_position.y += float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(100.0)
+
+  -- Scale length
+  L1 = l1 * length_scaler
+  L2 = l2 * length_scaler
+
+  -- Draw parameters
+  line_thick = float::from(20.0)
+  trail_thick = float::from(2.0)
+  fate_alpha = float::from(0.01)
+
+  -- Create framebuffer
+  target = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+  target.set_filter(1)
+
+  rad_to_deg = float::from(math::degrees_per_radian)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    dt = penguray::frame_time()
+    step = dt / float::from(SIMULATION_STEPS)
+    step2 = step * step
+
+    -- Update Physics - larger steps = better approximation
+    for _ in 0..<SIMULATION_STEPS
+      delta = theta1 - theta2
+      sin_d = sin_f(delta)
+      cos_d = cos_f(delta)
+      cos_2d = cos_f(float::from(2.0) * delta)
+      ww1 = w1 * w1
+      ww2 = w2 * w2
+
+      -- Calculate a1
+      a1_first = -G * (float::from(2.0) * m1 + m2) * sin_f(theta1)
+      a1_second = m2 * G * sin_f(theta1 - float::from(2.0) * theta2)
+      a1_third = float::from(2.0) * sin_d * m2 * (ww2 * L2 + ww1 * L1 * cos_d)
+      a1 = (a1_first - a1_second - a1_third) / (L1 * (float::from(2.0) * m1 + m2 - m2 * cos_2d))
+
+      -- Calculate a2
+      a2_numerator = float::from(2.0) * sin_d * (ww1 * L1 * total_m + G * total_m * cos_f(theta1) + ww2 * L2 * m2 * cos_d)
+      a2 = a2_numerator / (L2 * (float::from(2.0) * m1 + m2 - m2 * cos_2d))
+
+      -- Update thetas
+      theta1 += w1 * step + float::from(0.5) * a1 * step2
+      theta2 += w2 * step + float::from(0.5) * a2 * step2
+
+      -- Update omegas
+      w1 += a1 * step
+      w2 += a2 * step
+
+    -- Calculate position
+    mut current_position = calculate_double_pendulum_endpoint(l1, theta1, l2, theta2)
+    current_position.x += float::from(SCREEN_WIDTH) / float::from(2.0)
+    current_position.y += float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(100.0)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    -- Draw to render texture
+    draw_trail = (m: ref<penguray::FrameGuard>) -> void
+      -- Draw a transparent rectangle - smaller alpha = longer trails
+      m.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), penguray::fade(rl::BLACK, fate_alpha))
+
+      -- Draw trail
+      m.draw_circle(previous_position, trail_thick, rl::RED)
+      m.draw_line_ex(previous_position, current_position, trail_thick * float::from(2.0), rl::RED)
+    target.with(ref(frame), draw_trail)
+
+    -- Update previous position
+    previous_position = current_position
+
+    frame.clear_background(rl::BLACK)
+
+    -- Draw trails texture
+    frame_rect = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(target.width()), float::from(-target.height()))
+    target.draw_rec(ref(frame), frame_rect, rl::Vector2(float::from(0.0), float::from(0.0)), rl::WHITE)
+
+    -- Draw double pendulum
+    frame.draw_rectangle_pro(rl::Rectangle(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(100.0), float::from(10.0) * l1, line_thick), rl::Vector2(float::from(0.0), line_thick * float::from(0.5)), float::from(90.0) - rad_to_deg * theta1, rl::RAYWHITE)
+
+    endpoint1 = calculate_pendulum_endpoint(l1, theta1)
+    frame.draw_rectangle_pro(rl::Rectangle(float::from(SCREEN_WIDTH) / float::from(2.0) + endpoint1.x, float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(100.0) + endpoint1.y, float::from(10.0) * l2, line_thick), rl::Vector2(float::from(0.0), line_thick * float::from(0.5)), float::from(90.0) - rad_to_deg * theta2, rl::RAYWHITE)
+    ----------------------------------------------------------------------------------

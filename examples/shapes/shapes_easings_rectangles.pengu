@@ -1,0 +1,106 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - easings rectangles
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   NOTE: This example requires 'easings.h' library, provided on raylib/src. Just copy
+--   the library to same directory as example or make sure it's available on include path
+--
+--   Example originally created with raylib 2.0, last time updated with raylib 2.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/penguease"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const RECS_WIDTH = 50
+const RECS_HEIGHT = 50
+const MAX_RECS_X = SCREEN_WIDTH / RECS_WIDTH
+const MAX_RECS_Y = SCREEN_HEIGHT / RECS_HEIGHT
+const MAX_RECS = MAX_RECS_X * MAX_RECS_Y
+const PLAY_TIME_IN_FRAMES = 240
+-- At 60 fps = 4 seconds
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - easings rectangles")
+
+  mut recs: vector<rl::Rectangle> = []
+
+  for y in 0..<MAX_RECS_Y
+    for x in 0..<MAX_RECS_X
+      recs.push(rl::Rectangle(float::from(RECS_WIDTH) / float::from(2.0) + float::from(RECS_WIDTH * x), float::from(RECS_HEIGHT) / float::from(2.0) + float::from(RECS_HEIGHT * y), float::from(RECS_WIDTH), float::from(RECS_HEIGHT)))
+
+  mut rotation = float::from(0.0)
+  mut frames_counter = 0
+  mut state = 0
+  -- Rectangles animation state: 0-Playing, 1-Finished
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if state == 0
+      frames_counter += 1
+
+      for i in 0..<MAX_RECS
+        mut rec = recs[i]
+        rec.height = penguease::EaseCircOut(float::from(frames_counter), float::from(RECS_HEIGHT), float::from(-RECS_HEIGHT), float::from(PLAY_TIME_IN_FRAMES))
+        rec.width = penguease::EaseCircOut(float::from(frames_counter), float::from(RECS_WIDTH), float::from(-RECS_WIDTH), float::from(PLAY_TIME_IN_FRAMES))
+
+        if rec.height < float::from(0.0)
+          rec.height = float::from(0.0)
+        if rec.width < float::from(0.0)
+          rec.width = float::from(0.0)
+
+        if rec.height == float::from(0.0) and rec.width == float::from(0.0)
+          state = 1
+          -- Finish playing
+
+        recs[i] = rec
+        rotation = penguease::EaseLinearIn(float::from(frames_counter), float::from(0.0), float::from(360.0), float::from(PLAY_TIME_IN_FRAMES))
+    else if state == 1 and window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      -- When animation has finished, press space to restart
+      frames_counter = 0
+
+      for i in 0..<MAX_RECS
+        mut rec = recs[i]
+        rec.height = float::from(RECS_HEIGHT)
+        rec.width = float::from(RECS_WIDTH)
+        recs[i] = rec
+
+      state = 0
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if state == 0
+      for i in 0..<MAX_RECS
+        rec = recs[i]
+        if rec.width > float::from(0.0) and rec.height > float::from(0.0)
+          frame.draw_rectangle_pro(rec, rl::Vector2(rec.width / float::from(2.0), rec.height / float::from(2.0)), rotation, rl::RED)
+    else if state == 1
+      frame.draw_text("PRESS [SPACE] TO PLAY AGAIN!", 240, 200, 20, rl::GRAY)
+    ------------------------------------------------------------------------------------

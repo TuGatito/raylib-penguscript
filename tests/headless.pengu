@@ -10,6 +10,7 @@ invoke "../src/penguray"
 invoke "../src/pengugui"
 invoke "../src/pengucam"
 invoke "../src/pengumath"
+invoke "../src/penguease"
 
 static mut trazas_recibidas: int = 0
 
@@ -241,5 +242,19 @@ main = -> void
   test::equal<size_t>(#secuencia, size_t::from(8), "random_sequence no devolvió la cantidad pedida")
   for numero in secuencia
     test::is_true(numero >= 1 and numero <= 10, "random_sequence devolvió un valor fuera de rango")
+
+  -- Funciones de easing portadas de reasings.h.
+  test::is_true(penguease::EaseLinearNone(float::from(0.5), float::from(0.0), float::from(10.0), float::from(1.0)) == float::from(5.0), "EaseLinearNone incorrecta")
+  test::is_true(penguease::EaseLinearIn(float::from(0.5), float::from(2.0), float::from(8.0), float::from(1.0)) == float::from(6.0), "EaseLinearIn incorrecta")
+  test::is_true(penguease::EaseLinearOut(float::from(0.5), float::from(2.0), float::from(8.0), float::from(1.0)) == float::from(6.0), "EaseLinearOut incorrecta")
+  test::is_true(penguease::EaseLinearInOut(float::from(0.25), float::from(0.0), float::from(4.0), float::from(1.0)) == float::from(1.0), "EaseLinearInOut incorrecta")
+  test::is_true(penguease::EaseQuadIn(float::from(0.5), float::from(0.0), float::from(4.0), float::from(1.0)) == float::from(1.0), "EaseQuadIn incorrecta")
+  test::is_true(penguease::EaseQuadOut(float::from(0.5), float::from(0.0), float::from(4.0), float::from(1.0)) == float::from(3.0), "EaseQuadOut incorrecta")
+  test::is_true(penguease::EaseCubicIn(float::from(0.5), float::from(0.0), float::from(8.0), float::from(1.0)) == float::from(1.0), "EaseCubicIn incorrecta")
+  test::is_true(penguease::EaseCubicOut(float::from(0.5), float::from(0.0), float::from(8.0), float::from(1.0)) == float::from(7.0), "EaseCubicOut incorrecta")
+  test::is_true(penguease::EaseSineIn(float::from(0.0), float::from(1.0), float::from(2.0), float::from(1.0)) == float::from(1.0), "EaseSineIn incorrecta en t=0")
+  test::is_true(penguease::NoEase(float::from(0.5), float::from(7.0), float::from(2.0), float::from(1.0)) == float::from(7.0), "NoEase incorrecta")
+  test::is_true(penguease::EaseBounceOut(float::from(1.0), float::from(1.0), float::from(2.0), float::from(1.0)) == float::from(3.0), "EaseBounceOut incorrecta en t=d")
+  test::is_true(penguease::EaseElasticOut(float::from(1.0), float::from(1.0), float::from(2.0), float::from(1.0)) == float::from(3.0), "EaseElasticOut incorrecta en t=d")
 
   io::println("headless: ok")

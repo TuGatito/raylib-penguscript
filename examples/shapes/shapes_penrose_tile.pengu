@@ -1,0 +1,223 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - penrose tile
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 6.0
+--   Based on: https://processing.org/examples/penrosetile.html
+--
+--   Example contributed by David Buzatto (@davidbuzatto) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 David Buzatto (@davidbuzatto)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "std/char"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const STR_MAX_SIZE = 10000
+const TURTLE_STACK_MAX_SIZE = 50
+const DEG2RAD = 0.017453292519943295
+
+-- Types and Structures Definition
+rune TurtleState
+  origin: rl::Vector2
+  angle: float
+
+  constructor(origin: rl::Vector2, angle: float)
+    @origin = origin
+    @angle = angle
+
+rune PenroseLSystem
+  steps: int
+  production: string
+  rule_w: string
+  rule_x: string
+  rule_y: string
+  rule_z: string
+  draw_length: float
+  theta: float
+
+  constructor(draw_length: float)
+    @steps = 0
+    @production = "[X]++[X]++[X]++[X]++[X]"
+    @rule_w = "YF++ZF4-XF[-YF4-WF]++"
+    @rule_x = "+YF--ZF[3-WF--XF]+"
+    @rule_y = "-WF++XF[+++YF++ZF]-"
+    @rule_z = "--YF++++WF[+ZF++++XF]--XF"
+    @draw_length = draw_length
+    @theta = float::from(36.0)
+    -- Degrees
+
+sin_f = (angle: float) -> float
+  float::from(math::sin(angle.to_double()))
+
+cos_f = (angle: float) -> float
+  float::from(math::cos(angle.to_double()))
+
+append_limited = (current: string, addition: string, remaining: int) -> string
+  if remaining <= 0
+    current
+  else if #addition <= size_t::from(remaining)
+    current + addition
+  else
+    current + penguray::text_subtext(addition, 0, remaining)
+
+-- Load a new penrose tile structure
+load_penrose_lsystem = (draw_length: float) -> PenroseLSystem
+  PenroseLSystem(draw_length)
+
+-- Build next penrose step
+build_production_step = ( mut ls: PenroseLSystem) -> void
+  mut new_production = ""
+  production = ls.production
+  production_length = #production
+
+  mut i: size_t = 0
+  while i < production_length
+    step = production[i]
+    remaining_space = STR_MAX_SIZE - int::from(#new_production) - 1
+    if step == 'W'
+      new_production = append_limited(new_production, ls.rule_w, remaining_space)
+    else if step == 'X'
+      new_production = append_limited(new_production, ls.rule_x, remaining_space)
+    else if step == 'Y'
+      new_production = append_limited(new_production, ls.rule_y, remaining_space)
+    else if step == 'Z'
+      new_production = append_limited(new_production, ls.rule_z, remaining_space)
+    else if step != 'F'
+      new_production = append_limited(new_production, "#{step}", remaining_space)
+    i += 1
+
+  ls.draw_length *= float::from(0.5)
+  ls.production = new_production
+
+-- Draw penrose tile lines
+draw_penrose_lsystem = (frame: ref<penguray::FrameGuard>, window: ref<penguray::Window>, mut ls: PenroseLSystem) -> void
+  screen_center = rl::Vector2(float::from(window.width()) / float::from(2.0), float::from(window.height()) / float::from(2.0))
+
+  mut turtle = TurtleState(rl::Vector2(float::from(0.0), float::from(0.0)), float::from(-90.0))
+
+  mut stack: vector<TurtleState> = []
+  for _ in 0..<TURTLE_STACK_MAX_SIZE
+    stack.push(TurtleState(rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0)))
+  mut turtle_top = -1
+
+  mut repeats = 1
+  production_length = int::from(#ls.production)
+  ls.steps += 12
+
+  if ls.steps > production_length
+    ls.steps = production_length
+
+  mut i = 0
+  while i < ls.steps
+    step = ls.production[i]
+    if step == 'F'
+      mut j = 0
+      while j < repeats
+        start_pos_world = turtle.origin
+        rad_angle = float::from(DEG2RAD) * turtle.angle
+        new_origin = rl::Vector2(turtle.origin.x + ls.draw_length * cos_f(rad_angle), turtle.origin.y + ls.draw_length * sin_f(rad_angle))
+        start_pos_screen = rl::Vector2(start_pos_world.x + screen_center.x, start_pos_world.y + screen_center.y)
+        end_pos_screen = rl::Vector2(new_origin.x + screen_center.x, new_origin.y + screen_center.y)
+
+        frame.draw_line_ex(start_pos_screen, end_pos_screen, float::from(2.0), penguray::fade(rl::BLACK, float::from(0.2)))
+        turtle.origin = new_origin
+        j += 1
+
+      repeats = 1
+    else if step == '+'
+      mut j = 0
+      while j < repeats
+        turtle.angle += ls.theta
+        j += 1
+
+      repeats = 1
+    else if step == '-'
+      mut j = 0
+      while j < repeats
+        turtle.angle += -ls.theta
+        j += 1
+
+      repeats = 1
+    else if step == '['
+      if turtle_top < TURTLE_STACK_MAX_SIZE - 1
+        turtle_top += 1
+        stack[turtle_top] = turtle
+    else if step == ']'
+      if turtle_top >= 0
+        turtle = stack[turtle_top]
+        turtle_top -= 1
+      else
+        turtle = TurtleState(rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0))
+    else if step >= '0' and step <= '9'
+      repeats = step.code() - 48
+    i += 1
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - penrose tile", uint32_t::from(32))
+
+  draw_length = float::from(460.0)
+  min_generations = 0
+  max_generations = 4
+  mut generations = 1
+
+  -- Initialize new penrose tile
+  mut ls = load_penrose_lsystem(draw_length * (float::from(generations) / float::from(max_generations)))
+  for _ in 0..<generations
+    build_production_step( mut ls)
+
+  window.set_target_fps(120)
+  -- Set our game to run at 120 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    mut rebuild = false
+    if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      if generations < max_generations
+        generations += 1
+        rebuild = true
+    else if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      if generations > min_generations
+        generations -= 1
+        if generations > 0
+          rebuild = true
+
+    if rebuild
+      -- Re-create the production for the selected generation count
+      ls = load_penrose_lsystem(draw_length * (float::from(generations) / float::from(max_generations)))
+      for _ in 0..<generations
+        build_production_step( mut ls)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if generations > 0
+      draw_penrose_lsystem(ref(frame), ref(window), mut ls)
+
+    frame.draw_text("penrose l-system", 10, 10, 20, rl::DARKGRAY)
+    frame.draw_text("press up or down to change generations", 10, 30, 20, rl::DARKGRAY)
+    frame.draw_text("generations: #{generations}", 10, 50, 20, rl::DARKGRAY)
+    ----------------------------------------------------------------------------------

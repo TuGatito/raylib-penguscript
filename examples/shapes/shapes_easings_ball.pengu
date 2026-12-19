@@ -1,0 +1,99 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - easings ball
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/penguease"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - easings ball")
+
+  -- Ball variable value to be animated with easings
+  mut ball_position_x = -100
+  mut ball_radius = 20
+  mut ball_alpha = float::from(0.0)
+
+  mut state = 0
+  mut frames_counter = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if state == 0
+    -- Move ball position X with easing
+      frames_counter += 1
+      ball_position_x = int::from(penguease::EaseElasticOut(float::from(frames_counter), float::from(-100.0), float::from(SCREEN_WIDTH) / float::from(2.0) + float::from(100.0), float::from(120.0)))
+
+      if frames_counter >= 120
+        frames_counter = 0
+        state = 1
+    else if state == 1
+    -- Increase ball radius with easing
+      frames_counter += 1
+      ball_radius = int::from(penguease::EaseElasticIn(float::from(frames_counter), float::from(20.0), float::from(500.0), float::from(200.0)))
+
+      if frames_counter >= 200
+        frames_counter = 0
+        state = 2
+    else if state == 2
+    -- Change ball alpha with easing (background color blending)
+      frames_counter += 1
+      ball_alpha = penguease::EaseCubicOut(float::from(frames_counter), float::from(0.0), float::from(1.0), float::from(200.0))
+
+      if frames_counter >= 200
+        frames_counter = 0
+        state = 3
+    else if state == 3
+    -- Reset state to play again
+      if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+        -- Reset required variables to play again
+        ball_position_x = -100
+        ball_radius = 20
+        ball_alpha = float::from(0.0)
+        state = 0
+
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      frames_counter = 0
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if state >= 2
+      frame.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::GREEN)
+    -- Safe wrapper requires a non-negative circle radius; raylib draws nothing for radius <= 0
+    if ball_radius > 0
+      frame.draw_circle(rl::Vector2(float::from(ball_position_x), float::from(200.0)), float::from(ball_radius), penguray::fade(rl::RED, float::from(1.0) - ball_alpha))
+
+    if state == 3
+      frame.draw_text("PRESS [ENTER] TO PLAY AGAIN!", 240, 200, 20, rl::BLACK)
+    ------------------------------------------------------------------------------------

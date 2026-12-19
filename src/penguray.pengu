@@ -18,11 +18,24 @@ invoke "std/string"
 invoke "std/format"
 invoke "std/result"
 invoke "../native/raylib.d" as rl
+invoke "../native/rlgl.d" as rlgl
 invoke "../native/raylib_pengu_extra.d" as rlx
 
 MAX_DIM: int = 16384
 MAX_INT: int = 2147483647
 MAX_FONT_SIZE: int = 4096
+
+const VERTEX_LINES: int = 1
+const VERTEX_TRIANGLES: int = 4
+const VERTEX_QUADS: int = 7
+
+const BLEND_ZERO: int = 0x0000
+const BLEND_ONE: int = 0x0001
+const BLEND_SRC_ALPHA: int = 0x0302
+const BLEND_ONE_MINUS_SRC_ALPHA: int = 0x0303
+const BLEND_ADD: int = 0x8006
+const BLEND_MIN: int = 0x8007
+const BLEND_MAX: int = 0x8008
 
 validate_dimension = (name: string, value: int) -> void
   if value <= 0 or value > MAX_DIM
@@ -997,6 +1010,139 @@ enchanting FrameGuard
         assert::fail("draw_spline Bézier cubic needs at least 4 points")
       unsafe
         rl::DrawSplineBezierCubic(raw<rl::Vector2>(ref(points[0])), int::from(#points), thickness, color)
+
+  draw_spline_segment = (p1: rl::Vector2, p2: rl::Vector2, p3: rl::Vector2, p4: rl::Vector2, thickness: float, kind: int, color: rl::Color) -> void
+    if kind < 0 or kind > 4
+      assert::fail("draw_spline_segment needs a kind between 0 and 4")
+    if not float::is_finite(p1.x) or not float::is_finite(p1.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(p2.x) or not float::is_finite(p2.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(p3.x) or not float::is_finite(p3.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(p4.x) or not float::is_finite(p4.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(thickness) or thickness <= float::from(0.0)
+      assert::fail("draw_spline_segment needs a positive thickness")
+    if kind == 0
+      unsafe
+        rl::DrawSplineSegmentLinear(p1, p2, thickness, color)
+    else if kind == 1
+      unsafe
+        rl::DrawSplineSegmentBasis(p1, p2, p3, p4, thickness, color)
+    else if kind == 2
+      unsafe
+        rl::DrawSplineSegmentCatmullRom(p1, p2, p3, p4, thickness, color)
+    else if kind == 3
+      unsafe
+        rl::DrawSplineSegmentBezierQuadratic(p1, p2, p3, thickness, color)
+    else
+      unsafe
+        rl::DrawSplineSegmentBezierCubic(p1, p2, p3, p4, thickness, color)
+
+  draw_line_bezier = (start: rl::Vector2, end: rl::Vector2, thickness: float, color: rl::Color) -> void
+    if not float::is_finite(start.x) or not float::is_finite(start.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(end.x) or not float::is_finite(end.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(thickness) or thickness <= float::from(0.0)
+      assert::fail("draw_line_bezier needs a positive thickness")
+    unsafe
+      rl::DrawLineBezier(start, end, thickness, color)
+
+  draw_line_dashed = (start: rl::Vector2, end: rl::Vector2, dash_size: int, gap_size: int, color: rl::Color) -> void
+    if not float::is_finite(start.x) or not float::is_finite(start.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(end.x) or not float::is_finite(end.y)
+      assert::fail("point must be a finite vector")
+    if dash_size <= 0 or gap_size <= 0
+      assert::fail("draw_line_dashed needs positive dash_size and gap_size")
+    unsafe
+      rl::DrawLineDashed(start, end, dash_size, gap_size, color)
+
+  draw_triangle_lines = (v1: rl::Vector2, v2: rl::Vector2, v3: rl::Vector2, color: rl::Color) -> void
+    if not float::is_finite(v1.x) or not float::is_finite(v1.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(v2.x) or not float::is_finite(v2.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(v3.x) or not float::is_finite(v3.y)
+      assert::fail("point must be a finite vector")
+    unsafe
+      rl::DrawTriangleLines(v1, v2, v3, color)
+
+  draw_triangle_lines_ex = (v1: rl::Vector2, v2: rl::Vector2, v3: rl::Vector2, thickness: float, color: rl::Color) -> void
+    if not float::is_finite(v1.x) or not float::is_finite(v1.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(v2.x) or not float::is_finite(v2.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(v3.x) or not float::is_finite(v3.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(thickness) or thickness <= float::from(0.0)
+      assert::fail("draw_triangle_lines_ex needs a positive thickness")
+    unsafe
+      rl::DrawTriangleLinesEx(v1, v2, v3, thickness, color)
+
+  draw_circle_lines_v = (center: rl::Vector2, radius: float, color: rl::Color) -> void
+    if not float::is_finite(center.x) or not float::is_finite(center.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(radius) or radius < float::from(0.0)
+      assert::fail("draw_circle_lines_v needs a non-negative radius")
+    unsafe
+      rl::DrawCircleLinesV(center, radius, color)
+
+  draw_ellipse_v = (center: rl::Vector2, radius_h: float, radius_v: float, color: rl::Color) -> void
+    if not float::is_finite(center.x) or not float::is_finite(center.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(radius_h) or not float::is_finite(radius_v)
+      assert::fail("draw_ellipse_v needs finite radii")
+    if radius_h < float::from(0.0) or radius_v < float::from(0.0)
+      assert::fail("draw_ellipse_v needs non-negative radii")
+    unsafe
+      rl::DrawEllipseV(center, radius_h, radius_v, color)
+
+  draw_ellipse_lines_v = (center: rl::Vector2, radius_h: float, radius_v: float, color: rl::Color) -> void
+    if not float::is_finite(center.x) or not float::is_finite(center.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(radius_h) or not float::is_finite(radius_v)
+      assert::fail("draw_ellipse_lines_v needs finite radii")
+    if radius_h < float::from(0.0) or radius_v < float::from(0.0)
+      assert::fail("draw_ellipse_lines_v needs non-negative radii")
+    unsafe
+      rl::DrawEllipseLinesV(center, radius_h, radius_v, color)
+
+  draw_circle_sector_lines = (center: rl::Vector2, radius: float, start: float, end: float, segments: int, color: rl::Color) -> void
+    if not float::is_finite(center.x) or not float::is_finite(center.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(radius) or radius < float::from(0.0)
+      assert::fail("draw_circle_sector_lines needs a non-negative radius")
+    if not float::is_finite(start) or not float::is_finite(end)
+      assert::fail("draw_circle_sector_lines needs finite angles")
+    if segments < 1 or segments > 1024
+      assert::fail("draw_circle_sector_lines needs segments between 1 and 1024")
+    unsafe
+      rl::DrawCircleSectorLines(center, radius, start, end, segments, color)
+
+  draw_ring_lines_v = (center: rl::Vector2, inner_radius: float, outer_radius: float, start: float, end: float, segments: int, color: rl::Color) -> void
+    if not float::is_finite(center.x) or not float::is_finite(center.y)
+      assert::fail("point must be a finite vector")
+    if not float::is_finite(inner_radius) or not float::is_finite(outer_radius)
+      assert::fail("draw_ring_lines_v needs finite radii")
+    if inner_radius < float::from(0.0) or outer_radius < inner_radius
+      assert::fail("draw_ring_lines_v needs 0 <= inner_radius <= outer_radius")
+    if not float::is_finite(start) or not float::is_finite(end)
+      assert::fail("draw_ring_lines_v needs finite angles")
+    if segments < 1 or segments > 1024
+      assert::fail("draw_ring_lines_v needs segments between 1 and 1024")
+    unsafe
+      rl::DrawRingLines(center, inner_radius, outer_radius, start, end, segments, color)
+
+  enable_backface_culling = -> void
+    unsafe
+      rlgl::rlEnableBackfaceCulling()
+
+  disable_backface_culling = -> void
+    unsafe
+      rlgl::rlDisableBackfaceCulling()
 
 -- ===========================================================================
 -- Images
@@ -2472,6 +2618,116 @@ with_scissor = (frame: ref<FrameGuard>, x: int, y: int, width: int, height: int,
     assert::fail("with_scissor needs positive width and height")
   guard = ScissorGuard(x, y, width, height)
   draw(frame)
+
+-- ===========================================================================
+-- Raw vertex batches and custom blending (safe guards over rlgl)
+-- ===========================================================================
+
+rune VertexBatchGuard
+  private constructor(mode: int)
+    unsafe
+      rlgl::rlBegin(mode)
+
+  destructor
+    unsafe
+      rlgl::rlEnd()
+
+enchanting VertexBatchGuard
+  set_color = (color: rl::Color) -> void
+    unsafe
+      rlgl::rlColor4ub(color.r, color.g, color.b, color.a)
+
+  color_f = (r: float, g: float, b: float, a: float) -> void
+    if not float::is_finite(r) or not float::is_finite(g) or not float::is_finite(b) or not float::is_finite(a)
+      assert::fail("VertexBatchGuard.color_f needs finite components")
+    unsafe
+      rlgl::rlColor4f(r, g, b, a)
+
+  vertex = (position: rl::Vector2) -> void
+    if not float::is_finite(position.x) or not float::is_finite(position.y)
+      assert::fail("VertexBatchGuard.vertex needs a finite point")
+    unsafe
+      rlgl::rlVertex2f(position.x, position.y)
+
+  vertex_xy = (x: float, y: float) -> void
+    if not float::is_finite(x) or not float::is_finite(y)
+      assert::fail("VertexBatchGuard.vertex_xy needs finite coordinates")
+    unsafe
+      rlgl::rlVertex2f(x, y)
+
+  tex_coord = (u: float, v: float) -> void
+    if not float::is_finite(u) or not float::is_finite(v)
+      assert::fail("VertexBatchGuard.tex_coord needs finite coordinates")
+    unsafe
+      rlgl::rlTexCoord2f(u, v)
+
+-- Emits vertices with the legacy rlgl API under a RAII guard. The matching
+-- rlEnd runs even if the callback exits via a panic. Requires an active frame.
+with_vertices = (frame: ref<FrameGuard>, mode: int, draw: function<(ref<VertexBatchGuard>) -> void>) -> void
+  if mode != VERTEX_LINES and mode != VERTEX_TRIANGLES and mode != VERTEX_QUADS
+    assert::fail("with_vertices needs VERTEX_LINES, VERTEX_TRIANGLES or VERTEX_QUADS")
+  batch = VertexBatchGuard(mode)
+  draw(ref(batch))
+
+rune CustomBlendGuard
+  private constructor()
+    unsafe
+      rlgl::rlSetBlendMode(rlgl::rlBlendMode::RL_BLEND_CUSTOM as int)
+
+  destructor
+    unsafe
+      rlgl::rlDrawRenderBatchActive()
+      rlgl::rlSetBlendMode(rlgl::rlBlendMode::RL_BLEND_ALPHA as int)
+
+-- Chooses custom OpenGL blend factors inside the callback, flushes pending
+-- vertices and restores alpha blending on exit.
+with_custom_blend = (frame: ref<FrameGuard>, src_factor: int, dst_factor: int, equation: int, draw: function<(ref<FrameGuard>) -> void>) -> void
+  if src_factor < 0 or dst_factor < 0
+    assert::fail("with_custom_blend needs non-negative blend factors")
+  if equation != BLEND_ADD and equation != BLEND_MIN and equation != BLEND_MAX
+    assert::fail("with_custom_blend needs BLEND_ADD, BLEND_MIN or BLEND_MAX")
+  unsafe
+    rlgl::rlSetBlendFactors(src_factor, dst_factor, equation)
+  guard = CustomBlendGuard()
+  draw(frame)
+
+shapes_texture_width = -> int
+  unsafe
+    rl::GetShapesTexture().width
+
+shapes_texture_height = -> int
+  unsafe
+    rl::GetShapesTexture().height
+
+shapes_texture_rect = -> rl::Rectangle
+  unsafe
+    rl::GetShapesTextureRectangle()
+
+rune ShapesTextureGuard
+  private constructor()
+    texture_id = unsafe
+      rl::GetShapesTexture().id
+    unsafe
+      rlgl::rlSetTexture(texture_id)
+
+  destructor
+    unsafe
+      rlgl::rlSetTexture(uint32_t::from(0))
+
+-- Binds raylib's internal shapes texture for raw vertex batches and restores
+-- the default texture on exit. Requires an active frame.
+with_shapes_texture = (frame: ref<FrameGuard>, draw: function<(ref<FrameGuard>) -> void>) -> void
+  guard = ShapesTextureGuard()
+  draw(frame)
+
+measure_text = (text: string, size: int) -> int
+  if size <= 0
+    assert::fail("measure_text needs a positive size")
+  unsafe
+    rl::MeasureText(text, size)
+
+measure_text_ex = (font: FontHandle, text: string, size: float, spacing: float) -> rl::Vector2
+  font.measure(text, size, spacing)
 
 -- ===========================================================================
 -- Meshes and materials

@@ -1,0 +1,122 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - collision area
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2013-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  -----------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - collision area")
+
+  -- Box A: Moving box
+  mut box_a = rl::Rectangle(float::from(10.0), float::from(window.height()) / float::from(2.0) - float::from(50.0), float::from(200.0), float::from(100.0))
+  mut box_a_speed_x = 4
+
+  -- Box B: Mouse moved box
+  mut box_b = rl::Rectangle(float::from(window.width()) / float::from(2.0) - float::from(30.0), float::from(window.height()) / float::from(2.0) - float::from(30.0), float::from(60.0), float::from(60.0))
+
+  mut box_collision = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0))
+  -- Collision rectangle
+
+  screen_upper_limit = 40
+  -- Top menu limits
+
+  mut pause = false
+  -- Movement pause
+  mut collision = false
+  -- Collision detection
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -------------------------------------------------------
+    -- Move box if not paused
+    if not pause
+      box_a.x += float::from(box_a_speed_x)
+
+    -- Bounce box on x screen limits
+    if((box_a.x + box_a.width) >= float::from(window.width())) or(box_a.x <= float::from(0.0))
+      box_a_speed_x *= -1
+
+    -- Update player-controlled-box (box02)
+    box_b.x = float::from(window.mouse_x()) - box_b.width / float::from(2.0)
+    box_b.y = float::from(window.mouse_y()) - box_b.height / float::from(2.0)
+
+    -- Make sure Box B does not go out of move area limits
+    if(box_b.x + box_b.width) >= float::from(window.width())
+      box_b.x = float::from(window.width()) - box_b.width
+    else if box_b.x <= float::from(0.0)
+      box_b.x = float::from(0.0)
+
+    if(box_b.y + box_b.height) >= float::from(window.height())
+      box_b.y = float::from(window.height()) - box_b.height
+    else if box_b.y <= float::from(screen_upper_limit)
+      box_b.y = float::from(screen_upper_limit)
+
+    -- Check boxes collision
+    collision = penguray::check_collision_recs(box_a, box_b)
+
+    -- Get collision rectangle (only on collision)
+    if collision
+      box_collision = penguray::collision_rec(box_a, box_b)
+
+    -- Pause Box A movement
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      pause = not pause
+    -------------------------------------------------------
+
+    -- Draw
+    -------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    top_color = if collision then rl::RED else rl::BLACK
+    frame.draw_rectangle(rect(0, 0, SCREEN_WIDTH, screen_upper_limit), top_color)
+
+    frame.draw_rectangle(box_a, rl::GOLD)
+    frame.draw_rectangle(box_b, rl::BLUE)
+
+    if collision
+      -- Draw collision area
+      frame.draw_rectangle(box_collision, rl::LIME)
+
+      -- Draw collision message
+      frame.draw_text("COLLISION!", window.width() / 2 - penguray::measure_text("COLLISION!", 20) / 2, screen_upper_limit / 2 - 10, 20, rl::BLACK)
+
+      -- Draw collision area
+      collision_area = int::from(box_collision.width) * int::from(box_collision.height)
+      frame.draw_text("Collision Area: #{collision_area}", window.width() / 2 - 100, screen_upper_limit + 10, 20, rl::BLACK)
+
+    -- Draw help instructions
+    frame.draw_text("Press SPACE to PAUSE/RESUME", 20, SCREEN_HEIGHT - 35, 20, rl::LIGHTGRAY)
+
+    frame.draw_fps(10, 10)
+    -------------------------------------------------------

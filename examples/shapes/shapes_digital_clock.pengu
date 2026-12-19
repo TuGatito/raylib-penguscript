@@ -1,0 +1,264 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - digital clock
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Hamza RAHAL (@hmz-rhl) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Hamza RAHAL (@hmz-rhl) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "std/time"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const CLOCK_ANALOG = 0
+const CLOCK_DIGITAL = 1
+const DEG2RAD: float = float::from(0.017453292519943295)
+
+----------------------------------------------------------------------------------
+-- Types and Structures Definition
+----------------------------------------------------------------------------------
+-- Clock hand type
+rune ClockHand
+  value: int
+  -- Time value
+
+  -- Visual elements
+  angle: float
+  -- Hand angle
+  length: int
+  -- Hand length
+  thickness: int
+  -- Hand thickness
+  color: rl::Color
+  -- Hand color
+
+  constructor(value: int, angle: float, length: int, thickness: int, color: rl::Color)
+    @value = value
+    @angle = angle
+    @length = length
+    @thickness = thickness
+    @color = color
+
+-- Clock hands
+rune Clock
+  second: ClockHand
+  -- Clock hand for seconds
+  minute: ClockHand
+  -- Clock hand for minutes
+  hour: ClockHand
+  -- Clock hand for hours
+
+  constructor(second: ClockHand, minute: ClockHand, hour: ClockHand)
+    @second = second
+    @minute = minute
+    @hour = hour
+
+----------------------------------------------------------------------------------
+-- Module Functions Definition
+----------------------------------------------------------------------------------
+pad2 = (value: int) -> string
+  if value < 10
+    "0#{value}"
+  else
+    "#{value}"
+
+-- Update clock time
+update_clock = ( mut clock: Clock) -> void
+  now = time::datetime_now()
+
+  -- Updating time data
+  clock.second.value = now.second
+  clock.minute.value = now.minute
+  clock.hour.value = now.hour
+
+  clock.hour.angle = float::from(now.hour % 12) * float::from(180.0) / float::from(6.0)
+  clock.hour.angle += float::from(now.minute % 60) * float::from(30.0) / float::from(60.0)
+  clock.hour.angle -= float::from(90.0)
+
+  clock.minute.angle = float::from(now.minute % 60) * float::from(6.0)
+  clock.minute.angle += float::from(now.second % 60) * float::from(6.0) / float::from(60.0)
+  clock.minute.angle -= float::from(90.0)
+
+  clock.second.angle = float::from(now.second % 60) * float::from(6.0)
+  clock.second.angle -= float::from(90.0)
+
+-- Draw analog clock
+-- Parameter: position, refers to center position
+draw_clock_analog = (frame: ref<penguray::FrameGuard>, clock: Clock, position: rl::Vector2) -> void
+  -- Draw clock base
+  frame.draw_circle(position, float::from(clock.second.length) + float::from(40.0), rl::LIGHTGRAY)
+  frame.draw_circle(position, float::from(12.0), rl::GRAY)
+
+  -- Draw clock minutes/seconds lines
+  for i in 0..<60
+    angle = (float::from(6.0 * i) - float::from(90.0)) * DEG2RAD
+    cos_angle = float::from(math::cos(angle as double))
+    sin_angle = float::from(math::sin(angle as double))
+    mut tick_offset = float::from(10.0)
+    if i % 5 == 0
+      tick_offset = float::from(6.0)
+    start = rl::Vector2(position.x + (float::from(clock.second.length) + tick_offset) * cos_angle, position.y + (float::from(clock.second.length) + tick_offset) * sin_angle)
+    end = rl::Vector2(position.x + (float::from(clock.second.length) + float::from(20.0)) * cos_angle, position.y + (float::from(clock.second.length) + float::from(20.0)) * sin_angle)
+    thickness = if i % 5 != 0 then float::from(1.0) else float::from(3.0)
+    frame.draw_line_ex(start, end, thickness, rl::DARKGRAY)
+
+    -- Draw seconds numbers
+    -- frame.draw_text("#{pad2(i)}", int::from(position.x + (float::from(clock.second.length) + float::from(50.0)) * cos_angle) - 5, int::from(position.y + (float::from(clock.second.length) + float::from(50.0)) * sin_angle) - 5, 10, rl::GRAY)
+
+  -- Draw hand seconds
+  frame.draw_rectangle_pro(rl::Rectangle(position.x, position.y, float::from(clock.second.length), float::from(clock.second.thickness)), rl::Vector2(float::from(0.0), float::from(clock.second.thickness) / float::from(2.0)), clock.second.angle, clock.second.color)
+
+  -- Draw hand minutes
+  frame.draw_rectangle_pro(rl::Rectangle(position.x, position.y, float::from(clock.minute.length), float::from(clock.minute.thickness)), rl::Vector2(float::from(0.0), float::from(clock.minute.thickness) / float::from(2.0)), clock.minute.angle, clock.minute.color)
+
+  -- Draw hand hours
+  frame.draw_rectangle_pro(rl::Rectangle(position.x, position.y, float::from(clock.hour.length), float::from(clock.hour.thickness)), rl::Vector2(float::from(0.0), float::from(clock.hour.thickness) / float::from(2.0)), clock.hour.angle, clock.hour.color)
+
+-- Draw digital clock
+-- PARAM: position, refers to top-left corner
+draw_clock_digital = (frame: ref<penguray::FrameGuard>, clock: Clock, position: rl::Vector2) -> void
+  -- Draw clock using custom 7-segments display (made of shapes)
+  color_off = penguray::fade(rl::LIGHTGRAY, float::from(0.3))
+  draw_display_value(frame, rl::Vector2(position.x, position.y), clock.hour.value / 10, rl::RED, color_off)
+  draw_display_value(frame, rl::Vector2(position.x + float::from(120.0), position.y), clock.hour.value % 10, rl::RED, color_off)
+
+  frame.draw_circle(rl::Vector2(float::from(int::from(position.x) + 240), float::from(int::from(position.y) + 70)), float::from(12.0), if clock.second.value % 2 != 0 then rl::RED else color_off)
+  frame.draw_circle(rl::Vector2(float::from(int::from(position.x) + 240), float::from(int::from(position.y) + 150)), float::from(12.0), if clock.second.value % 2 != 0 then rl::RED else color_off)
+
+  draw_display_value(frame, rl::Vector2(position.x + float::from(260.0), position.y), clock.minute.value / 10, rl::RED, color_off)
+  draw_display_value(frame, rl::Vector2(position.x + float::from(380.0), position.y), clock.minute.value % 10, rl::RED, color_off)
+
+  frame.draw_circle(rl::Vector2(float::from(int::from(position.x) + 500), float::from(int::from(position.y) + 70)), float::from(12.0), if clock.second.value % 2 != 0 then rl::RED else color_off)
+  frame.draw_circle(rl::Vector2(float::from(int::from(position.x) + 500), float::from(int::from(position.y) + 150)), float::from(12.0), if clock.second.value % 2 != 0 then rl::RED else color_off)
+
+  draw_display_value(frame, rl::Vector2(position.x + float::from(520.0), position.y), clock.second.value / 10, rl::RED, color_off)
+  draw_display_value(frame, rl::Vector2(position.x + float::from(640.0), position.y), clock.second.value % 10, rl::RED, color_off)
+
+-- Draw 7-segment display with value
+draw_display_value = (frame: ref<penguray::FrameGuard>, position: rl::Vector2, value: int, color_on: rl::Color, color_off: rl::Color) -> void
+  if value == 0
+    draw_7s_display(frame, position, 0b00111111, color_on, color_off)
+  else if value == 1
+    draw_7s_display(frame, position, 0b00000110, color_on, color_off)
+  else if value == 2
+    draw_7s_display(frame, position, 0b01011011, color_on, color_off)
+  else if value == 3
+    draw_7s_display(frame, position, 0b01001111, color_on, color_off)
+  else if value == 4
+    draw_7s_display(frame, position, 0b01100110, color_on, color_off)
+  else if value == 5
+    draw_7s_display(frame, position, 0b01101101, color_on, color_off)
+  else if value == 6
+    draw_7s_display(frame, position, 0b01111101, color_on, color_off)
+  else if value == 7
+    draw_7s_display(frame, position, 0b00000111, color_on, color_off)
+  else if value == 8
+    draw_7s_display(frame, position, 0b01111111, color_on, color_off)
+  else if value == 9
+    draw_7s_display(frame, position, 0b01101111, color_on, color_off)
+
+-- Draw seven segments display
+-- Parameter: position, refers to top-left corner of display
+-- Parameter: segments, defines in binary the segments to be activated
+draw_7s_display = (frame: ref<penguray::FrameGuard>, position: rl::Vector2, segments: int, color_on: rl::Color, color_off: rl::Color) -> void
+  segment_len = 60
+  segment_thick = 20
+  offset_y_adjust = float::from(segment_thick) * float::from(0.3)
+  -- HACK: Adjust gap space between segment limits
+  len_f = float::from(segment_len)
+  thick_f = float::from(segment_thick)
+
+  -- Segment A
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f + len_f / float::from(2.0), position.y + thick_f), segment_len, segment_thick, false, if(segments & 0b00000001) != 0 then color_on else color_off)
+  -- Segment B
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f + len_f + thick_f / float::from(2.0), position.y + float::from(2) * thick_f + len_f / float::from(2.0) - offset_y_adjust), segment_len, segment_thick, true, if(segments & 0b00000010) != 0 then color_on else color_off)
+  -- Segment C
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f + len_f + thick_f / float::from(2.0), position.y + float::from(4) * thick_f + len_f + len_f / float::from(2.0) - float::from(3.0) * offset_y_adjust), segment_len, segment_thick, true, if(segments & 0b00000100) != 0 then color_on else color_off)
+  -- Segment D
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f + len_f / float::from(2.0), position.y + float::from(5) * thick_f + float::from(2) * len_f - float::from(4.0) * offset_y_adjust), segment_len, segment_thick, false, if(segments & 0b00001000) != 0 then color_on else color_off)
+  -- Segment E
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f / float::from(2.0), position.y + float::from(4) * thick_f + len_f + len_f / float::from(2.0) - float::from(3.0) * offset_y_adjust), segment_len, segment_thick, true, if(segments & 0b00010000) != 0 then color_on else color_off)
+  -- Segment F
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f / float::from(2.0), position.y + float::from(2) * thick_f + len_f / float::from(2.0) - offset_y_adjust), segment_len, segment_thick, true, if(segments & 0b00100000) != 0 then color_on else color_off)
+  -- Segment G
+  draw_display_segment(frame, rl::Vector2(position.x + thick_f + len_f / float::from(2.0), position.y + float::from(3) * thick_f + len_f - float::from(2.0) * offset_y_adjust), segment_len, segment_thick, false, if(segments & 0b01000000) != 0 then color_on else color_off)
+
+-- Draw one 7-segment display segment, horizontal or vertical
+draw_display_segment = (frame: ref<penguray::FrameGuard>, center: rl::Vector2, length: int, thick: int, vertical: bool, color: rl::Color) -> void
+  half_length = float::from(length) / float::from(2.0)
+  half_thick = float::from(thick) / float::from(2.0)
+  if not vertical
+    -- Horizontal segment points
+    points = [rl::Vector2(center.x - half_length - half_thick, center.y), rl::Vector2(center.x - half_length, center.y + half_thick), rl::Vector2(center.x - half_length, center.y - half_thick), rl::Vector2(center.x + half_length, center.y + half_thick), rl::Vector2(center.x + half_length, center.y - half_thick), rl::Vector2(center.x + half_length + half_thick, center.y)]
+    frame.draw_triangle_strip(points, color)
+  else
+    -- Vertical segment points
+    points = [rl::Vector2(center.x, center.y - half_length - half_thick), rl::Vector2(center.x - half_thick, center.y - half_length), rl::Vector2(center.x + half_thick, center.y - half_length), rl::Vector2(center.x - half_thick, center.y + half_length), rl::Vector2(center.x + half_thick, center.y + half_length), rl::Vector2(center.x, center.y + half_length + half_thick)]
+    frame.draw_triangle_strip(points, color)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - digital clock", FLAG_MSAA_4X_HINT)
+
+  mut clock_mode = CLOCK_DIGITAL
+
+  -- Initialize clock
+  -- NOTE: Includes visual info for analog clock
+  mut clock = Clock(ClockHand(0, float::from(45.0), 140, 3, rl::MAROON), ClockHand(0, float::from(10.0), 130, 7, rl::DARKGRAY), ClockHand(0, float::from(0.0), 100, 7, rl::BLACK))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      -- Toggle clock mode
+      if clock_mode == CLOCK_DIGITAL
+        clock_mode = CLOCK_ANALOG
+      else if clock_mode == CLOCK_ANALOG
+        clock_mode = CLOCK_DIGITAL
+
+    update_clock( mut clock)
+    -- Update clock required data: value and angle
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw clock in selected mode
+    if clock_mode == CLOCK_ANALOG
+      draw_clock_analog(ref(frame), clock, rl::Vector2(float::from(400.0), float::from(240.0)))
+    else if clock_mode == CLOCK_DIGITAL
+      draw_clock_digital(ref(frame), clock, rl::Vector2(float::from(30.0), float::from(60.0)))
+
+      -- Draw clock using default raylib font
+      clock_time = "#{pad2(clock.hour.value)}:#{pad2(clock.minute.value)}:#{pad2(clock.second.value)}"
+      frame.draw_text(clock_time, window.width() / 2 - penguray::measure_text(clock_time, 150) / 2, 300, 150, rl::BLACK)
+
+    clock_mode_name = if clock_mode == CLOCK_DIGITAL then "DIGITAL CLOCK" else "ANALOGUE CLOCK"
+    frame.draw_text("Press [SPACE] to switch clock mode: #{clock_mode_name}", 10, 10, 20, rl::DARKGRAY)
+    ------------------------------------------------------------------------------------

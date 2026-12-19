@@ -1,0 +1,164 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - drag puzzle
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Gabriel Piangers (@gabriel-piangers) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Gabriel Piangers (@gabriel-piangers)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+----------------------------------------------------------------------------------
+-- Types and Structures Definition
+----------------------------------------------------------------------------------
+rune Circle
+  center: rl::Vector2
+  radius: float
+
+  constructor(center: rl::Vector2, radius: float)
+    @center = center
+    @radius = radius
+
+rune Triangle
+  v1: rl::Vector2
+  v2: rl::Vector2
+  v3: rl::Vector2
+
+  constructor(v1: rl::Vector2, v2: rl::Vector2, v3: rl::Vector2)
+    @v1 = v1
+    @v2 = v2
+    @v3 = v3
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - drag puzzle")
+
+  -- Rectangle
+  mut rec = rl::Rectangle(float::from(SCREEN_WIDTH / 2 - 250), float::from(SCREEN_HEIGHT / 2 + 50), float::from(100.0), float::from(100.0))
+  rec_area = rl::Rectangle(float::from(SCREEN_WIDTH / 2 - 60), float::from(SCREEN_HEIGHT / 2 - 110), float::from(110.0), float::from(110.0))
+  mut rec_picked_up = false
+
+  -- Circle
+  mut circ = Circle(rl::Vector2(float::from(SCREEN_WIDTH / 2), float::from(SCREEN_HEIGHT / 2 + 100)), float::from(50.0))
+  circ_area = Circle(rl::Vector2(float::from(SCREEN_WIDTH / 2 - 195), float::from(SCREEN_HEIGHT / 2 - 55)), float::from(55.0))
+  mut circ_picked_up = false
+
+  -- Triangle
+  mut tri = Triangle(rl::Vector2(float::from(600.0), float::from(282.0)), rl::Vector2(float::from(550.0), float::from(369.0)), rl::Vector2(float::from(650.0), float::from(369.0)))
+  tri_area = Triangle(rl::Vector2(float::from(600.0), float::from(115.0)), rl::Vector2(float::from(540.0), float::from(222.0)), rl::Vector2(float::from(660.0), float::from(222.0)))
+  mut tri_picked_up = false
+
+  mut mouse_offset = rl::Vector2(float::from(0.0), float::from(0.0))
+  -- Stores the offset of the mouse relative to the object's pivot point
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    mouse_position = window.mouse_position()
+    mut rec_placed = false
+    mut circ_placed = false
+    mut tri_placed = false
+
+    -- Detect object pickup input
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and penguray::check_collision_point_rec(mouse_position, rec)
+      rec_picked_up = true
+      mouse_offset = rl::Vector2(rec.x - mouse_position.x, rec.y - mouse_position.y)
+    else if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and penguray::check_collision_point_circle(mouse_position, circ.center, circ.radius)
+      circ_picked_up = true
+      mouse_offset = rl::Vector2(circ.center.x - mouse_position.x, circ.center.y - mouse_position.y)
+    else if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and penguray::check_collision_point_triangle(mouse_position, tri.v1, tri.v2, tri.v3)
+      tri_picked_up = true
+      mouse_offset = rl::Vector2(tri.v1.x - mouse_position.x, tri.v1.y - mouse_position.y)
+      -- Uses v1 as the pivot point
+
+    -- Detect object drop input
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT) and rec_picked_up
+      rec_picked_up = false
+    else if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT) and circ_picked_up
+      circ_picked_up = false
+    else if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT) and tri_picked_up
+      tri_picked_up = false
+
+    -- Rectangle update
+    if rec_picked_up
+      rec.x = mouse_position.x + mouse_offset.x
+      rec.y = mouse_position.y + mouse_offset.y
+    rec_col = penguray::collision_rec(rec_area, rec)
+    if rec_col.width == rec.width and rec_col.height == rec.height
+      rec_placed = true
+
+    -- Circle update
+    if circ_picked_up
+      circ.center.x = mouse_position.x + mouse_offset.x
+      circ.center.y = mouse_position.y + mouse_offset.y
+    if pengumath::Vector2Distance(circ.center, circ_area.center) < circ_area.radius - circ.radius
+      circ_placed = true
+
+    -- Triangle update
+    if tri_picked_up
+      v2_offset = rl::Vector2(tri.v2.x - tri.v1.x, tri.v2.y - tri.v1.y)
+      v3_offset = rl::Vector2(tri.v3.x - tri.v1.x, tri.v3.y - tri.v1.y)
+
+      tri.v1 = rl::Vector2(mouse_position.x + mouse_offset.x, mouse_position.y + mouse_offset.y)
+      tri.v2 = rl::Vector2(tri.v1.x + v2_offset.x, tri.v1.y + v2_offset.y)
+      tri.v3 = rl::Vector2(tri.v1.x + v3_offset.x, tri.v1.y + v3_offset.y)
+    -- NOTE: Upstream C example checks tri.v2 twice instead of tri.v3; kept for fidelity
+    if penguray::check_collision_point_triangle(tri.v1, tri_area.v1, tri_area.v2, tri_area.v3) and penguray::check_collision_point_triangle(tri.v2, tri_area.v1, tri_area.v2, tri_area.v3) and penguray::check_collision_point_triangle(tri.v2, tri_area.v1, tri_area.v2, tri_area.v3)
+      tri_placed = true
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    rec_area_color = if rec_placed then rl::GREEN else rl::RED
+    circ_area_color = if circ_placed then rl::GREEN else rl::RED
+    tri_area_color = if tri_placed then rl::GREEN else rl::RED
+
+    frame.draw_rectangle_lines(rec_area, float::from(2.0), rec_area_color)
+    frame.draw_circle_lines(circ_area.center, circ_area.radius, float::from(2.0), circ_area_color)
+    frame.draw_triangle_lines_ex(tri_area.v1, tri_area.v2, tri_area.v3, float::from(2.0), tri_area_color)
+
+    -- Draws objects that are not picked up first
+    if not tri_picked_up
+      frame.draw_triangle(tri.v1, tri.v2, tri.v3, rl::VIOLET)
+    if not circ_picked_up
+      frame.draw_circle(circ.center, circ.radius, rl::BLUE)
+    if not rec_picked_up
+      frame.draw_rectangle(rec, rl::ORANGE)
+
+    -- Draws the object that is being dragged on top of others
+    if tri_picked_up
+      frame.draw_triangle(tri.v1, tri.v2, tri.v3, rl::VIOLET)
+    if circ_picked_up
+      frame.draw_circle(circ.center, circ.radius, rl::BLUE)
+    if rec_picked_up
+      frame.draw_rectangle(rec, rl::ORANGE)
+
+    frame.draw_text("Use mouse to drag and drop the objects into the right spot!", 10, 10, 20, rl::GRAY)
+    ------------------------------------------------------------------------------------

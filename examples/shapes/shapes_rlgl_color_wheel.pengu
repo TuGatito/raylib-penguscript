@@ -1,0 +1,289 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - rlgl color wheel
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Robin (@RobinsAviary) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Robin (@RobinsAviary)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const POINTS_MIN = 3
+const POINTS_MAX = 256
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const PI_F = 3.141592653589793
+
+round_nearest = (value: float) -> float
+  if value >= float::from(0.0)
+    float::trunc(value + float::from(0.5))
+  else
+    float::trunc(value - float::from(0.5))
+
+hex_digit = (value: int) -> string
+  if value < 10
+    "#{value}"
+  else if value == 10
+    "A"
+  else if value == 11
+    "B"
+  else if value == 12
+    "C"
+  else if value == 13
+    "D"
+  else if value == 14
+    "E"
+  else
+    "F"
+
+hex_byte = (value: int) -> string
+  "#{hex_digit(value / 16)}#{hex_digit(value % 16)}"
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  -- The current number of points and the radius of the circle
+  mut triangle_count = 64
+  mut point_scale = float::from(150.0)
+
+  -- Slider value, literally maps to value in HSV
+  mut value = float::from(1.0)
+
+  -- The center of the screen
+  center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  -- The location of the color wheel
+  mut circle_position = center
+
+  -- The currently selected color
+  mut color = rl::Color(255, 255, 255, 255)
+
+  -- Indicates if the slider is being clicked
+  mut slider_clicked = false
+
+  -- Indicates if the current color going to be updated, as well as the handle position
+  mut setting_color = false
+
+  -- How the color wheel will be rendered
+  mut render_type = penguray::VERTEX_TRIANGLES
+
+  pi = float::from(PI_F)
+  slider_rectangle = rl::Rectangle(float::from(42.0), float::from(125.0), float::from(64.0), float::from(16.0))
+
+  -- Enable anti-aliasing for the window creation
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rlgl color wheel", FLAG_MSAA_4X_HINT)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    wheel = round_nearest(window.mouse_wheel())
+    triangle_count = int::from(pengumath::Clamp(float::from(triangle_count) + wheel, float::from(POINTS_MIN), float::from(POINTS_MAX)))
+
+    mouse_position = window.mouse_position()
+
+    -- Checks if the user is hovering over the value slider
+    slider_hover = mouse_position.x >= slider_rectangle.x and mouse_position.y >= slider_rectangle.y and mouse_position.x < slider_rectangle.x + slider_rectangle.width and mouse_position.y < slider_rectangle.y + slider_rectangle.height
+
+    ctrl_down = window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+    c_down = window.key_down(rl::KeyboardKey::KEY_C)
+
+    -- Copy color as hex
+    if ctrl_down and c_down
+      if window.key_pressed(rl::KeyboardKey::KEY_C)
+        window.set_clipboard_text("#" + hex_byte(int::from(color.r)) + hex_byte(int::from(color.g)) + hex_byte(int::from(color.b)))
+
+    -- Scale up the color wheel, adjusting the handle visually
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      point_scale *= float::from(1.025)
+
+      if point_scale > float::from(SCREEN_HEIGHT) / float::from(2.0)
+        point_scale = float::from(SCREEN_HEIGHT) / float::from(2.0)
+      else
+        circle_position = pengumath::Vector2Add(pengumath::Vector2Multiply(pengumath::Vector2Subtract(circle_position, center), rl::Vector2(float::from(1.025), float::from(1.025))), center)
+
+    -- Scale down the wheel, adjusting the handle visually
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      point_scale *= float::from(0.975)
+
+      if point_scale < float::from(32.0)
+        point_scale = float::from(32.0)
+      else
+        circle_position = pengumath::Vector2Add(pengumath::Vector2Multiply(pengumath::Vector2Subtract(circle_position, center), rl::Vector2(float::from(0.975), float::from(0.975))), center)
+
+      distance = pengumath::Vector2Distance(center, circle_position) / point_scale
+      angle = (pengumath::Vector2Angle(rl::Vector2(float::from(0.0), -point_scale), pengumath::Vector2Subtract(center, circle_position)) / pi + float::from(1.0)) / float::from(2.0)
+
+      if distance > float::from(1.0)
+        circle_position = pengumath::Vector2Add(rl::Vector2(float::from(math::sin((angle * (pi * float::from(2.0))) as double)) * point_scale, -float::from(math::cos((angle * (pi * float::from(2.0))) as double)) * point_scale), center)
+
+    -- Checks if the user clicked on the color wheel
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and pengumath::Vector2Distance(window.mouse_position(), center) <= point_scale + float::from(10.0)
+      setting_color = true
+
+    -- Update flag when mouse button is released
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      setting_color = false
+
+    -- Check if the user clicked/released the slider for the color's value
+    if slider_hover and window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      slider_clicked = true
+
+    if slider_clicked and window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      slider_clicked = false
+
+    -- Update render mode accordingly
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      render_type = penguray::VERTEX_LINES
+
+    if window.key_released(rl::KeyboardKey::KEY_SPACE)
+      render_type = penguray::VERTEX_TRIANGLES
+
+    -- If the slider or the wheel was clicked, update the current color
+    if setting_color or slider_clicked
+      if setting_color
+        circle_position = window.mouse_position()
+
+      distance = pengumath::Vector2Distance(center, circle_position) / point_scale
+
+      angle = (pengumath::Vector2Angle(rl::Vector2(float::from(0.0), -point_scale), pengumath::Vector2Subtract(center, circle_position)) / pi + float::from(1.0)) / float::from(2.0)
+      if setting_color and distance > float::from(1.0)
+        circle_position = pengumath::Vector2Add(rl::Vector2(float::from(math::sin((angle * (pi * float::from(2.0))) as double)) * point_scale, -float::from(math::cos((angle * (pi * float::from(2.0))) as double)) * point_scale), center)
+
+      angle360 = angle * float::from(360.0)
+      value_actual = pengumath::Clamp(distance, float::from(0.0), float::from(1.0))
+      gray = uint8_t::from(int::from(value * float::from(255.0)))
+      base_color = rl::Color(gray, gray, gray, 255)
+      color = penguray::color_lerp(base_color, penguray::color_from_hsv(angle360, pengumath::Clamp(distance, float::from(0.0), float::from(1.0)), float::from(1.0)), value_actual)
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Begin rendering color wheel
+    if render_type == penguray::VERTEX_TRIANGLES
+      draw_wheel_triangles = (batch: ref<penguray::VertexBatchGuard>) -> void
+        for i in 0..<triangle_count
+          angle_offset = (pi * float::from(2.0)) / float::from(triangle_count)
+          angle = angle_offset * float::from(i)
+          angle_offset_calculated = float::from(i + 1) * angle_offset
+          wheel_scale = rl::Vector2(point_scale, point_scale)
+
+          offset = pengumath::Vector2Multiply(rl::Vector2(float::from(math::sin(angle as double)), -float::from(math::cos(angle as double))), wheel_scale)
+          offset2 = pengumath::Vector2Multiply(rl::Vector2(float::from(math::sin(angle_offset_calculated as double)), -float::from(math::cos(angle_offset_calculated as double))), wheel_scale)
+
+          position = pengumath::Vector2Add(center, offset)
+          position2 = pengumath::Vector2Add(center, offset2)
+
+          angle_non_radian = (angle / (float::from(2.0) * pi)) * float::from(360.0)
+          angle_non_radian_offset = (angle_offset / (float::from(2.0) * pi)) * float::from(360.0)
+
+          current_color = penguray::color_from_hsv(angle_non_radian, float::from(1.0), float::from(1.0))
+          offset_color = penguray::color_from_hsv(angle_non_radian + angle_non_radian_offset, float::from(1.0), float::from(1.0))
+
+          -- RL_TRIANGLES expects three vertices per triangle
+          batch.set_color(current_color)
+          batch.vertex(position)
+          batch.color_f(value, value, value, float::from(1.0))
+          batch.vertex(center)
+          batch.set_color(offset_color)
+          batch.vertex(position2)
+
+      penguray::with_vertices(ref(frame), penguray::VERTEX_TRIANGLES, draw_wheel_triangles)
+    else if render_type == penguray::VERTEX_LINES
+      draw_wheel_lines = (batch: ref<penguray::VertexBatchGuard>) -> void
+        for i in 0..<triangle_count
+          angle_offset = (pi * float::from(2.0)) / float::from(triangle_count)
+          angle = angle_offset * float::from(i)
+          angle_offset_calculated = float::from(i + 1) * angle_offset
+          wheel_scale = rl::Vector2(point_scale, point_scale)
+
+          offset = pengumath::Vector2Multiply(rl::Vector2(float::from(math::sin(angle as double)), -float::from(math::cos(angle as double))), wheel_scale)
+          offset2 = pengumath::Vector2Multiply(rl::Vector2(float::from(math::sin(angle_offset_calculated as double)), -float::from(math::cos(angle_offset_calculated as double))), wheel_scale)
+
+          position = pengumath::Vector2Add(center, offset)
+          position2 = pengumath::Vector2Add(center, offset2)
+
+          angle_non_radian = (angle / (float::from(2.0) * pi)) * float::from(360.0)
+          angle_non_radian_offset = (angle_offset / (float::from(2.0) * pi)) * float::from(360.0)
+
+          current_color = penguray::color_from_hsv(angle_non_radian, float::from(1.0), float::from(1.0))
+          offset_color = penguray::color_from_hsv(angle_non_radian + angle_non_radian_offset, float::from(1.0), float::from(1.0))
+
+          -- RL_LINES expects two vertices per line
+          batch.set_color(current_color)
+          batch.vertex(position)
+          batch.set_color(rl::WHITE)
+          batch.vertex(center)
+
+          batch.vertex(center)
+          batch.set_color(offset_color)
+          batch.vertex(position2)
+
+          batch.vertex(position2)
+          batch.set_color(current_color)
+          batch.vertex(position)
+
+      penguray::with_vertices(ref(frame), penguray::VERTEX_LINES, draw_wheel_lines)
+
+    -- Make the handle slightly more visible overtop darker colors
+    mut handle_color = rl::BLACK
+
+    if pengumath::Vector2Distance(center, circle_position) / point_scale <= float::from(0.5) and value <= float::from(0.5)
+      handle_color = rl::DARKGRAY
+
+    -- Draw the color handle
+    frame.draw_circle_lines_v(circle_position, float::from(4.0), handle_color)
+
+    -- Draw the color in a preview, with a darkened outline.
+    frame.draw_rectangle(rl::Rectangle(float::from(8.0), float::from(8.0), float::from(64.0), float::from(64.0)), color)
+    frame.draw_rectangle_lines(rl::Rectangle(float::from(8.0), float::from(8.0), float::from(64.0), float::from(64.0)), float::from(2.0), penguray::color_lerp(color, rl::BLACK, float::from(0.5)))
+
+    -- Draw current color as hex and decimal
+    hex_color = "#" + hex_byte(int::from(color.r)) + hex_byte(int::from(color.g)) + hex_byte(int::from(color.b))
+    frame.draw_text("#{hex_color}\n(#{int::from(color.r)}, #{int::from(color.g)}, #{int::from(color.b)})", 8, 80, 20, rl::DARKGRAY)
+
+    -- Update the visuals for the copying text
+    mut copy_color = rl::DARKGRAY
+    mut copy_offset = 0
+    if ctrl_down and c_down
+      copy_color = rl::DARKGREEN
+      copy_offset = 4
+
+    -- Draw the copying text
+    frame.draw_text("press ctrl+c to copy!", 8, 425 - copy_offset, 20, copy_color)
+
+    -- Display the number of rendered triangles
+    frame.draw_text("triangle count: #{triangle_count}", 8, 395, 20, rl::DARKGRAY)
+
+    -- Slider to change color's value
+    pengugui::slider_bar(ref(frame), slider_rectangle, "value: ", "", mut value, float::from(0.0), float::from(1.0))
+
+    -- Draw FPS next to outlined color preview
+    frame.draw_fps(64 + 16, 8)
+    -----------------------------------------------------------------------------------

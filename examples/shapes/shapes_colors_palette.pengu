@@ -1,0 +1,93 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - colors palette
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 1.0, last time updated with raylib 2.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_COLORS_COUNT = 21
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - colors palette")
+
+  colors: vector<rl::Color> = [rl::DARKGRAY, rl::MAROON, rl::ORANGE, rl::DARKGREEN, rl::DARKBLUE, rl::DARKPURPLE, rl::DARKBROWN, rl::GRAY, rl::RED, rl::GOLD, rl::LIME, rl::BLUE, rl::VIOLET, rl::BROWN, rl::LIGHTGRAY, rl::PINK, rl::YELLOW, rl::GREEN, rl::SKYBLUE, rl::PURPLE, rl::BEIGE]
+
+  color_names: vector<string> = ["DARKGRAY", "MAROON", "ORANGE", "DARKGREEN", "DARKBLUE", "DARKPURPLE", "DARKBROWN", "GRAY", "RED", "GOLD", "LIME", "BLUE", "VIOLET", "BROWN", "LIGHTGRAY", "PINK", "YELLOW", "GREEN", "SKYBLUE", "PURPLE", "BEIGE"]
+
+  -- Fills colorsRecs data (for every rectangle)
+  mut colors_recs: vector<rl::Rectangle> = []
+  for i in 0..<MAX_COLORS_COUNT
+    x = float::from(20.0) + float::from(100.0) * float::from(i % 7) + float::from(10.0) * float::from(i % 7)
+    y = float::from(80.0) + float::from(100.0) * float::from(i / 7) + float::from(10.0) * (float::from(i) / float::from(7.0))
+    colors_recs.push(rl::Rectangle(x, y, float::from(100.0), float::from(100.0)))
+
+  -- Color state: 0-DEFAULT, 1-MOUSE_HOVER
+  mut color_state: vector<int> = []
+  for _ in 0..<MAX_COLORS_COUNT
+    color_state.push(0)
+
+  mut mouse_point = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    mouse_point = window.mouse_position()
+
+    for i in 0..<MAX_COLORS_COUNT
+      if penguray::check_collision_point_rec(mouse_point, colors_recs[i])
+        color_state[i] = 1
+      else
+        color_state[i] = 0
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("raylib colors palette", 28, 42, 20, rl::BLACK)
+    frame.draw_text("press SPACE to see all colors", window.width() - 180, window.height() - 40, 10, rl::GRAY)
+
+    for i in 0..<MAX_COLORS_COUNT
+      -- Draw all rectangles
+      rec = colors_recs[i]
+      hovered = color_state[i] != 0
+      alpha = if hovered then float::from(0.6) else float::from(1.0)
+      frame.draw_rectangle(rec, penguray::fade(colors[i], alpha))
+
+      if window.key_down(rl::KeyboardKey::KEY_SPACE) or hovered
+        frame.draw_rectangle(rl::Rectangle(float::from(int::from(rec.x)), float::from(int::from(rec.y + rec.height - float::from(26.0))), float::from(int::from(rec.width)), float::from(20.0)), rl::BLACK)
+        frame.draw_rectangle_lines(rec, float::from(6.0), penguray::fade(rl::BLACK, float::from(0.3)))
+        color_name = color_names[i]
+        text_x = int::from(rec.x + rec.width - float::from(penguray::measure_text(color_name, 10)) - float::from(12.0))
+        text_y = int::from(rec.y + rec.height - float::from(20.0))
+        frame.draw_text(color_name, text_x, text_y, 10, colors[i])
+    ----------------------------------------------------------------------------------

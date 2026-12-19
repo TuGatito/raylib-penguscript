@@ -1,0 +1,139 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - lines drawing
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 5.6
+--
+--   Example contributed by Robin (@RobinsAviary) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Robin (@RobinsAviary)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - lines drawing")
+
+  -- Hint text that shows before you click the screen
+  mut start_text = true
+
+  -- The mouse's position on the previous frame
+  mut mouse_position_previous = window.mouse_position()
+
+  -- The canvas to draw lines on
+  canvas = penguray::render_texture(window, SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  -- The line's thickness
+  mut line_thickness = float::from(8.0)
+  -- The lines hue (in HSV, from 0-360)
+  mut line_hue = float::from(0.0)
+
+  -- Clear the canvas to the background color
+  clear_canvas_scene = (m: ref<penguray::FrameGuard>) -> void
+    m.clear_background(rl::RAYWHITE)
+
+  window.with_frame((m: ref<penguray::FrameGuard>) -> void canvas.with(m, clear_canvas_scene))
+
+  mut canvas_draw = false
+  mut clear_canvas = false
+  mut stroke_thickness = line_thickness
+  mut draw_color = rl::WHITE
+  mut canvas_start = mouse_position_previous
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    mouse_position = window.mouse_position()
+
+    -- Disable the hint text once the user clicks
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT) and start_text
+      start_text = false
+
+    -- Clear the canvas when the user middle-clicks
+    clear_canvas = window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+
+    -- Store whether the left and right buttons are down
+    left_button_down = window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+    right_button_down = window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+
+    canvas_draw = left_button_down or right_button_down
+    canvas_start = mouse_position_previous
+    stroke_thickness = line_thickness
+
+    if canvas_draw
+      -- The color for the line
+      draw_color = rl::WHITE
+
+      if left_button_down
+        -- Increase the hue value by the distance our cursor has moved since the last frame (divided by 3)
+        line_hue += pengumath::Vector2Distance(mouse_position_previous, mouse_position) / float::from(3.0)
+
+        -- While the hue is >=360, subtract it to bring it down into the range 0-360
+        -- This is more visually accurate than resetting to zero
+        while line_hue >= float::from(360.0)
+          line_hue -= float::from(360.0)
+
+        -- Create the final color
+        draw_color = penguray::color_from_hsv(line_hue, float::from(1.0), float::from(1.0))
+      else if right_button_down
+        draw_color = rl::RAYWHITE
+        -- Use the background color as an "eraser"
+
+    -- Update line thickness based on mousewheel
+    line_thickness += window.mouse_wheel()
+    line_thickness = pengumath::Clamp(line_thickness, float::from(1.0), float::from(500.0))
+
+    -- Update mouse's previous position
+    mouse_position_previous = mouse_position
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    if clear_canvas
+      canvas.with(ref(frame), clear_canvas_scene)
+
+    if canvas_draw
+      -- Draw the line onto the canvas
+      draw_stroke_scene = (m: ref<penguray::FrameGuard>) -> void
+        -- Circles act as "caps", smoothing corners
+        m.draw_circle(canvas_start, stroke_thickness / float::from(2.0), draw_color)
+        m.draw_circle(mouse_position, stroke_thickness / float::from(2.0), draw_color)
+        m.draw_line_ex(canvas_start, mouse_position, stroke_thickness, draw_color)
+
+      canvas.with(ref(frame), draw_stroke_scene)
+
+    -- Draw the render texture to the screen, flipped vertically to make it appear top-side up
+    canvas.draw(ref(frame), 0, 0, rl::WHITE)
+
+    -- Draw the preview circle
+    if not left_button_down
+      frame.draw_circle_lines_v(mouse_position, line_thickness / float::from(2.0), rl::Color(127, 127, 127, 127))
+
+    -- Draw the hint text
+    if start_text
+      frame.draw_text("try clicking and dragging!", 275, 215, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

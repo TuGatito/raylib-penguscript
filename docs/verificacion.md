@@ -54,6 +54,8 @@ No abre ventana. Comprueba:
   `is_tab_close`.
 - `CameraRig`: construcción, `move_forward`, copia independiente, `set_fovy`,
   matrices de vista/proyección y `camera_look_at`.
+- `penguease`: valores representativos de `EaseLinear*`, `EaseQuad*`,
+  `EaseCubic*`, `EaseSine*`, `EaseBounceOut`, `EaseElasticOut` y `NoEase`.
 
 Salida esperada: `headless: ok`.
 

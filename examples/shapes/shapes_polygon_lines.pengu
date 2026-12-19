@@ -1,0 +1,109 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - polygon lines
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.1, last time updated with raylib 6.1
+--
+--   Example contributed by Matthew Roush (@MatthewRoush) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Matthew Roush (@MatthewRoush)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - polygon lines")
+
+  mut thick = 2
+  mut rotation = float::from(0.0)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      thick += 1
+    if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      thick -= 1
+
+    thick = if thick < 1 then 1 else if thick > 60 then 60 else thick
+
+    rotation += (float::from(360.0) / float::from(10.0)) * penguray::frame_time()
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("thick = #{thick}", 10, 280, 20, rl::LIME)
+
+    -- The square and circle outlines in the top left should match
+    -- The first pair of outlines are drawn using `draw_rectangle_lines()` and `draw_circle_lines()`
+    -- The second pair are drawn using `draw_poly_lines_ex()` with parameters that should visually match the first pair
+
+    frame.draw_text("These should look identical!", 10, 10, 20, rl::MAROON)
+
+    -- Outline pair 1
+    frame.draw_rectangle(rl::Rectangle(float::from(10.0), float::from(40.0), float::from(50.0), float::from(50.0)), rl::LIGHTGRAY)
+    frame.draw_rectangle_lines(rl::Rectangle(float::from(10.0), float::from(40.0), float::from(50.0), float::from(50.0)), float::from(thick), rl::RED)
+
+    frame.draw_circle(rl::Vector2(float::from(95.0), float::from(65.0)), float::from(25.0), rl::LIGHTGRAY)
+    frame.draw_circle_lines(rl::Vector2(float::from(95.0), float::from(65.0)), float::from(25.0), float::from(thick), rl::RED)
+
+    frame.draw_text("DrawRectangleLinesEx() and DrawCircleLinesEx()", 130, 60, 10, rl::BLACK)
+
+    -- Outline pair 2
+    frame.draw_poly(rl::Vector2(float::from(35.0), float::from(125.0)), 4, float::from(35.355), float::from(45.0), rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(35.0), float::from(125.0)), 4, float::from(35.355), float::from(45.0), float::from(thick), rl::RED)
+
+    frame.draw_poly(rl::Vector2(float::from(95.0), float::from(125.0)), 36, float::from(25.0), float::from(0.0), rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(95.0), float::from(125.0)), 36, float::from(25.0), float::from(0.0), float::from(thick), rl::RED)
+
+    frame.draw_text("DrawPolyLinesEx()", 130, 120, 10, rl::BLACK)
+
+    -- Some other shapes, all of these outlines should have the same looking thickness
+    frame.draw_poly(rl::Vector2(float::from(290.0), float::from(220.0)), 3, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(290.0), float::from(220.0)), 3, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(430.0), float::from(220.0)), 4, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(430.0), float::from(220.0)), 4, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(570.0), float::from(220.0)), 5, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(570.0), float::from(220.0)), 5, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(710.0), float::from(220.0)), 6, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(710.0), float::from(220.0)), 6, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(290.0), float::from(360.0)), 7, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(290.0), float::from(360.0)), 7, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(430.0), float::from(360.0)), 8, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(430.0), float::from(360.0)), 8, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(570.0), float::from(360.0)), 9, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(570.0), float::from(360.0)), 9, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+
+    frame.draw_poly(rl::Vector2(float::from(710.0), float::from(360.0)), 10, float::from(60.0), rotation, rl::LIGHTGRAY)
+    frame.draw_poly_lines_ex(rl::Vector2(float::from(710.0), float::from(360.0)), 10, float::from(60.0), rotation, float::from(thick), rl::BLUE)
+    ----------------------------------------------------------------------------------

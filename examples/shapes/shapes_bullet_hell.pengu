@@ -1,0 +1,238 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - bullet hell
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 5.6, last time updated with raylib 5.6
+--
+--   Example contributed by Zero (@zerohorsepower) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Zero (@zerohorsepower)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_BULLETS = 500000
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+cos_f = (value: float) -> float
+  float::from(math::cos(value as double))
+
+-- Bullet data type
+rune Bullet
+  position: rl::Vector2
+  -- Bullet position on screen
+  acceleration: rl::Vector2
+  -- Amount of pixels to be incremented to position every frame
+  disabled: bool
+  -- Skip processing and draw case out of screen
+  color: rl::Color
+  -- Bullet color
+
+  constructor(position: rl::Vector2, acceleration: rl::Vector2, disabled: bool, color: rl::Color)
+    @position = position
+    @acceleration = acceleration
+    @disabled = disabled
+    @color = color
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - bullet hell")
+
+  -- Bullets definition
+  mut bullets: vector<Bullet> = []
+  -- Bullets array
+  mut bullet_slots = 0
+  mut bullet_count = 0
+  mut bullet_disabled_count = 0
+  -- Used to calculate how many bullets are on screen
+  bullet_radius = 10
+  mut bullet_speed = float::from(3.0)
+  mut bullet_rows = 6
+  bullet_colors: vector<rl::Color> = [rl::RED, rl::BLUE]
+
+  -- Spawner variables
+  mut base_direction = float::from(0.0)
+  mut angle_increment = 5
+  -- After spawn all bullet rows, increment this value on the baseDirection for the next frame
+  mut spawn_cooldown = float::from(2.0)
+  mut spawn_cooldown_timer = spawn_cooldown
+
+  -- Magic circle
+  mut magic_circle_rotation = float::from(0.0)
+
+  -- Used on performance drawing
+  rt_bullet = penguray::render_texture(window, 24, 24)
+  mut bullet_texture_ready = false
+
+  mut draw_in_performance_mode = true
+  -- Switch between DrawCircle() and DrawTexture()
+
+  deg_to_rad = float::from(math::radians_per_degree)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- Reset the bullet index
+    -- New bullets will replace the old ones that are already disabled due to out-of-screen
+    if bullet_count >= MAX_BULLETS
+      bullet_count = 0
+      bullet_disabled_count = 0
+
+    spawn_cooldown_timer -= float::from(1.0)
+    if spawn_cooldown_timer < float::from(0.0)
+      spawn_cooldown_timer = spawn_cooldown
+
+      -- Spawn bullets
+      degrees_per_row = float::from(360.0) / float::from(bullet_rows)
+      for row in 0..<bullet_rows
+        if bullet_count < MAX_BULLETS
+          bullet_position = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+          bullet_color = bullet_colors[row % 2]
+
+          bullet_direction = base_direction + (degrees_per_row * float::from(row))
+
+          -- Bullet speed*bullet direction, this will determine how much pixels will be incremented/decremented
+          -- from the bullet position every frame. Since the bullets doesn't change its direction and speed,
+          -- only need to calculate it at the spawning time
+          -- 0 degrees = right, 90 degrees = down, 180 degrees = left and 270 degrees = up, basically clockwise
+          -- Case you want it to be anti-clockwise, add "* -1" at the y acceleration
+          bullet_acceleration = rl::Vector2(bullet_speed * cos_f(bullet_direction * deg_to_rad), bullet_speed * sin_f(bullet_direction * deg_to_rad))
+          new_bullet = Bullet(bullet_position, bullet_acceleration, false, bullet_color)
+          if bullet_count < bullet_slots
+            bullets[bullet_count] = new_bullet
+          else
+            bullets.push(new_bullet)
+            bullet_slots += 1
+
+          bullet_count += 1
+
+      base_direction += float::from(angle_increment)
+
+    -- Update bullets position based on its acceleration
+    for i in 0..<bullet_count
+      -- Only update bullet if inside the screen
+      mut bullet = bullets[i]
+      if not bullet.disabled
+        bullet.position.x += bullet.acceleration.x
+        bullet.position.y += bullet.acceleration.y
+
+        -- Disable bullet if out of screen
+        if(bullet.position.x < float::from(-bullet_radius * 2)) or(bullet.position.x > float::from(SCREEN_WIDTH + bullet_radius * 2)) or(bullet.position.y < float::from(-bullet_radius * 2)) or(bullet.position.y > float::from(SCREEN_HEIGHT + bullet_radius * 2))
+          bullet.disabled = true
+          bullet_disabled_count += 1
+        bullets[i] = bullet
+
+    -- Input logic
+    if(window.key_pressed(rl::KeyboardKey::KEY_RIGHT) or window.key_pressed(rl::KeyboardKey::KEY_D)) and(bullet_rows < 359)
+      bullet_rows += 1
+    if(window.key_pressed(rl::KeyboardKey::KEY_LEFT) or window.key_pressed(rl::KeyboardKey::KEY_A)) and(bullet_rows > 1)
+      bullet_rows -= 1
+    if window.key_pressed(rl::KeyboardKey::KEY_UP) or window.key_pressed(rl::KeyboardKey::KEY_W)
+      bullet_speed += float::from(0.25)
+    if(window.key_pressed(rl::KeyboardKey::KEY_DOWN) or window.key_pressed(rl::KeyboardKey::KEY_S)) and(bullet_speed > float::from(0.50))
+      bullet_speed -= float::from(0.25)
+    if window.key_pressed(rl::KeyboardKey::KEY_Z) and(spawn_cooldown > float::from(1.0))
+      spawn_cooldown -= float::from(1.0)
+    if window.key_pressed(rl::KeyboardKey::KEY_X)
+      spawn_cooldown += float::from(1.0)
+    if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+      draw_in_performance_mode = not draw_in_performance_mode
+
+    if window.key_down(rl::KeyboardKey::KEY_SPACE)
+      angle_increment += 1
+      angle_increment %= 360
+
+    if window.key_pressed(rl::KeyboardKey::KEY_C)
+      bullet_count = 0
+      bullet_disabled_count = 0
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    --------------------------------------------------------------------------------
+    if not bullet_texture_ready
+      draw_bullet_texture = (m: ref<penguray::FrameGuard>) -> void
+        -- Draw circle to bullet texture, then draw bullet using texture()
+        -- NOTE: This is done to improve the performance, since DrawCircle() is very slow
+        m.draw_circle(rl::Vector2(float::from(12.0), float::from(12.0)), float::from(bullet_radius), rl::WHITE)
+        m.draw_circle_lines_v(rl::Vector2(float::from(12.0), float::from(12.0)), float::from(bullet_radius), rl::BLACK)
+      rt_bullet.with(ref(frame), draw_bullet_texture)
+      bullet_texture_ready = true
+
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw magic circle
+    magic_circle_rotation += float::from(1.0)
+    magic_center = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+    frame.draw_rectangle_pro(rl::Rectangle(magic_center.x, magic_center.y, float::from(120.0), float::from(120.0)), rl::Vector2(float::from(60.0), float::from(60.0)), magic_circle_rotation, rl::PURPLE)
+    frame.draw_rectangle_pro(rl::Rectangle(magic_center.x, magic_center.y, float::from(120.0), float::from(120.0)), rl::Vector2(float::from(60.0), float::from(60.0)), magic_circle_rotation + float::from(45.0), rl::PURPLE)
+    frame.draw_circle_lines_v(magic_center, float::from(70.0), rl::BLACK)
+    frame.draw_circle_lines_v(magic_center, float::from(50.0), rl::BLACK)
+    frame.draw_circle_lines_v(magic_center, float::from(30.0), rl::BLACK)
+
+    -- Draw bullets
+    if draw_in_performance_mode
+      -- Draw bullets using pre-rendered texture containing circle
+      for i in 0..<bullet_count
+        -- Do not draw disabled bullets (out of screen)
+        bullet = bullets[i]
+        if not bullet.disabled
+          texture_x = int::from(bullet.position.x - float::from(rt_bullet.width()) * float::from(0.5))
+          texture_y = int::from(bullet.position.y - float::from(rt_bullet.height()) * float::from(0.5))
+          rt_bullet.draw(ref(frame), texture_x, texture_y, bullet.color)
+    else
+      -- Draw bullets using DrawCircle(), less performant
+      for i in 0..<bullet_count
+        -- Do not draw disabled bullets (out of screen)
+        bullet = bullets[i]
+        if not bullet.disabled
+          frame.draw_circle(bullet.position, float::from(bullet_radius), bullet.color)
+          frame.draw_circle_lines_v(bullet.position, float::from(bullet_radius), rl::BLACK)
+
+    -- Draw UI
+    frame.draw_rectangle(rect(10, 10, 280, 150), rl::Color(0, 0, 0, 200))
+    frame.draw_text("Controls:", 20, 20, 10, rl::LIGHTGRAY)
+    frame.draw_text("- Right/Left or A/D: Change rows number", 40, 40, 10, rl::LIGHTGRAY)
+    frame.draw_text("- Up/Down or W/S: Change bullet speed", 40, 60, 10, rl::LIGHTGRAY)
+    frame.draw_text("- Z or X: Change spawn cooldown", 40, 80, 10, rl::LIGHTGRAY)
+    frame.draw_text("- Space (Hold): Change the angle increment", 40, 100, 10, rl::LIGHTGRAY)
+    frame.draw_text("- Enter: Switch draw method (Performance)", 40, 120, 10, rl::LIGHTGRAY)
+    frame.draw_text("- C: Clear bullets", 40, 140, 10, rl::LIGHTGRAY)
+
+    frame.draw_rectangle(rect(610, 10, 170, 30), rl::Color(0, 0, 0, 200))
+    if draw_in_performance_mode
+      frame.draw_text("Draw method: DrawTexture(*)", 620, 20, 10, rl::GREEN)
+    else
+      frame.draw_text("Draw method: DrawCircle(*)", 620, 20, 10, rl::RED)
+
+    frame.draw_rectangle(rect(135, 410, 530, 30), rl::Color(0, 0, 0, 200))
+    status_text = "[ FPS: #{window.fps()}, Bullets: #{bullet_count - bullet_disabled_count}, Rows: #{bullet_rows}, Bullet speed: #{bullet_speed.to_fixed(2)}, Angle increment per frame: #{angle_increment}, Cooldown: #{spawn_cooldown.to_fixed(0)} ]"
+    frame.draw_text(status_text, 155, 420, 10, rl::GREEN)
+    ----------------------------------------------------------------------------------

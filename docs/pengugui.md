@@ -98,6 +98,11 @@ Con `ref<FrameGuard>` como primer argumento:
 | Texto | `get_text_width(texto) -> int` |
 | Estilos | `load_style(ruta) -> bool`, `load_style_default()`, `load_style_from_memory(datos: string) -> bool` |
 
+`dropdown_box(ref<marco>, bounds, texto, mut activo, edit_mode = false)` y
+`scroll_panel(ref<marco>, bounds, texto, contenido, mut scroll, mut view)`
+envuelven `GuiDropdownBox` y `GuiScrollPanel` actualizando sus parámetros
+mutables por referencia.
+
 `set_tooltip` no guarda el puntero temporal del string: el shim C
 `rp_gui_set_tooltip` copia el texto a memoria propia y libera la copia anterior,
 porque raygui retiene el puntero hasta el siguiente tooltip.

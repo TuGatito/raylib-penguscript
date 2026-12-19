@@ -1,0 +1,141 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - kaleidoscope
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Hugo ARNAL (@hugoarnal) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Hugo ARNAL (@hugoarnal) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_DRAW_LINES = 8192
+
+-- Line data type
+rune Line
+  start: rl::Vector2
+  end: rl::Vector2
+
+  constructor(start: rl::Vector2, end: rl::Vector2)
+    @start = start
+    @end = end
+
+rect = (x: float, y: float, width: float, height: float) -> rl::Rectangle
+  rl::Rectangle(x, y, width, height)
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - kaleidoscope")
+
+  -- Line drawing properties
+  symmetry = 6
+  angle = float::from(360.0) / float::from(symmetry)
+  thickness = float::from(3.0)
+  reset_button_rec = rect(float::from(SCREEN_WIDTH) - float::from(55.0), float::from(5.0), float::from(50.0), float::from(25.0))
+  back_button_rec = rect(float::from(SCREEN_WIDTH) - float::from(55.0), float::from(SCREEN_HEIGHT) - float::from(30.0), float::from(25.0), float::from(25.0))
+  next_button_rec = rect(float::from(SCREEN_WIDTH) - float::from(30.0), float::from(SCREEN_HEIGHT) - float::from(30.0), float::from(25.0), float::from(25.0))
+  mut mouse_pos = rl::Vector2(float::from(0.0), float::from(0.0))
+  mut prev_mouse_pos = rl::Vector2(float::from(0.0), float::from(0.0))
+  scale_vector = rl::Vector2(float::from(1.0), float::from(-1.0))
+  offset = rl::Vector2(float::from(window.render_width()) / float::from(2.0), float::from(window.render_height()) / float::from(2.0))
+
+  camera = penguray::camera2d(offset, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), float::from(1.0))
+
+  mut lines: vector<Line> = []
+  mut current_line_counter = 0
+  mut total_line_counter = 0
+  mut reset_button_clicked = false
+  mut back_button_clicked = false
+  mut next_button_clicked = false
+
+  window.set_target_fps(20)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    prev_mouse_pos = mouse_pos
+    mouse_pos = window.mouse_position()
+
+    mut line_start = pengumath::Vector2Subtract(mouse_pos, offset)
+    mut line_end = pengumath::Vector2Subtract(prev_mouse_pos, offset)
+
+    if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT) and(penguray::check_collision_point_rec(mouse_pos, reset_button_rec) == false) and(penguray::check_collision_point_rec(mouse_pos, back_button_rec) == false) and(penguray::check_collision_point_rec(mouse_pos, next_button_rec) == false)
+      mut s = 0
+      while s < symmetry and total_line_counter < (MAX_DRAW_LINES - 1)
+        line_start = pengumath::Vector2Rotate(line_start, angle * float::from(rl::DEG2RAD))
+        line_end = pengumath::Vector2Rotate(line_end, angle * float::from(rl::DEG2RAD))
+
+        -- Store mouse line
+        lines.push(Line(line_start, line_end))
+
+        -- Store reflective line
+        lines.push(Line(pengumath::Vector2Multiply(line_start, scale_vector), pengumath::Vector2Multiply(line_end, scale_vector)))
+
+        total_line_counter += 2
+        current_line_counter = total_line_counter
+        s += 1
+
+    if reset_button_clicked
+      lines.clear()
+      current_line_counter = 0
+      total_line_counter = 0
+
+    if back_button_clicked and(current_line_counter > 0)
+      current_line_counter -= 1
+
+    if next_button_clicked and(current_line_counter < MAX_DRAW_LINES) and((current_line_counter + 1) <= total_line_counter)
+      current_line_counter += 1
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      for s in 0..<symmetry
+        mut i = 0
+        while i < current_line_counter
+          m.draw_line_ex(lines[i].start, lines[i].end, thickness, rl::BLACK)
+          m.draw_line_ex(lines[i + 1].start, lines[i + 1].end, thickness, rl::BLACK)
+          i += 2
+
+    penguray::with_mode2d(ref(frame), camera, draw_scene)
+
+    if(current_line_counter - 1) < 0
+      pengugui::disable(ref(frame))
+
+    back_button_clicked = pengugui::is_pressed(pengugui::button(ref(frame), back_button_rec, "<"))
+    pengugui::enable(ref(frame))
+
+    if(current_line_counter + 1) > total_line_counter
+      pengugui::disable(ref(frame))
+
+    next_button_clicked = pengugui::is_pressed(pengugui::button(ref(frame), next_button_rec, ">"))
+    pengugui::enable(ref(frame))
+    reset_button_clicked = pengugui::is_pressed(pengugui::button(ref(frame), reset_button_rec, "Reset"))
+
+    frame.draw_text("LINES: #{current_line_counter}/#{MAX_DRAW_LINES}", 10, SCREEN_HEIGHT - 30, 20, rl::MAROON)
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

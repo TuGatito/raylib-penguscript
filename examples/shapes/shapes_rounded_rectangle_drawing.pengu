@@ -1,0 +1,110 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - rounded rectangle drawing
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+-- Matches raylib's automatic corner segment selection when requested < 1
+rounded_segments = (width: float, height: float, roundness: float, requested: int) -> int
+  if requested >= 1
+    return if requested > 256 then 256 else requested
+  if roundness <= float::from(0.0)
+    return 1
+  radius = ( if width > height then height else width) * roundness / float::from(2.0)
+  if radius <= float::from(0.0)
+    return 1
+  th = math::acos(2.0 * math::pow(1.0 - 0.5 / radius.to_double(), 2.0) - 1.0)
+  segments = int::from(float::from(math::ceil((2.0 * math::pi / th) / 4.0)))
+  if segments <= 0 then 4 else if segments > 256 then 256 else segments
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rounded rectangle drawing")
+
+  mut roundness = float::from(0.2)
+  mut width = float::from(200.0)
+  mut height = float::from(100.0)
+  mut segments = float::from(0.0)
+  mut line_thick = float::from(1.0)
+
+  mut draw_rect = false
+  mut draw_rounded_rect = true
+  mut draw_rounded_lines = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    rec = penguray::rectangle((float::from(window.width()) - width - float::from(250.0)) / float::from(2.0), (float::from(window.height()) - height) / float::from(2.0), width, height)
+    segment_count = rounded_segments(width, height, roundness, int::from(segments))
+    -- Exclusive wrapper requires a positive thickness
+    draw_thickness = if line_thick > float::from(0.0) then line_thick else float::from(0.001)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_line(rl::Vector2(float::from(560.0), float::from(0.0)), rl::Vector2(float::from(560.0), float::from(SCREEN_HEIGHT)), penguray::fade(rl::LIGHTGRAY, float::from(0.6)))
+    frame.draw_rectangle(rect(560, 0, SCREEN_WIDTH - 500, SCREEN_HEIGHT), penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+
+    if draw_rect
+      frame.draw_rectangle(rec, penguray::fade(rl::GOLD, float::from(0.6)))
+    if draw_rounded_rect
+      frame.draw_rectangle_rounded(rec, roundness, segment_count, penguray::fade(rl::MAROON, float::from(0.2)))
+    if draw_rounded_lines
+      frame.draw_rectangle_rounded_lines(rec, roundness, segment_count, draw_thickness, penguray::fade(rl::MAROON, float::from(0.4)))
+
+    -- Draw GUI controls
+    ----------------------------------------------------------------------------------
+    pengugui::slider_bar(ref(frame), rect(640, 40, 105, 20), "Width", float::to_fixed(width, 2), mut width, float::from(0.0), float::from(window.width() - 300))
+    pengugui::slider_bar(ref(frame), rect(640, 70, 105, 20), "Height", float::to_fixed(height, 2), mut height, float::from(0.0), float::from(window.height() - 50))
+    pengugui::slider_bar(ref(frame), rect(640, 140, 105, 20), "Roundness", float::to_fixed(roundness, 2), mut roundness, float::from(0.0), float::from(1.0))
+    pengugui::slider_bar(ref(frame), rect(640, 170, 105, 20), "Thickness", float::to_fixed(line_thick, 2), mut line_thick, float::from(0.0), float::from(20.0))
+    pengugui::slider_bar(ref(frame), rect(640, 240, 105, 20), "Segments", float::to_fixed(segments, 2), mut segments, float::from(0.0), float::from(60.0))
+
+    pengugui::checkbox(ref(frame), rect(640, 320, 20, 20), "DrawRoundedRect", mut draw_rounded_rect)
+    pengugui::checkbox(ref(frame), rect(640, 350, 20, 20), "DrawRoundedLines", mut draw_rounded_lines)
+    pengugui::checkbox(ref(frame), rect(640, 380, 20, 20), "DrawRect", mut draw_rect)
+    ----------------------------------------------------------------------------------
+
+    mode_text = if segments >= float::from(4.0) then "MANUAL" else "AUTO"
+    mode_color = if segments >= float::from(4.0) then rl::MAROON else rl::DARKGRAY
+    frame.draw_text("MODE: #{mode_text}", 640, 280, 10, mode_color)
+
+    frame.draw_fps(10, 10)
+    ----------------------------------------------------------------------------------

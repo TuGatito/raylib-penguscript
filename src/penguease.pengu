@@ -1,0 +1,225 @@
+-- Safe easing functions inspired by reasings.h (Robert Penner equations).
+--
+-- t = current time, b = start value, c = change, d = duration.
+-- All functions are pure and return a float. No raw API or unsafe code is
+-- exposed.
+
+realm penguease
+
+invoke "std/float"
+invoke "std/math"
+
+const PI_F: float = float::from(3.141592653589793)
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+cos_f = (value: float) -> float
+  float::from(math::cos(value as double))
+
+-- ===========================================================================
+-- Linear
+-- ===========================================================================
+
+EaseLinearNone = (t: float, b: float, c: float, d: float) -> float
+  c * t / d + b
+
+EaseLinearIn = (t: float, b: float, c: float, d: float) -> float
+  c * t / d + b
+
+EaseLinearOut = (t: float, b: float, c: float, d: float) -> float
+  c * t / d + b
+
+EaseLinearInOut = (t: float, b: float, c: float, d: float) -> float
+  c * t / d + b
+
+-- ===========================================================================
+-- Sine
+-- ===========================================================================
+
+EaseSineIn = (t: float, b: float, c: float, d: float) -> float
+  float::from(0.0) - c * cos_f(t / d * (PI_F / float::from(2.0))) + c + b
+
+EaseSineOut = (t: float, b: float, c: float, d: float) -> float
+  c * sin_f(t / d * (PI_F / float::from(2.0))) + b
+
+EaseSineInOut = (t: float, b: float, c: float, d: float) -> float
+  float::from(0.0) - c / float::from(2.0) * (cos_f(PI_F * t / d) - float::from(1.0)) + b
+
+-- ===========================================================================
+-- Circular
+-- ===========================================================================
+
+EaseCircIn = (t: float, b: float, c: float, d: float) -> float
+  u = t / d
+  float::from(0.0) - c * (float::sqrt(float::from(1.0) - u * u) - float::from(1.0)) + b
+
+EaseCircOut = (t: float, b: float, c: float, d: float) -> float
+  u = t / d - float::from(1.0)
+  c * float::sqrt(float::from(1.0) - u * u) + b
+
+EaseCircInOut = (t: float, b: float, c: float, d: float) -> float
+  mut u = t / (d / float::from(2.0))
+  if u < float::from(1.0)
+    return float::from(0.0) - c / float::from(2.0) * (float::sqrt(float::from(1.0) - u * u) - float::from(1.0)) + b
+  u -= float::from(2.0)
+  c / float::from(2.0) * (float::sqrt(float::from(1.0) - u * u) + float::from(1.0)) + b
+
+-- ===========================================================================
+-- Cubic
+-- ===========================================================================
+
+EaseCubicIn = (t: float, b: float, c: float, d: float) -> float
+  u = t / d
+  c * u * u * u + b
+
+EaseCubicOut = (t: float, b: float, c: float, d: float) -> float
+  u = t / d - float::from(1.0)
+  c * (u * u * u + float::from(1.0)) + b
+
+EaseCubicInOut = (t: float, b: float, c: float, d: float) -> float
+  mut u = t / (d / float::from(2.0))
+  if u < float::from(1.0)
+    return c / float::from(2.0) * u * u * u + b
+  u -= float::from(2.0)
+  c / float::from(2.0) * (u * u * u + float::from(2.0)) + b
+
+-- ===========================================================================
+-- Quadratic
+-- ===========================================================================
+
+EaseQuadIn = (t: float, b: float, c: float, d: float) -> float
+  u = t / d
+  c * u * u + b
+
+EaseQuadOut = (t: float, b: float, c: float, d: float) -> float
+  u = t / d
+  float::from(0.0) - c * u * (u - float::from(2.0)) + b
+
+EaseQuadInOut = (t: float, b: float, c: float, d: float) -> float
+  u = t / (d / float::from(2.0))
+  if u < float::from(1.0)
+    return(c / float::from(2.0)) * (u * u) + b
+  float::from(0.0) - c / float::from(2.0) * (((u - float::from(1.0)) * (u - float::from(3.0))) - float::from(1.0)) + b
+
+-- ===========================================================================
+-- Exponential
+-- ===========================================================================
+
+EaseExpoIn = (t: float, b: float, c: float, d: float) -> float
+  if t == float::from(0.0)
+    return b
+  c * float::pow(float::from(2.0), float::from(10.0) * (t / d - float::from(1.0))) + b
+
+EaseExpoOut = (t: float, b: float, c: float, d: float) -> float
+  if t == d
+    return b + c
+  c * (-float::pow(float::from(2.0), -float::from(10.0) * t / d) + float::from(1.0)) + b
+
+EaseExpoInOut = (t: float, b: float, c: float, d: float) -> float
+  if t == float::from(0.0)
+    return b
+  if t == d
+    return b + c
+  u = t / (d / float::from(2.0))
+  if u < float::from(1.0)
+    return c / float::from(2.0) * float::pow(float::from(2.0), float::from(10.0) * (u - float::from(1.0))) + b
+  c / float::from(2.0) * (-float::pow(float::from(2.0), -float::from(10.0) * (u - float::from(1.0))) + float::from(2.0)) + b
+
+-- ===========================================================================
+-- Back
+-- ===========================================================================
+
+EaseBackIn = (t: float, b: float, c: float, d: float) -> float
+  s = float::from(1.70158)
+  u = t / d
+  c * u * u * ((s + float::from(1.0)) * u - s) + b
+
+EaseBackOut = (t: float, b: float, c: float, d: float) -> float
+  s = float::from(1.70158)
+  u = t / d - float::from(1.0)
+  c * (u * u * ((s + float::from(1.0)) * u + s) + float::from(1.0)) + b
+
+EaseBackInOut = (t: float, b: float, c: float, d: float) -> float
+  mut s = float::from(1.70158)
+  mut u = t / (d / float::from(2.0))
+  if u < float::from(1.0)
+    s *= float::from(1.525)
+    return c / float::from(2.0) * (u * u * ((s + float::from(1.0)) * u - s)) + b
+  u -= float::from(2.0)
+  s *= float::from(1.525)
+  c / float::from(2.0) * (u * u * ((s + float::from(1.0)) * u + s) + float::from(2.0)) + b
+
+-- ===========================================================================
+-- Bounce
+-- ===========================================================================
+
+EaseBounceOut = (t: float, b: float, c: float, d: float) -> float
+  u = t / d
+  if u < float::from(1.0) / float::from(2.75)
+    return c * (float::from(7.5625) * u * u) + b
+  if u < float::from(2.0) / float::from(2.75)
+    post = u - float::from(1.5) / float::from(2.75)
+    return c * (float::from(7.5625) * post * post + float::from(0.75)) + b
+  if u < float::from(2.5) / float::from(2.75)
+    post = u - float::from(2.25) / float::from(2.75)
+    return c * (float::from(7.5625) * post * post + float::from(0.9375)) + b
+  post = u - float::from(2.625) / float::from(2.75)
+  c * (float::from(7.5625) * post * post + float::from(0.984375)) + b
+
+EaseBounceIn = (t: float, b: float, c: float, d: float) -> float
+  c - EaseBounceOut(d - t, float::from(0.0), c, d) + b
+
+EaseBounceInOut = (t: float, b: float, c: float, d: float) -> float
+  if t < d / float::from(2.0)
+    return EaseBounceIn(t * float::from(2.0), float::from(0.0), c, d) * float::from(0.5) + b
+  EaseBounceOut(t * float::from(2.0) - d, float::from(0.0), c, d) * float::from(0.5) + c * float::from(0.5) + b
+
+-- ===========================================================================
+-- Elastic
+-- ===========================================================================
+
+EaseElasticIn = (t: float, b: float, c: float, d: float) -> float
+  if t == float::from(0.0)
+    return b
+  u = t / d
+  if u == float::from(1.0)
+    return b + c
+  p = d * float::from(0.3)
+  a = c
+  s = p / float::from(4.0)
+  adjusted = u - float::from(1.0)
+  post = a * float::pow(float::from(2.0), float::from(10.0) * adjusted)
+  float::from(0.0) - (post * sin_f((adjusted * d - s) * (float::from(2.0) * PI_F) / p)) + b
+
+EaseElasticOut = (t: float, b: float, c: float, d: float) -> float
+  if t == float::from(0.0)
+    return b
+  u = t / d
+  if u == float::from(1.0)
+    return b + c
+  p = d * float::from(0.3)
+  a = c
+  s = p / float::from(4.0)
+  a * float::pow(float::from(2.0), -float::from(10.0) * u) * sin_f((u * d - s) * (float::from(2.0) * PI_F) / p) + c + b
+
+EaseElasticInOut = (t: float, b: float, c: float, d: float) -> float
+  if t == float::from(0.0)
+    return b
+  u = t / (d / float::from(2.0))
+  if u == float::from(2.0)
+    return b + c
+  p = d * (float::from(0.3) * float::from(1.5))
+  a = c
+  s = p / float::from(4.0)
+  if u < float::from(1.0)
+    adjusted = u - float::from(1.0)
+    post = a * float::pow(float::from(2.0), float::from(10.0) * adjusted)
+    return float::from(0.0) - float::from(0.5) * (post * sin_f((adjusted * d - s) * (float::from(2.0) * PI_F) / p)) + b
+  adjusted = u - float::from(1.0)
+  post = a * float::pow(float::from(2.0), -float::from(10.0) * adjusted)
+  post * sin_f((adjusted * d - s) * (float::from(2.0) * PI_F) / p) * float::from(0.5) + c + b
+
+-- No-op easing: ignores all parameters except the starting value.
+NoEase = (t: float, b: float, c: float, d: float) -> float
+  b

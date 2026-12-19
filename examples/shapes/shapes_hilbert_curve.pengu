@@ -1,0 +1,145 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - hilbert curve
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.6, last time updated with raylib 5.6
+--
+--   Example contributed by Hamza RAHAL (@hmz-rhl) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Hamza RAHAL (@hmz-rhl)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Module Functions Definition
+------------------------------------------------------------------------------------
+-- Compute Hilbert path U positions
+compute_hilbert_step = (order: int, index: int) -> rl::Vector2
+  -- Hilbert points base pattern
+  hilbert_points: vector<rl::Vector2> = [rl::Vector2(float::from(0.0), float::from(0.0)), rl::Vector2(float::from(0.0), float::from(1.0)), rl::Vector2(float::from(1.0), float::from(1.0)), rl::Vector2(float::from(1.0), float::from(0.0))]
+
+  mut current_index = index
+  mut hilbert_index = current_index & 3
+  mut vect = hilbert_points[hilbert_index]
+  mut temp = float::from(0.0)
+  mut length = 0
+
+  for j in 1..<order
+    current_index = current_index >> 2
+    hilbert_index = current_index & 3
+    length = 1 << j
+
+    if hilbert_index == 0
+      temp = vect.x
+      vect.x = vect.y
+      vect.y = temp
+    else if hilbert_index == 2
+      vect.x += float::from(length)
+      vect.y += float::from(length)
+    else if hilbert_index == 1
+      vect.y += float::from(length)
+    else if hilbert_index == 3
+      temp = float::from(length - 1) - vect.x
+      vect.x = float::from(2 * length - 1) - vect.y
+      vect.y = temp
+
+  vect
+
+-- Load the whole Hilbert path (including each U and their link)
+load_hilbert_path = (order: int, size: float) -> vector<rl::Vector2>
+  n = 1 << order
+  len = size / float::from(n)
+  stroke_count = n * n
+
+  mut hilbert_path: vector<rl::Vector2> = []
+  for i in 0..<stroke_count
+    step = compute_hilbert_step(order, i)
+    hilbert_path.push(rl::Vector2(step.x * len + len / float::from(2.0), step.y * len + len / float::from(2.0)))
+
+  hilbert_path
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - hilbert curve")
+
+  mut order = 2
+  mut size = float::from(SCREEN_HEIGHT)
+  mut hilbert_path = load_hilbert_path(order, size)
+  mut stroke_count = int::from(#hilbert_path)
+
+  mut prev_order = order
+  mut prev_size = int::from(size)
+  -- NOTE: Size from slider is float but for comparison we use int
+  mut counter = 0
+  mut thick = float::from(2.0)
+  mut animate = true
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Check if order or size have changed to regenerate
+    -- NOTE: Size from slider is float but for comparison we use int
+    if(prev_order != order) or(prev_size != int::from(size))
+      hilbert_path = load_hilbert_path(order, size)
+      stroke_count = int::from(#hilbert_path)
+
+      if animate
+        counter = 0
+      else
+        counter = stroke_count
+
+      prev_order = order
+      prev_size = int::from(size)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    if counter < stroke_count
+      -- Draw Hilbert path animation, one stroke every frame
+      mut i = 1
+      while i <= counter
+        frame.draw_line_ex(hilbert_path[i], hilbert_path[i - 1], thick, penguray::color_from_hsv(float::from(i) / float::from(stroke_count) * float::from(360.0), float::from(1.0), float::from(1.0)))
+        i += 1
+
+      counter += 1
+    else
+      -- Draw full Hilbert path
+      for i in 1..<stroke_count
+        frame.draw_line_ex(hilbert_path[i], hilbert_path[i - 1], thick, penguray::color_from_hsv(float::from(i) / float::from(stroke_count) * float::from(360.0), float::from(1.0), float::from(1.0)))
+
+    -- Draw UI using raygui
+    pengugui::checkbox(ref(frame), rect(450, 50, 20, 20), "ANIMATE GENERATION ON CHANGE", mut animate)
+    pengugui::spinner(ref(frame), rect(585, 100, 180, 30), "HILBERT CURVE ORDER:  ", mut order, 2, 8, false)
+    pengugui::slider(ref(frame), rect(524, 150, 240, 24), "THICKNESS:  ", "", mut thick, float::from(1.0), float::from(10.0))
+    pengugui::slider(ref(frame), rect(524, 190, 240, 24), "TOTAL SIZE: ", "", mut size, float::from(10.0), float::from(window.height()) * float::from(1.5))
+    ------------------------------------------------------------------------------------

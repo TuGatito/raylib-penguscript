@@ -1,0 +1,85 @@
+-- *******************************************************************************************
+--
+-- raylib [shapes] example - Draw a mouse trail (position history)
+--
+-- Example complexity rating: [★☆☆☆] 1/4
+--
+-- Example originally created with raylib 5.6, last time updated with raylib 6.0
+--
+-- Example contributed by Balamurugan R (@Bala050814) and reviewed by Ramon Santamaria (@raysan5)
+--
+-- Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+-- BSD-like license that allows static linking with closed source software
+--
+-- Copyright (c) 2025 Balamurugan R (@Bala050814)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_TRAIL_LENGTH = 30
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - mouse trail")
+
+  -- Array to store the history of mouse positions (our fixed-size queue)
+  mut trail_positions: vector<rl::Vector2> = []
+  for _ in 0..<MAX_TRAIL_LENGTH
+    trail_positions.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+
+  window.set_target_fps(60)
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    mouse_position = window.mouse_position()
+
+    -- Shift all existing positions backward by one slot in the array
+    -- The last element (the oldest position) is dropped
+    mut i = MAX_TRAIL_LENGTH - 1
+    while i > 0
+      trail_positions[i] = trail_positions[i - 1]
+      i -= 1
+
+    -- Store the new, current mouse position at the start of the array (Index 0)
+    trail_positions[0] = mouse_position
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::BLACK)
+
+    -- Draw the trail by looping through the history array
+    for i in 0..<MAX_TRAIL_LENGTH
+      -- Ensure we skip drawing if the array hasn't been fully filled on startup
+      if(trail_positions[i].x != float::from(0.0)) or(trail_positions[i].y != float::from(0.0))
+        -- Calculate relative trail strength (ratio is near 1.0 for new, near 0.0 for old)
+        ratio = float::from(MAX_TRAIL_LENGTH - i) / float::from(MAX_TRAIL_LENGTH)
+
+        -- Fade effect: oldest positions are more transparent
+        -- Fade (color, alpha) - alpha is 0.5 to 1.0 based on ratio
+        trail_color = penguray::fade(rl::SKYBLUE, ratio * float::from(0.5) + float::from(0.5))
+
+        -- Size effect: oldest positions are smaller
+        trail_radius = float::from(15.0) * ratio
+
+        frame.draw_circle(trail_positions[i], trail_radius, trail_color)
+
+    -- Draw a distinct white circle for the current mouse position (Index 0)
+    frame.draw_circle(mouse_position, float::from(15.0), rl::WHITE)
+
+    frame.draw_text("Move the mouse to see the trail effect!", 10, SCREEN_HEIGHT - 30, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

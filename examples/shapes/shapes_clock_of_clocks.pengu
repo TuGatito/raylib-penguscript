@@ -1,0 +1,204 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - clock of clocks
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 6.0
+--
+--   Example contributed by JP Mortiboys (@themushroompirates) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 JP Mortiboys (@themushroompirates)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/time"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+
+append_angles = ( mut angles: vector<rl::Vector2>, values: vector<rl::Vector2>) -> void
+  for value in values
+    angles.push(value)
+
+build_digit_angles = -> vector<rl::Vector2>
+  tl = rl::Vector2(float::from(0.0), float::from(90.0))
+  -- Top-left corner
+  tr = rl::Vector2(float::from(90.0), float::from(180.0))
+  -- Top-right corner
+  br = rl::Vector2(float::from(180.0), float::from(270.0))
+  -- Bottom-right corner
+  bl = rl::Vector2(float::from(0.0), float::from(270.0))
+  -- Bottom-left corner
+  hh = rl::Vector2(float::from(0.0), float::from(180.0))
+  -- Horizontal line
+  vv = rl::Vector2(float::from(90.0), float::from(270.0))
+  -- Vertical line
+  zz = rl::Vector2(float::from(135.0), float::from(135.0))
+  -- Not relevant
+
+  -- 0
+  mut angles: vector<rl::Vector2> = []
+  append_angles( mut angles, [tl, hh, hh, tr, vv, tl, tr, vv, vv, vv, vv, vv, vv, vv, vv, vv, vv, bl, br, vv, bl, hh, hh, br])
+  -- 1
+  append_angles( mut angles, [tl, hh, tr, zz, bl, tr, vv, zz, zz, vv, vv, zz, zz, vv, vv, zz, tl, br, bl, tr, bl, hh, hh, br])
+  -- 2
+  append_angles( mut angles, [tl, hh, hh, tr, bl, hh, tr, vv, tl, hh, br, vv, vv, tl, hh, br, vv, bl, hh, tr, bl, hh, hh, br])
+  -- 3
+  append_angles( mut angles, [tl, hh, hh, tr, bl, hh, tr, vv, tl, hh, br, vv, bl, hh, tr, vv, tl, hh, br, vv, bl, hh, hh, br])
+  -- 4
+  append_angles( mut angles, [tl, tr, tl, tr, vv, vv, vv, vv, vv, bl, br, vv, bl, hh, tr, vv, zz, zz, vv, vv, zz, zz, bl, br])
+  -- 5
+  append_angles( mut angles, [tl, hh, hh, tr, vv, tl, hh, br, vv, bl, hh, tr, bl, hh, tr, vv, tl, hh, br, vv, bl, hh, hh, br])
+  -- 6
+  append_angles( mut angles, [tl, hh, hh, tr, vv, tl, hh, br, vv, bl, hh, tr, vv, tl, tr, vv, vv, bl, br, vv, bl, hh, hh, br])
+  -- 7
+  append_angles( mut angles, [tl, hh, hh, tr, bl, hh, tr, vv, zz, zz, vv, vv, zz, zz, vv, vv, zz, zz, vv, vv, zz, zz, bl, br])
+  -- 8
+  append_angles( mut angles, [tl, hh, hh, tr, vv, tl, tr, vv, vv, bl, br, vv, vv, tl, tr, vv, vv, bl, br, vv, bl, hh, hh, br])
+  -- 9
+  append_angles( mut angles, [tl, hh, hh, tr, vv, tl, tr, vv, vv, bl, br, vv, bl, hh, tr, vv, tl, hh, br, vv, bl, hh, hh, br])
+  angles
+
+zero_angles = -> vector<rl::Vector2>
+  mut angles: vector<rl::Vector2> = []
+  for _ in 0..<(6 * 24)
+    angles.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+  angles
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - clock of clocks", FLAG_MSAA_4X_HINT)
+
+  bg_color = penguray::color_lerp(rl::DARKBLUE, rl::BLACK, float::from(0.75))
+  hands_color = penguray::color_lerp(rl::YELLOW, rl::RAYWHITE, float::from(0.25))
+
+  clock_face_size = float::from(24.0)
+  clock_face_spacing = float::from(8.0)
+  section_spacing = float::from(16.0)
+
+  digit_angles = build_digit_angles()
+  zz = rl::Vector2(float::from(135.0), float::from(135.0))
+
+  -- Time for the hands to move to the new position (in seconds); this must be <1s
+  hands_move_duration = float::from(0.5)
+
+  mut prev_seconds = -1
+  mut current_angles = zero_angles()
+  mut src_angles = zero_angles()
+  mut dst_angles = zero_angles()
+
+  mut hands_move_timer = float::from(0.0)
+  mut hour_mode = 24
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    -- Get the current time
+    now = time::datetime_now()
+
+    if now.second != prev_seconds
+      -- The time has changed, so we need to move the hands to the new positions
+      prev_seconds = now.second
+
+      -- Format the current time so we can access the individual digits
+      current_hour = now.hour % hour_mode
+      digit_values = [current_hour / 10, current_hour % 10, now.minute / 10, now.minute % 10, now.second / 10, now.second % 10]
+
+      -- Fetch where we want all the hands to be
+      for digit in 0..<6
+        for cell in 0..<24
+          index = digit * 24 + cell
+          mut src = current_angles[index]
+          mut dst = digit_angles[digit_values[digit] * 24 + cell]
+
+          -- Quick exception for 12h mode
+          if digit == 0 and hour_mode == 12 and digit_values[0] == 0
+            dst = zz
+          if src.x > dst.x
+            src.x -= float::from(360.0)
+          if src.y > dst.y
+            src.y -= float::from(360.0)
+          src_angles[index] = src
+          dst_angles[index] = dst
+
+      -- Reset the timer
+      hands_move_timer = float::from(0.0) - penguray::frame_time()
+
+    -- Now let's animate all the hands if we need to
+    if hands_move_timer < hands_move_duration
+      -- Increase the timer but don't go above the maximum
+      hands_move_timer = pengumath::Clamp(hands_move_timer + penguray::frame_time(), float::from(0.0), hands_move_duration)
+
+      -- Calculate the completion of the animation
+      mut t = hands_move_timer / hands_move_duration
+
+      -- A little cheeky smoothstep
+      t = t * t * (float::from(3.0) - float::from(2.0) * t)
+
+      for digit in 0..<6
+        for cell in 0..<24
+          index = digit * 24 + cell
+          src = src_angles[index]
+          dst = dst_angles[index]
+          mut current = current_angles[index]
+          current.x = pengumath::Lerp(src.x, dst.x, t)
+          current.y = pengumath::Lerp(src.y, dst.y, t)
+          current_angles[index] = current
+
+    -- Handle input
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      hour_mode = 36 - hour_mode
+      -- Toggle between 12 and 24 hour mode with space
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(bg_color)
+
+    frame.draw_text("#{hour_mode}-h mode, space to change", 10, 30, 20, rl::RAYWHITE)
+
+    mut x_offset = float::from(4.0)
+
+    for digit in 0..<6
+      for row in 0..<6
+        for col in 0..<4
+          centre = rl::Vector2(x_offset + float::from(col) * (clock_face_size + clock_face_spacing) + clock_face_size * float::from(0.5), float::from(100.0) + float::from(row) * (clock_face_size + clock_face_spacing) + clock_face_size * float::from(0.5))
+
+          frame.draw_ring(centre, clock_face_size * float::from(0.5) - float::from(2.0), clock_face_size * float::from(0.5), float::from(0.0), float::from(360.0), 24, rl::DARKGRAY)
+
+          angles = current_angles[digit * 24 + row * 4 + col]
+
+          -- Big hand
+          frame.draw_rectangle_pro(rl::Rectangle(centre.x, centre.y, clock_face_size * float::from(0.5) + float::from(4.0), float::from(4.0)), rl::Vector2(float::from(2.0), float::from(2.0)), angles.x, hands_color)
+
+          -- Little hand
+          frame.draw_rectangle_pro(rl::Rectangle(centre.x, centre.y, clock_face_size * float::from(0.5) + float::from(2.0), float::from(4.0)), rl::Vector2(float::from(2.0), float::from(2.0)), angles.y, hands_color)
+
+      x_offset += (clock_face_size + clock_face_spacing) * float::from(4.0)
+      if digit % 2 == 1
+        frame.draw_ring(rl::Vector2(x_offset + float::from(4.0), float::from(160.0)), float::from(6.0), float::from(8.0), float::from(0.0), float::from(360.0), 24, hands_color)
+        frame.draw_ring(rl::Vector2(x_offset + float::from(4.0), float::from(225.0)), float::from(6.0), float::from(8.0), float::from(0.0), float::from(360.0), 24, hands_color)
+        x_offset += section_spacing
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------

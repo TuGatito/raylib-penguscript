@@ -1,0 +1,110 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - ring drawing
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 2.5
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - ring drawing")
+
+  center = rl::Vector2(float::from(SCREEN_WIDTH - 300) / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+
+  mut inner_radius = float::from(80.0)
+  mut outer_radius = float::from(190.0)
+
+  mut start_angle = float::from(0.0)
+  mut end_angle = float::from(360.0)
+  mut segments = float::from(0.0)
+
+  mut draw_ring = true
+  mut draw_ring_lines = false
+  mut draw_circle_lines = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- NOTE: All variables update happens inside GUI control functions
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_line(rl::Vector2(float::from(500.0), float::from(0.0)), rl::Vector2(float::from(500.0), float::from(SCREEN_HEIGHT)), penguray::fade(rl::LIGHTGRAY, float::from(0.6)))
+    frame.draw_rectangle(rect(500, 0, SCREEN_WIDTH - 500, SCREEN_HEIGHT), penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+
+    -- Safe wrapper expects 0 <= inner <= outer and positive segments
+    mut ring_inner = inner_radius
+    mut ring_outer = outer_radius
+    if ring_inner > ring_outer
+      temp = ring_inner
+      ring_inner = ring_outer
+      ring_outer = temp
+    mut max_segments = int::from(segments)
+    if max_segments < 1
+      max_segments = 1
+
+    if draw_ring
+      frame.draw_ring(center, ring_inner, ring_outer, start_angle, end_angle, max_segments, penguray::fade(rl::MAROON, float::from(0.3)))
+    if draw_ring_lines
+      frame.draw_ring_lines_v(center, ring_inner, ring_outer, start_angle, end_angle, max_segments, penguray::fade(rl::BLACK, float::from(0.4)))
+    if draw_circle_lines
+      frame.draw_circle_sector_lines(center, outer_radius, start_angle, end_angle, max_segments, penguray::fade(rl::BLACK, float::from(0.4)))
+
+    -- Draw GUI controls
+    ----------------------------------------------------------------------------------
+    pengugui::slider_bar(ref(frame), rect(600, 40, 120, 20), "StartAngle", float::to_fixed(start_angle, 2), mut start_angle, float::from(-450.0), float::from(450.0))
+    pengugui::slider_bar(ref(frame), rect(600, 70, 120, 20), "EndAngle", float::to_fixed(end_angle, 2), mut end_angle, float::from(-450.0), float::from(450.0))
+
+    pengugui::slider_bar(ref(frame), rect(600, 140, 120, 20), "InnerRadius", float::to_fixed(inner_radius, 2), mut inner_radius, float::from(0.0), float::from(100.0))
+    pengugui::slider_bar(ref(frame), rect(600, 170, 120, 20), "OuterRadius", float::to_fixed(outer_radius, 2), mut outer_radius, float::from(0.0), float::from(200.0))
+
+    pengugui::slider_bar(ref(frame), rect(600, 240, 120, 20), "Segments", float::to_fixed(segments, 2), mut segments, float::from(0.0), float::from(100.0))
+
+    pengugui::checkbox(ref(frame), rect(600, 320, 20, 20), "Draw Ring", mut draw_ring)
+    pengugui::checkbox(ref(frame), rect(600, 350, 20, 20), "Draw RingLines", mut draw_ring_lines)
+    pengugui::checkbox(ref(frame), rect(600, 380, 20, 20), "Draw CircleLines", mut draw_circle_lines)
+    ----------------------------------------------------------------------------------
+
+    min_segments = int::from(float::ceil((end_angle - start_angle) / float::from(90.0)))
+    mode_text = if segments >= float::from(min_segments) then "MANUAL" else "AUTO"
+    mode_color = if segments >= float::from(min_segments) then rl::MAROON else rl::DARKGRAY
+    frame.draw_text("MODE: #{mode_text}", 600, 270, 10, mode_color)
+
+    frame.draw_fps(10, 10)
+    ----------------------------------------------------------------------------------

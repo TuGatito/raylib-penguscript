@@ -1,0 +1,243 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - pie chart
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 5.6
+--
+--   Example contributed by Gideon Serfontein (@GideonSerf) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Gideon Serfontein (@GideonSerf)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "std/memory"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_PIE_SLICES = 10
+const DEG2RAD = 0.017453292519943295
+const RAD2DEG = 57.29577951308232
+
+-- Editable slice state shared with the scissor callback
+rune PieEditorState
+  labels: vector<pengugui::TextInput>
+  values: vector<float>
+  editing: vector<int>
+
+  constructor()
+    @labels = []
+    for i in 0..<10
+      number_text = if i + 1 < 10 then "0#{i + 1}" else "#{i + 1}"
+      @labels.push(pengugui::text_input("Slice #{number_text}", 32))
+
+    @values = [float::from(300.0), float::from(100.0), float::from(450.0), float::from(350.0), float::from(600.0), float::from(380.0), float::from(750.0)]
+    while #@values < size_t::from(10)
+      @values.push(float::from(0.0))
+
+    @editing = []
+    for _ in 0..<10
+      @editing.push(0)
+
+sin_f = (angle: float) -> float
+  float::from(math::sin(angle.to_double()))
+
+cos_f = (angle: float) -> float
+  float::from(math::cos(angle.to_double()))
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - pie chart")
+
+  state = shared<Mutex<PieEditorState>> (Mutex<PieEditorState>(PieEditorState()))
+  font = penguray::default_font(window)
+
+  mut slice_count = 7
+  mut donut_inner_radius = float::from(25.0)
+
+  mut show_values = true
+  mut show_percentages = false
+  mut show_donut = false
+  mut scroll_content_offset = rl::Vector2(float::from(0.0), float::from(0.0))
+  mut view = rl::Rectangle(float::from(0.0), float::from(0.0), float::from(0.0), float::from(0.0))
+
+  -- UI layout parameters
+  panel_width = 270
+  panel_margin = 5
+
+  -- UI Panel top-left anchor
+  panel_pos = rl::Vector2(float::from(SCREEN_WIDTH - panel_margin - panel_width), float::from(panel_margin))
+
+  -- UI Panel rectangle
+  panel_rect = penguray::rectangle(panel_pos.x, panel_pos.y, float::from(panel_width), float::from(SCREEN_HEIGHT) - float::from(2.0) * float::from(panel_margin))
+
+  -- Pie chart geometry
+  canvas = penguray::rectangle(float::from(0.0), float::from(0.0), panel_pos.x, float::from(SCREEN_HEIGHT))
+  center = rl::Vector2(canvas.width / float::from(2.0), canvas.height / float::from(2.0))
+  radius = float::from(205.0)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- Snapshot slice values for this frame (GUI edits apply on the next frame)
+    mut values: vector<float> = []
+    if true
+      guard = state.get().lock()
+      editor = guard.get()
+      for i in 0..<slice_count
+        values.push(editor.values[i])
+
+    -- Calculate total value for percentage calculations
+    mut total_value = float::from(0.0)
+    for i in 0..<slice_count
+      total_value += values[i]
+
+    -- Check for mouse hover over slices
+    mut hovered_slice = -1
+    mouse_pos = window.mouse_position()
+
+    if penguray::check_collision_point_rec(mouse_pos, canvas)
+    -- Only check if mouse is inside the canvas
+      dx = mouse_pos.x - center.x
+      dy = mouse_pos.y - center.y
+      distance = float::sqrt(dx * dx + dy * dy)
+
+      if distance <= radius and( not show_donut or distance >= donut_inner_radius)
+      -- Inside the pie, outside the donut hole
+        mut angle = float::from(math::atan2(dy.to_double(), dx.to_double())) * float::from(RAD2DEG)
+        if angle < float::from(0.0)
+          angle += float::from(360.0)
+
+        mut current_angle = float::from(0.0)
+        for i in 0..<slice_count
+          sweep = if total_value > float::from(0.0) then(values[i] / total_value) * float::from(360.0) else float::from(0.0)
+
+          if angle >= current_angle and angle <(current_angle + sweep)
+            hovered_slice = i
+            break
+
+          current_angle += sweep
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Draw the pie chart on the canvas
+    mut start_angle = float::from(0.0)
+    for i in 0..<slice_count
+      sweep_angle = if total_value > float::from(0.0) then(values[i] / total_value) * float::from(360.0) else float::from(0.0)
+      mid_angle = start_angle + sweep_angle / float::from(2.0)
+      -- Middle angle for label positioning
+
+      color = penguray::color_from_hsv(float::from(i) / float::from(slice_count) * float::from(360.0), float::from(0.75), float::from(0.9))
+      mut current_radius = radius
+
+      -- Make the hovered slice pop out by adding 20 pixels to its radius
+      if i == hovered_slice
+        current_radius += float::from(20.0)
+
+      -- Draw the pie slice (draw_ring() for donut mode)
+      if show_donut
+        frame.draw_ring(center, donut_inner_radius, current_radius, start_angle, start_angle + sweep_angle, 120, color)
+      else
+        frame.draw_circle_sector(center, current_radius, start_angle, start_angle + sweep_angle, 120, color)
+
+      -- Draw the label for the current slice
+      if values[i] > float::from(0.0)
+        mut label_text = ""
+        if show_values and show_percentages
+          label_text = "#{float::to_fixed(values[i], 1)} (#{float::to_fixed((values[i] / total_value) * float::from(100.0), 0)}%)"
+        else if show_values
+          label_text = float::to_fixed(values[i], 1)
+        else if show_percentages
+          label_text = "#{float::to_fixed((values[i] / total_value) * float::from(100.0), 0)}%"
+
+        text_size = penguray::measure_text_ex(font, label_text, float::from(20.0), float::from(1.0))
+        label_radius = if show_donut then(donut_inner_radius + radius) / float::from(2.0) else radius * float::from(0.7)
+        rad_angle = mid_angle * float::from(DEG2RAD)
+        label_pos = rl::Vector2(center.x + cos_f(rad_angle) * label_radius - text_size.x / float::from(2.0), center.y + sin_f(rad_angle) * label_radius - text_size.y / float::from(2.0))
+        frame.draw_text(label_text, int::from(label_pos.x), int::from(label_pos.y), 20, rl::WHITE)
+
+      start_angle += sweep_angle
+
+    -- UI control panel
+    frame.draw_rectangle(panel_rect, penguray::fade(rl::LIGHTGRAY, float::from(0.5)))
+    frame.draw_rectangle_lines(panel_rect, float::from(1.0), rl::GRAY)
+
+    pengugui::spinner(ref(frame), rl::Rectangle(panel_pos.x + float::from(95.0), panel_pos.y + float::from(12.0), float::from(125.0), float::from(25.0)), "Slices ", mut slice_count, 1, MAX_PIE_SLICES, false)
+    pengugui::checkbox(ref(frame), rl::Rectangle(panel_pos.x + float::from(20.0), panel_pos.y + float::from(12.0) + float::from(40.0), float::from(20.0), float::from(20.0)), "Show Values", mut show_values)
+    pengugui::checkbox(ref(frame), rl::Rectangle(panel_pos.x + float::from(20.0), panel_pos.y + float::from(12.0) + float::from(70.0), float::from(20.0), float::from(20.0)), "Show Percentages", mut show_percentages)
+    pengugui::checkbox(ref(frame), rl::Rectangle(panel_pos.x + float::from(20.0), panel_pos.y + float::from(12.0) + float::from(100.0), float::from(20.0), float::from(20.0)), "Make Donut", mut show_donut)
+
+    if not show_donut
+      pengugui::disable(ref(frame))
+    pengugui::slider_bar(ref(frame), rl::Rectangle(panel_pos.x + float::from(80.0), panel_pos.y + float::from(12.0) + float::from(130.0), panel_rect.width - float::from(100.0), float::from(30.0)), "Inner Radius", "", mut donut_inner_radius, float::from(5.0), radius - float::from(10.0))
+    pengugui::enable(ref(frame))
+
+    pengugui::line(ref(frame), rl::Rectangle(panel_pos.x + float::from(10.0), panel_pos.y + float::from(12.0) + float::from(170.0), panel_rect.width - float::from(20.0), float::from(1.0)), "")
+
+    -- Scrollable area for slice editors
+    scroll_top = panel_pos.y + float::from(12.0) + float::from(190.0)
+    scroll_panel_bounds = rl::Rectangle(panel_pos.x + float::from(panel_margin), scroll_top, panel_rect.width - float::from(panel_margin * 2), panel_rect.y + panel_rect.height - scroll_top - float::from(panel_margin))
+    content_height = slice_count * 35
+
+    pengugui::scroll_panel(ref(frame), scroll_panel_bounds, "", rl::Rectangle(float::from(0.0), float::from(0.0), panel_rect.width - float::from(25.0), float::from(content_height)), mut scroll_content_offset, mut view)
+
+    content_x = view.x + scroll_content_offset.x
+    -- Left of content
+    content_y = view.y + scroll_content_offset.y
+    -- Top of content
+
+    draw_editor = (m: ref<penguray::FrameGuard>) -> void
+      mut guard = state.get().lock()
+      editor = guard.get_mut()
+      for i in 0..<slice_count
+        row_y = int::from(content_y + float::from(5.0) + float::from(i * 35))
+
+        -- Color indicator
+        color = penguray::color_from_hsv(float::from(i) / float::from(slice_count) * float::from(360.0), float::from(0.75), float::from(0.9))
+        m.draw_rectangle(penguray::rectangle(content_x + float::from(15.0), float::from(row_y + 5), float::from(20.0), float::from(20.0)), color)
+
+        -- Label textbox
+        mut label = editor.labels[i]
+        if label.textbox(m, rl::Rectangle(content_x + float::from(45.0), float::from(row_y), float::from(75.0), float::from(30.0)), editor.editing[i] != 0) != 0
+          if editor.editing[i] != 0
+            editor.editing[i] = 0
+          else
+            editor.editing[i] = 1
+        editor.labels[i] = label
+
+        mut value = editor.values[i]
+        pengugui::slider_bar(m, rl::Rectangle(content_x + float::from(130.0), float::from(row_y), float::from(110.0), float::from(30.0)), "", "", mut value, float::from(0.0), float::from(1000.0))
+        editor.values[i] = value
+
+    scissor_x = int::from(view.x)
+    scissor_y = int::from(view.y)
+    scissor_w = int::from(view.width)
+    scissor_h = int::from(view.height)
+    if scissor_w > 0 and scissor_h > 0
+      penguray::with_scissor(ref(frame), scissor_x, scissor_y, scissor_w, scissor_h, draw_editor)
+    ----------------------------------------------------------------------------------

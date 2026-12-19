@@ -1,0 +1,164 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - rlgl triangle
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Robin (@RobinsAviary) and reviewed by Ramon Santamaria (@raysan5)
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Robin (@RobinsAviary)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const CULL_NONE = 0
+const CULL_ENABLE = 1
+const CULL_DISABLE = 2
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ---------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - rlgl triangle", FLAG_MSAA_4X_HINT)
+
+  -- Starting positions and rendered triangle positions
+  starting_positions: vector<rl::Vector2> = [rl::Vector2(float::from(400.0), float::from(150.0)), rl::Vector2(float::from(300.0), float::from(300.0)), rl::Vector2(float::from(500.0), float::from(300.0))]
+  mut triangle_positions: vector<rl::Vector2> = [starting_positions[0], starting_positions[1], starting_positions[2]]
+
+  -- Currently selected vertex, -1 means none
+  mut triangle_index = -1
+  mut lines_mode = false
+  handle_radius = float::from(8.0)
+  mut culling_action = CULL_NONE
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ---------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    -----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      if lines_mode
+        lines_mode = false
+      else
+        lines_mode = true
+
+    -- Check selected vertex
+    for i in 0..<3
+      -- If the mouse is within the handle circle
+      if penguray::check_collision_point_circle(window.mouse_position(), triangle_positions[i], handle_radius) and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        triangle_index = i
+        break
+
+    -- If the user has selected a vertex, offset it by the mouse's delta this frame
+    if triangle_index != -1
+      mut position = triangle_positions[triangle_index]
+
+      mouse_delta = window.mouse_delta()
+      position.x += mouse_delta.x
+      position.y += mouse_delta.y
+      triangle_positions[triangle_index] = position
+
+    -- Reset index on release
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      triangle_index = -1
+
+    -- Enable/disable backface culling (2-sided triangles, slower to render)
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      culling_action = CULL_ENABLE
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      culling_action = CULL_DISABLE
+
+    -- Reset triangle vertices to starting positions and reset backface culling
+    if window.key_pressed(rl::KeyboardKey::KEY_R)
+      triangle_positions[0] = starting_positions[0]
+      triangle_positions[1] = starting_positions[1]
+      triangle_positions[2] = starting_positions[2]
+
+      culling_action = CULL_ENABLE
+    -----------------------------------------------------------------------------------
+
+    -- Draw
+    -----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    if culling_action == CULL_ENABLE
+      frame.enable_backface_culling()
+      culling_action = CULL_NONE
+    else if culling_action == CULL_DISABLE
+      frame.disable_backface_culling()
+      culling_action = CULL_NONE
+
+    frame.clear_background(rl::RAYWHITE)
+
+    if lines_mode
+      -- Draw triangle with lines
+      draw_lines_vertices = (batch: ref<penguray::VertexBatchGuard>) -> void
+        -- Three lines, six points
+        -- Define color for next vertex
+        batch.set_color(rl::Color(255, 0, 0, 255))
+        -- Define vertex
+        batch.vertex(triangle_positions[0])
+        batch.set_color(rl::Color(0, 255, 0, 255))
+        batch.vertex(triangle_positions[1])
+
+        batch.set_color(rl::Color(0, 255, 0, 255))
+        batch.vertex(triangle_positions[1])
+        batch.set_color(rl::Color(0, 0, 255, 255))
+        batch.vertex(triangle_positions[2])
+
+        batch.set_color(rl::Color(0, 0, 255, 255))
+        batch.vertex(triangle_positions[2])
+        batch.set_color(rl::Color(255, 0, 0, 255))
+        batch.vertex(triangle_positions[0])
+
+      penguray::with_vertices(ref(frame), penguray::VERTEX_LINES, draw_lines_vertices)
+    else
+      -- Draw triangle as a triangle
+      draw_triangle_vertices = (batch: ref<penguray::VertexBatchGuard>) -> void
+        -- One triangle, three points
+        -- Define color for next vertex
+        batch.set_color(rl::Color(255, 0, 0, 255))
+        -- Define vertex
+        batch.vertex(triangle_positions[0])
+        batch.set_color(rl::Color(0, 255, 0, 255))
+        batch.vertex(triangle_positions[1])
+        batch.set_color(rl::Color(0, 0, 255, 255))
+        batch.vertex(triangle_positions[2])
+
+      penguray::with_vertices(ref(frame), penguray::VERTEX_TRIANGLES, draw_triangle_vertices)
+
+    -- Render the vertex handles, reacting to mouse movement/input
+    for i in 0..<3
+      -- Draw handle fill focused by mouse
+      if penguray::check_collision_point_circle(window.mouse_position(), triangle_positions[i], handle_radius)
+        frame.draw_circle(triangle_positions[i], handle_radius, penguray::color_alpha(rl::DARKGRAY, float::from(0.5)))
+
+      -- Draw handle fill selected
+      if i == triangle_index
+        frame.draw_circle(triangle_positions[i], handle_radius, rl::DARKGRAY)
+
+      -- Draw handle outline
+      frame.draw_circle_lines_v(triangle_positions[i], handle_radius, rl::BLACK)
+
+    -- Draw controls
+    frame.draw_text("SPACE: Toggle lines mode", 10, 10, 20, rl::DARKGRAY)
+    frame.draw_text("LEFT-RIGHT: Toggle backface culling", 10, 40, 20, rl::DARKGRAY)
+    frame.draw_text("MOUSE: Click and drag vertex points", 10, 70, 20, rl::DARKGRAY)
+    frame.draw_text("R: Reset triangle to start positions", 10, 100, 20, rl::DARKGRAY)
+    -----------------------------------------------------------------------------------

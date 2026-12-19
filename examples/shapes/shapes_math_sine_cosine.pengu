@@ -1,0 +1,175 @@
+-- *******************************************************************************************
+--
+--   raylib [shapes] example - math sine cosine
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Jopestpe (@jopestpe) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Jopestpe (@jopestpe)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../native/raygui.d" as gui
+invoke "../../src/penguray"
+invoke "../../src/pengugui"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const WAVE_POINTS = 36
+const DEG2RAD: float = 0.017453292519943295
+
+sin_f = (radians: float) -> float
+  float::from(math::sin(radians as double))
+
+cos_f = (radians: float) -> float
+  float::from(math::cos(radians as double))
+
+tan_f = (radians: float) -> float
+  float::from(math::tan(radians as double))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [shapes] example - math sine cosine", uint32_t::from(32))
+
+  mut sine_points: vector<rl::Vector2> = []
+  mut cos_points: vector<rl::Vector2> = []
+  center = rl::Vector2((float::from(SCREEN_WIDTH) / float::from(2.0)) - float::from(30.0), float::from(SCREEN_HEIGHT) / float::from(2.0))
+  start = penguray::rectangle(float::from(20.0), float::from(SCREEN_HEIGHT) - float::from(120.0), float::from(200.0), float::from(100.0))
+  radius = float::from(130.0)
+  mut angle = float::from(0.0)
+  mut pause = false
+
+  for i in 0..<WAVE_POINTS
+    t = float::from(i) / float::from(WAVE_POINTS - 1)
+    current_angle = t * float::from(360.0) * DEG2RAD
+    sine_points.push(rl::Vector2(start.x + t * start.width, start.y + start.height / float::from(2.0) - sin_f(current_angle) * (start.height / float::from(2.0))))
+    cos_points.push(rl::Vector2(start.x + t * start.width, start.y + start.height / float::from(2.0) - cos_f(current_angle) * (start.height / float::from(2.0))))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    angle_rad = angle * DEG2RAD
+    cos_rad = cos_f(angle_rad)
+    sin_rad = sin_f(angle_rad)
+
+    point = rl::Vector2(center.x + cos_rad * radius, center.y - sin_rad * radius)
+    limit_min = rl::Vector2(center.x - radius, center.y - radius)
+    limit_max = rl::Vector2(center.x + radius, center.y + radius)
+
+    complementary = float::from(90.0) - angle
+    supplementary = float::from(180.0) - angle
+    explementary = float::from(360.0) - angle
+
+    tangent = pengumath::Clamp(tan_f(angle_rad), float::from(-10.0), float::from(10.0))
+    mut cotangent = float::from(0.0)
+    if tangent.abs() > float::from(0.001)
+      cotangent = pengumath::Clamp(float::from(1.0) / tangent, -radius, radius)
+    tangent_point = rl::Vector2(center.x + radius, center.y - tangent * radius)
+    cotangent_point = rl::Vector2(center.x + cotangent * radius, center.y - radius)
+
+    angle_step = if pause then float::from(0.0) else float::from(1.0)
+    angle = pengumath::Wrap(angle + angle_step, float::from(0.0), float::from(360.0))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Cotangent (orange)
+    frame.draw_line_ex(rl::Vector2(center.x, limit_min.y), rl::Vector2(cotangent_point.x, limit_min.y), float::from(2.0), rl::ORANGE)
+    frame.draw_line_dashed(center, cotangent_point, 10, 4, rl::ORANGE)
+
+    -- Side background
+    frame.draw_line(rl::Vector2(float::from(580.0), float::from(0.0)), rl::Vector2(float::from(580.0), float::from(window.height())), rl::Color(218, 218, 218, 255))
+    frame.draw_rectangle(penguray::rectangle(float::from(580.0), float::from(0.0), float::from(window.width()), float::from(window.height())), rl::Color(232, 232, 232, 255))
+
+    -- Base circle and axes
+    frame.draw_circle_lines_v(center, radius, rl::GRAY)
+    frame.draw_line_ex(rl::Vector2(center.x, limit_min.y), rl::Vector2(center.x, limit_max.y), float::from(1.0), rl::GRAY)
+    frame.draw_line_ex(rl::Vector2(limit_min.x, center.y), rl::Vector2(limit_max.x, center.y), float::from(1.0), rl::GRAY)
+
+    -- Wave graph axes
+    frame.draw_line_ex(rl::Vector2(start.x, start.y), rl::Vector2(start.x, start.y + start.height), float::from(2.0), rl::GRAY)
+    frame.draw_line_ex(rl::Vector2(start.x + start.width, start.y), rl::Vector2(start.x + start.width, start.y + start.height), float::from(2.0), rl::GRAY)
+    frame.draw_line_ex(rl::Vector2(start.x, start.y + start.height / float::from(2.0)), rl::Vector2(start.x + start.width, start.y + start.height / float::from(2.0)), float::from(2.0), rl::GRAY)
+
+    -- Wave graph axis labels
+    frame.draw_text("1", int::from(start.x) - 8, int::from(start.y), 6, rl::GRAY)
+    frame.draw_text("0", int::from(start.x) - 8, int::from(start.y) + int::from(start.height) / 2 - 6, 6, rl::GRAY)
+    frame.draw_text("-1", int::from(start.x) - 12, int::from(start.y) + int::from(start.height) - 8, 6, rl::GRAY)
+    frame.draw_text("0", int::from(start.x) - 2, int::from(start.y) + int::from(start.height) + 4, 6, rl::GRAY)
+    frame.draw_text("360", int::from(start.x) + int::from(start.width) - 8, int::from(start.y) + int::from(start.height) + 4, 6, rl::GRAY)
+
+    -- Sine (red - vertical)
+    frame.draw_line_ex(center, rl::Vector2(center.x, point.y), float::from(2.0), rl::RED)
+    frame.draw_line_dashed(rl::Vector2(point.x, center.y), rl::Vector2(point.x, point.y), 10, 4, rl::RED)
+    frame.draw_text("Sine #{sin_rad.to_fixed(2)}", 640, 190, 6, rl::RED)
+    frame.draw_circle(rl::Vector2(start.x + (angle / float::from(360.0)) * start.width, start.y + ((-sin_rad + float::from(1.0)) * start.height / float::from(2.0))), float::from(4.0), rl::RED)
+    frame.draw_spline(sine_points, float::from(1.0), 0, rl::RED)
+
+    -- Cosine (blue - horizontal)
+    frame.draw_line_ex(center, rl::Vector2(point.x, center.y), float::from(2.0), rl::BLUE)
+    frame.draw_line_dashed(rl::Vector2(center.x, point.y), rl::Vector2(point.x, point.y), 10, 4, rl::BLUE)
+    frame.draw_text("Cosine #{cos_rad.to_fixed(2)}", 640, 210, 6, rl::BLUE)
+    frame.draw_circle(rl::Vector2(start.x + (angle / float::from(360.0)) * start.width, start.y + ((-cos_rad + float::from(1.0)) * start.height / float::from(2.0))), float::from(4.0), rl::BLUE)
+    frame.draw_spline(cos_points, float::from(1.0), 0, rl::BLUE)
+
+    -- Tangent (purple)
+    frame.draw_line_ex(rl::Vector2(limit_max.x, center.y), rl::Vector2(limit_max.x, tangent_point.y), float::from(2.0), rl::PURPLE)
+    frame.draw_line_dashed(center, tangent_point, 10, 4, rl::PURPLE)
+    frame.draw_text("Tangent #{tangent.to_fixed(2)}", 640, 230, 6, rl::PURPLE)
+
+    -- Cotangent (orange)
+    frame.draw_text("Cotangent #{cotangent.to_fixed(2)}", 640, 250, 6, rl::ORANGE)
+
+    -- Complementary angle (beige)
+    frame.draw_circle_sector_lines(center, radius * float::from(0.6), -angle, -float::from(90.0), 36, rl::BEIGE)
+    frame.draw_text("Complementary  #{complementary.to_fixed(0)}°", 640, 150, 6, rl::BEIGE)
+
+    -- Supplementary angle (darkblue)
+    frame.draw_circle_sector_lines(center, radius * float::from(0.5), -angle, -float::from(180.0), 36, rl::DARKBLUE)
+    frame.draw_text("Supplementary  #{supplementary.to_fixed(0)}°", 640, 130, 6, rl::DARKBLUE)
+
+    -- Explementary angle (pink)
+    frame.draw_circle_sector_lines(center, radius * float::from(0.4), -angle, -float::from(360.0), 36, rl::PINK)
+    frame.draw_text("Explementary  #{explementary.to_fixed(0)}°", 640, 170, 6, rl::PINK)
+
+    -- Current angle - arc (lime), radius (black), endpoint (black)
+    frame.draw_circle_sector_lines(center, radius * float::from(0.7), -angle, float::from(0.0), 36, rl::LIME)
+    frame.draw_line_ex(center, point, float::from(2.0), rl::BLACK)
+    frame.draw_circle(point, float::from(4.0), rl::BLACK)
+
+    -- Draw GUI controls
+    -- ------------------------------------------------------------------------------
+    pengugui::set_control_style(ref(frame), gui::GuiControl::LABEL, gui::GuiControlProperty::TEXT_COLOR_NORMAL, penguray::color_to_int(rl::GRAY))
+    pengugui::toggle(ref(frame), penguray::rectangle(float::from(640.0), float::from(70.0), float::from(120.0), float::from(20.0)), "Pause", mut pause)
+    pengugui::set_control_style(ref(frame), gui::GuiControl::LABEL, gui::GuiControlProperty::TEXT_COLOR_NORMAL, penguray::color_to_int(rl::LIME))
+    pengugui::slider_bar(ref(frame), penguray::rectangle(float::from(640.0), float::from(40.0), float::from(120.0), float::from(20.0)), "Angle", "#{angle.to_fixed(0)}°", mut angle, float::from(0.0), float::from(360.0))
+
+    -- Angle values panel
+    pengugui::group_box(ref(frame), penguray::rectangle(float::from(620.0), float::from(110.0), float::from(140.0), float::from(170.0)), "Angle Values")
+    -- ------------------------------------------------------------------------------
+
+    frame.draw_fps(10, 10)
+    ------------------------------------------------------------------------------------
