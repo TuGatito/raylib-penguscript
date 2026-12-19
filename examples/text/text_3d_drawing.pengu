@@ -1,0 +1,657 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - 3d drawing
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   NOTE: Draw a 2D text in 3D space, each letter is drawn in a quad (or 2 quads if backface is set)
+--   where the texture coordinates of each quad map to the texture coordinates of the glyphs
+--   inside the font texture
+--
+--   A more efficient approach, i believe, would be to render the text in a render texture and
+--   map that texture to a plane and render that, or maybe a shader but my method allows more
+--   flexibility...for example to change position of each letter individually to make somethink
+--   like a wavy text effect
+--
+--   Special thanks to:
+--        @Nighten for the DrawTextStyle() code https://github.com/NightenDushi/Raylib_DrawTextStyle
+--        Chris Camacho (codifies - http://bedroomcoders.co.uk/) for the alpha discard shader
+--
+--   Example originally created with raylib 3.5, last time updated with raylib 4.0
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2021-2025 Vlad Adrian (@demizdor)
+--
+-- *******************************************************************************************
+
+-- NOTE: PenguScript's safe layer draws 3D glyph quads with FontHandle.draw_atlas_pro,
+-- which keeps every glyph in a world XY plane with alpha discard; the wave animates X/Y.
+
+invoke "std/float"
+invoke "std/format"
+invoke "std/math"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengucam"
+invoke "../../src/pengumath"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+const LETTER_BOUNDRY_SIZE = 0.25
+const TEXT_MAX_LAYERS = 32
+const TEXT_PLANE_Z = -1.0
+
+const FLAG_MSAA_4X_HINT: uint32_t = 32
+const FLAG_VSYNC_HINT: uint32_t = 64
+
+const CAMERA_CUSTOM = 0
+const CAMERA_FREE = 1
+const CAMERA_ORBITAL = 2
+const CAMERA_FIRST_PERSON = 3
+const CAMERA_THIRD_PERSON = 4
+
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_PAN_SPEED = 2.0
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+const CAMERA_ORBITAL_SPEED = 0.5
+
+const CP_TAB = 9
+const CP_NEWLINE = 10
+const CP_SPACE = 32
+const CP_TILDE = 126
+
+--------------------------------------------------------------------------------------
+-- Types and Structures Definition
+--------------------------------------------------------------------------------------
+-- Configuration structure for waving the text
+rune WaveTextConfig
+  wave_range: rl::Vector3
+  wave_speed: rl::Vector3
+  wave_offset: rl::Vector3
+
+  constructor(wave_range: rl::Vector3, wave_speed: rl::Vector3, wave_offset: rl::Vector3)
+    @wave_range = wave_range
+    @wave_speed = wave_speed
+    @wave_offset = wave_offset
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+to_camera3d = (rig: pengucam::CameraRig) -> rl::Camera3D
+  penguray::camera3d(rig.position(), rig.target(), rig.up(), rig.fovy(), rig.projection())
+
+-- Safe equivalent of rcamera UpdateCamera() using CameraRig operations
+update_camera = ( mut camera: pengucam::CameraRig, camera_mode: int, window: ref<penguray::Window>, delta: float) -> void
+  mouse_delta = window.mouse_delta()
+
+  move_in_world_plane = (camera_mode == CAMERA_FIRST_PERSON) or(camera_mode == CAMERA_THIRD_PERSON)
+  rotate_around_target = (camera_mode == CAMERA_THIRD_PERSON) or(camera_mode == CAMERA_ORBITAL)
+  lock_view = (camera_mode == CAMERA_FREE) or(camera_mode == CAMERA_FIRST_PERSON) or(camera_mode == CAMERA_THIRD_PERSON) or(camera_mode == CAMERA_ORBITAL)
+  rotate_up = false
+
+  camera_move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  camera_rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+  camera_pan_speed = float::from(CAMERA_PAN_SPEED) * delta
+  camera_orbital_speed = float::from(CAMERA_ORBITAL_SPEED) * delta
+
+  if camera_mode == CAMERA_CUSTOM
+    -- Camera custom, controlled by user
+    return
+  else if camera_mode == CAMERA_ORBITAL
+    rotation = pengumath::MatrixRotate(camera.up_vector(), camera_orbital_speed)
+    mut view = pengumath::Vector3Subtract(camera.position(), camera.target())
+    view = pengumath::Vector3Transform(view, rotation)
+    camera.set_position(pengumath::Vector3Add(camera.target(), view))
+  else
+    -- Camera rotation
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      camera.pitch(-camera_rotation_speed, lock_view, rotate_around_target, rotate_up)
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      camera.pitch(camera_rotation_speed, lock_view, rotate_around_target, rotate_up)
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      camera.yaw(-camera_rotation_speed, rotate_around_target)
+    if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      camera.yaw(camera_rotation_speed, rotate_around_target)
+    if window.key_down(rl::KeyboardKey::KEY_Q)
+      camera.roll(-camera_rotation_speed)
+    if window.key_down(rl::KeyboardKey::KEY_E)
+      camera.roll(camera_rotation_speed)
+
+    -- Camera pan (for CAMERA_FREE)
+    if camera_mode == CAMERA_FREE and window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+      mouse_motion = window.mouse_delta()
+      if mouse_motion.x > float::from(0.0)
+        camera.move_right(camera_pan_speed, move_in_world_plane)
+      if mouse_motion.x < float::from(0.0)
+        camera.move_right(-camera_pan_speed, move_in_world_plane)
+      if mouse_motion.y > float::from(0.0)
+        camera.move_up(-camera_pan_speed)
+      if mouse_motion.y < float::from(0.0)
+        camera.move_up(camera_pan_speed)
+    else
+      -- Mouse support
+      camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), rotate_around_target)
+      camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), lock_view, rotate_around_target, rotate_up)
+
+    -- Keyboard support
+    if window.key_down(rl::KeyboardKey::KEY_W)
+      camera.move_forward(camera_move_speed, move_in_world_plane)
+    if window.key_down(rl::KeyboardKey::KEY_A)
+      camera.move_right(-camera_move_speed, move_in_world_plane)
+    if window.key_down(rl::KeyboardKey::KEY_S)
+      camera.move_forward(-camera_move_speed, move_in_world_plane)
+    if window.key_down(rl::KeyboardKey::KEY_D)
+      camera.move_right(camera_move_speed, move_in_world_plane)
+
+    -- Gamepad movement (axis values: 0=LEFT_X, 1=LEFT_Y, 2=RIGHT_X, 3=RIGHT_Y)
+    if window.gamepad_available(0)
+      right_x = window.gamepad_axis_movement(0, 2)
+      right_y = window.gamepad_axis_movement(0, 3)
+      left_x = window.gamepad_axis_movement(0, 0)
+      left_y = window.gamepad_axis_movement(0, 1)
+
+      camera.yaw(-(right_x * float::from(2.0)) * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), rotate_around_target)
+      camera.pitch(-(right_y * float::from(2.0)) * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), lock_view, rotate_around_target, rotate_up)
+
+      if left_y <= float::from(-0.25)
+        camera.move_forward(camera_move_speed, move_in_world_plane)
+      if left_x <= float::from(-0.25)
+        camera.move_right(-camera_move_speed, move_in_world_plane)
+      if left_y >= float::from(0.25)
+        camera.move_forward(-camera_move_speed, move_in_world_plane)
+      if left_x >= float::from(0.25)
+        camera.move_right(camera_move_speed, move_in_world_plane)
+
+    if camera_mode == CAMERA_FREE
+      if window.key_down(rl::KeyboardKey::KEY_SPACE)
+        camera.move_up(camera_move_speed)
+      if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+        camera.move_up(-camera_move_speed)
+
+  if camera_mode == CAMERA_THIRD_PERSON or camera_mode == CAMERA_ORBITAL or camera_mode == CAMERA_FREE
+    -- Zoom target distance
+    camera.move_to_target(-window.mouse_wheel())
+    if window.key_pressed(rl::KeyboardKey::KEY_KP_SUBTRACT)
+      camera.move_to_target(float::from(2.0))
+    if window.key_pressed(rl::KeyboardKey::KEY_KP_ADD)
+      camera.move_to_target(float::from(-2.0))
+
+--------------------------------------------------------------------------------------
+-- Module Functions Definition
+--------------------------------------------------------------------------------------
+
+-- Draw a codepoint in 3D space
+draw_text_codepoint_3d = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, codepoint: int, position: rl::Vector3, font_size: float, backface: bool, show_letter_boundry: bool, tint: rl::Color) -> void
+  if not font.is_valid()
+    return
+
+  -- Character index position in sprite font
+  info = font.glyph_info(codepoint)
+  rec = font.glyph_atlas_rec(codepoint)
+  scale = font_size / float::from(font.base_size())
+
+  glyph_width = rec.width * scale
+  glyph_height = rec.height * scale
+  if glyph_width <= float::from(0.0) or glyph_height <= float::from(0.0)
+    return
+
+  -- Character destination rectangle in the world XY plane
+  glyph_x = position.x + float::from(info.offsetX) * scale
+  glyph_top = position.y - float::from(info.offsetY) * scale
+
+  if show_letter_boundry
+    frame.draw_cube_wires(rl::Vector3(glyph_x + glyph_width / float::from(2.0), glyph_top - glyph_height / float::from(2.0), position.z), glyph_width, glyph_height, float::from(LETTER_BOUNDRY_SIZE), rl::VIOLET)
+
+  -- Character source rectangle from font texture atlas
+  -- NOTE: Negative source height compensates the Y-up world orientation
+  source_rec = rl::Rectangle(rec.x, rec.y, rec.width, -rec.height)
+  destination_rec = rl::Rectangle(glyph_x, glyph_top - glyph_height, glyph_width, glyph_height)
+
+  -- NOTE: The safe wrapper draws a two-sided quad, covering both faces when backface is true
+  font.draw_atlas_pro(frame, source_rec, destination_rec, rl::Vector2(float::from(0.0), float::from(0.0)), float::from(0.0), tint)
+
+-- Draw a 2D text in 3D space
+draw_text_3d = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, position: rl::Vector3, font_size: float, font_spacing: float, line_spacing: float, backface: bool, show_letter_boundry: bool, tint: rl::Color) -> void
+  if not font.is_valid()
+    return
+
+  codepoints = penguray::text_codepoints(text)
+  length = int::from(#codepoints)
+
+  mut text_offset_y = float::from(0.0)
+  -- Offset between lines (on line break '\n')
+  mut text_offset_x = float::from(0.0)
+  -- Offset X to next character to draw
+
+  scale = font_size / float::from(font.base_size())
+
+  mut i = 0
+  while i < length
+    codepoint = codepoints[i]
+
+    if codepoint == CP_NEWLINE
+      text_offset_y += font_size + line_spacing
+      text_offset_x = float::from(0.0)
+    else
+      if codepoint != CP_SPACE and codepoint != CP_TAB
+        glyph_position = rl::Vector3(position.x + text_offset_x, position.y - text_offset_y, position.z)
+        draw_text_codepoint_3d(frame, font, codepoint, glyph_position, font_size, backface, show_letter_boundry, tint)
+
+      info = font.glyph_info(codepoint)
+      if info.advanceX == 0
+        text_offset_x += font.glyph_atlas_rec(codepoint).width * scale + font_spacing
+      else
+        text_offset_x += float::from(info.advanceX) * scale + font_spacing
+
+    i += 1
+
+-- Draw a 2D text in 3D space and wave the parts that start with '~~' and end with '~~'
+-- This is a modified version of the original code by @Nighten found here https://github.com/NightenDushi/Raylib_DrawTextStyle
+draw_text_wave_3d = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, position: rl::Vector3, font_size: float, font_spacing: float, line_spacing: float, backface: bool, config: WaveTextConfig, time: float, show_letter_boundry: bool, tint: rl::Color) -> void
+  if not font.is_valid()
+    return
+
+  codepoints = penguray::text_codepoints(text)
+  length = int::from(#codepoints)
+
+  mut text_offset_y = float::from(0.0)
+  -- Offset between lines (on line break '\n')
+  mut text_offset_x = float::from(0.0)
+  -- Offset X to next character to draw
+
+  scale = font_size / float::from(font.base_size())
+  mut wave = false
+
+  mut i = 0
+  mut k = 0
+  while i < length
+    codepoint = codepoints[i]
+
+    if codepoint == CP_NEWLINE
+      text_offset_y += font_size + line_spacing
+      text_offset_x = float::from(0.0)
+      k = 0
+    else if codepoint == CP_TILDE
+      if i + 1 < length and codepoints[i + 1] == CP_TILDE
+        i += 1
+        wave = not wave
+    else
+      if codepoint != CP_SPACE and codepoint != CP_TAB
+        mut wave_x = float::from(0.0)
+        mut wave_y = float::from(0.0)
+        if wave
+          wave_x = sin_f(time * config.wave_speed.x - float::from(k) * config.wave_offset.x) * config.wave_range.x
+          wave_y = sin_f(time * config.wave_speed.y - float::from(k) * config.wave_offset.y) * config.wave_range.y
+
+        glyph_position = rl::Vector3(position.x + text_offset_x + wave_x, position.y - text_offset_y + wave_y, position.z)
+        draw_text_codepoint_3d(frame, font, codepoint, glyph_position, font_size, backface, show_letter_boundry, tint)
+
+      info = font.glyph_info(codepoint)
+      if info.advanceX == 0
+        text_offset_x += font.glyph_atlas_rec(codepoint).width * scale + font_spacing
+      else
+        text_offset_x += float::from(info.advanceX) * scale + font_spacing
+
+    i += 1
+    k += 1
+
+-- Measure a text in 3D ignoring the '~~' chars
+measure_text_wave_3d = (font: penguray::FontHandle, text: string, font_size: float, font_spacing: float, line_spacing: float) -> rl::Vector3
+  if not font.is_valid()
+    return rl::Vector3(float::from(0.0), float::from(0.25), float::from(1.0))
+
+  codepoints = penguray::text_codepoints(text)
+  length = int::from(#codepoints)
+
+  mut temp_len = 0
+  -- Used to count longer text line num chars
+  mut len_counter = 0
+  mut temp_text_width = float::from(0.0)
+  -- Used to count longer text line width
+  mut text_width = float::from(0.0)
+
+  scale = font_size / float::from(font.base_size())
+  mut text_height = scale
+
+  mut i = 0
+  while i < length
+    letter = codepoints[i]
+
+    if letter != CP_NEWLINE
+      if letter == CP_TILDE and i + 1 < length and codepoints[i + 1] == CP_TILDE
+        i += 1
+      else
+        info = font.glyph_info(letter)
+        len_counter += 1
+        if info.advanceX != 0
+          text_width += float::from(info.advanceX) * scale
+        else
+          text_width += (font.glyph_atlas_rec(letter).width + float::from(info.offsetX)) * scale
+    else
+      if temp_text_width < text_width
+        temp_text_width = text_width
+      len_counter = 0
+      text_width = float::from(0.0)
+      text_height += font_size + line_spacing
+
+    if temp_len < len_counter
+      temp_len = len_counter
+
+    i += 1
+
+  if temp_text_width < text_width
+    temp_text_width = text_width
+
+  rl::Vector3(temp_text_width + float::from(temp_len - 1) * font_spacing, float::from(0.25), text_height)
+
+-- Generates a nice color with a random hue
+generate_random_color = (s: float, v: float) -> rl::Color
+  phi: double = 0.618033988749895
+  -- Golden ratio conjugate
+  h = float::from(penguray::random_value(0, 360))
+  hue = float::from(math::fmod((h as double) + (h as double) * phi, 360.0))
+  penguray::color_from_hsv(hue, s, v)
+
+remove_last_codepoint = (text: string) -> string
+  codepoints = penguray::text_codepoints(text)
+  if #codepoints == 0
+    return text
+
+  mut result = ""
+  limit = int::from(#codepoints) - 1
+  for i in 0..<limit
+    result += penguray::text_from_codepoint(codepoints[i])
+  result
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - 3d drawing", FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT)
+
+  mut spin = true
+  -- Spin the camera?
+  mut multicolor = false
+  -- Multicolor mode
+
+  -- Define the camera to look into our 3d world
+  mut camera = pengucam::camera(rl::Vector3(float::from(-10.0), float::from(15.0), float::from(-10.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(45.0), 0)
+  -- Camera position
+  -- Camera looking at point
+  -- Camera up vector (rotation towards target)
+  -- Camera field-of-view Y
+  -- Camera projection type
+
+  mut camera_mode = CAMERA_ORBITAL
+
+  cube_position = rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0))
+  cube_size = rl::Vector3(float::from(2.0), float::from(2.0), float::from(2.0))
+
+  -- Use the default font
+  font_default = penguray::default_font(window)
+  mut font = penguray::default_font(window)
+  mut font_size = float::from(0.8)
+  mut font_spacing = float::from(0.05)
+  mut line_spacing = float::from(-0.1)
+
+  -- Set the text (using markdown!)
+  mut text = "Hello ~~World~~ in 3D!"
+  mut tbox = rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0))
+  mut layers = 1
+  mut layer_distance = float::from(0.01)
+
+  wcfg = WaveTextConfig(rl::Vector3(float::from(0.45), float::from(0.45), float::from(0.45)), rl::Vector3(float::from(3.0), float::from(3.0), float::from(0.5)), rl::Vector3(float::from(0.35), float::from(0.35), float::from(0.35)))
+
+  mut time = float::from(0.0)
+
+  -- Setup a light and dark color
+  mut light = rl::MAROON
+  mut dark = rl::RED
+
+  mut show_letter_boundry = false
+  mut show_text_boundry = false
+
+  -- Load the alpha discard shader
+  alpha_discard = penguray::load_shader_fragment(window, "resources/shaders/glsl330/alpha_discard.fs")
+
+  -- Array filled with multiple random colors (when multicolor mode is set)
+  mut multi: vector<rl::Color> = []
+  for _ in 0..<TEXT_MAX_LAYERS
+    multi.push(rl::Color(0, 0, 0, 0))
+
+  window.disable_cursor()
+  -- Limit cursor to relative movement inside the window
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    update_camera( mut camera, camera_mode, ref(window), delta)
+
+    -- Handle font files dropped
+    if penguray::is_file_dropped()
+      dropped_files = penguray::load_dropped_files()
+
+      -- NOTE: We only support first font file dropped
+      if #dropped_files > 0
+        dropped_path = dropped_files[0]
+        if penguray::is_file_extension(dropped_path, ".ttf")
+          font_size_int = int::from(font_size.clamp(float::from(1.0), float::from(4096.0)))
+          font = penguray::load_font(window, dropped_path, font_size_int)
+        else if penguray::is_file_extension(dropped_path, ".fnt")
+          font = penguray::load_font_asset(window, dropped_path)
+          font_size = float::from(font.base_size())
+
+    -- Handle Events
+    if window.key_pressed(rl::KeyboardKey::KEY_F1)
+      show_letter_boundry = not show_letter_boundry
+    if window.key_pressed(rl::KeyboardKey::KEY_F2)
+      show_text_boundry = not show_text_boundry
+    if window.key_pressed(rl::KeyboardKey::KEY_F3)
+      -- Handle camera change
+      spin = not spin
+      -- We need to reset the camera when changing modes
+      camera.set_target(rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)))
+      camera.set_up(rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)))
+      camera.set_fovy(float::from(45.0))
+      camera.set_projection(0)
+
+      if spin
+        camera.set_position(rl::Vector3(float::from(-10.0), float::from(15.0), float::from(-10.0)))
+        camera_mode = CAMERA_ORBITAL
+      else
+        camera.set_position(rl::Vector3(float::from(10.0), float::from(10.0), float::from(-10.0)))
+        camera_mode = CAMERA_FREE
+
+    -- Handle clicking the cube
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      ray = penguray::screen_to_world_ray(window.mouse_position(), to_camera3d(camera))
+
+      -- Check collision between ray and box
+      box_min = rl::Vector3(cube_position.x - cube_size.x / float::from(2.0), cube_position.y - cube_size.y / float::from(2.0), cube_position.z - cube_size.z / float::from(2.0))
+      box_max = rl::Vector3(cube_position.x + cube_size.x / float::from(2.0), cube_position.y + cube_size.y / float::from(2.0), cube_position.z + cube_size.z / float::from(2.0))
+      collision = penguray::ray_collision_box(ray, penguray::bounding_box(box_min, box_max))
+      if collision.hit
+        -- Generate new random colors
+        light = generate_random_color(float::from(0.5), float::from(0.78))
+        dark = generate_random_color(float::from(0.4), float::from(0.58))
+
+    -- Handle text layers changes
+    if window.key_pressed(rl::KeyboardKey::KEY_HOME)
+      if layers > 1
+        layers -= 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_END)
+      if layers < TEXT_MAX_LAYERS
+        layers += 1
+
+    -- Handle text changes
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      font_size = (font_size - float::from(0.5)).clamp(float::from(0.5), float::from(50.0))
+    else if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      font_size = (font_size + float::from(0.5)).clamp(float::from(0.5), float::from(50.0))
+    else if window.key_pressed(rl::KeyboardKey::KEY_UP)
+      font_spacing -= float::from(0.1)
+    else if window.key_pressed(rl::KeyboardKey::KEY_DOWN)
+      font_spacing += float::from(0.1)
+    else if window.key_pressed(rl::KeyboardKey::KEY_PAGE_UP)
+      line_spacing -= float::from(0.1)
+    else if window.key_pressed(rl::KeyboardKey::KEY_PAGE_DOWN)
+      line_spacing += float::from(0.1)
+    else if window.key_down(rl::KeyboardKey::KEY_INSERT)
+      layer_distance -= float::from(0.001)
+    else if window.key_down(rl::KeyboardKey::KEY_DELETE)
+      layer_distance += float::from(0.001)
+    else if window.key_pressed(rl::KeyboardKey::KEY_TAB)
+      multicolor = not multicolor
+      -- Enable/disable multicolor mode
+
+      if multicolor
+        -- Fill color array with random colors
+        for i in 0..<TEXT_MAX_LAYERS
+          mut color = generate_random_color(float::from(0.5), float::from(0.8))
+          color.a = uint8_t::from(penguray::random_value(0, 255))
+          multi[i] = color
+
+    -- Handle text input
+    ch = window.char_pressed()
+    if window.key_pressed(rl::KeyboardKey::KEY_BACKSPACE)
+      -- Remove last char
+      text = remove_last_codepoint(text)
+    else if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+      -- Handle newline
+      if int::from(#text) < 63
+        text += "\n"
+    else if ch != 0
+      -- Append only printable chars
+      piece = penguray::text_from_codepoint(ch)
+      if int::from(#text) + int::from(#piece) <= 63
+        text += piece
+
+    -- Measure 3D text so we can center it
+    tbox = measure_text_wave_3d(font, text, font_size, font_spacing, line_spacing)
+
+    -- Reset quad counter
+    mut quads = 0
+    -- Update timer needed by `draw_text_wave_3d()`
+    time += delta
+
+    lbox_text = if show_letter_boundry then "ON" else "OFF"
+    tbox_text = if show_text_boundry then "ON" else "OFF"
+    options_texts: vector<string> = ["< SIZE: #{font_size.to_fixed(1)} >", "< SPACING: #{font_spacing.to_fixed(1)} >", "< LINE: #{line_spacing.to_fixed(1)} >", "< LBOX: #{format::pad_left(lbox_text, size_t::from(3))} >", "< TBOX: #{format::pad_left(tbox_text, size_t::from(3))} >", "< LAYER DISTANCE: #{layer_distance.to_fixed(3)} >"]
+    option_colors: vector<rl::Color> = [rl::BLUE, rl::BLUE, rl::BLUE, rl::RED, rl::RED, rl::DARKPURPLE]
+    info_texts: vector<string> = ["All the text displayed here is in 3D", "press [Left]/[Right] to change the font size", "press [Up]/[Down] to change the font spacing", "press [PgUp]/[PgDown] to change the line spacing", "press [F1] to toggle the letter boundary", "press [F2] to toggle the text boundary"]
+
+    for opt in options_texts
+      quads += int::from(#opt)
+    for line in info_texts
+      quads += int::from(#line)
+    quads += int::from(#text) * 2 * layers
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    mut layout_width = tbox.x
+    if layout_width < float::from(0.0)
+      layout_width = float::from(0.0)
+    text_top = rl::Vector3(float::from(4.5) - layout_width / float::from(2.0), float::from(6.6), float::from(TEXT_PLANE_Z))
+
+    draw_text_pass = (m: ref<penguray::FrameGuard>) -> void
+      for layer_index in 0..<layers
+        mut clr = light
+        if multicolor
+          clr = multi[layer_index]
+        layer_position = rl::Vector3(text_top.x, text_top.y + layer_distance * float::from(layer_index), float::from(TEXT_PLANE_Z))
+        draw_text_wave_3d(m, font, text, layer_position, font_size, font_spacing, line_spacing, true, wcfg, time, show_letter_boundry, clr)
+
+      -- Draw the text boundary if set
+      if show_text_boundry
+        mut box_width = tbox.x
+        if box_width < float::from(0.1)
+          box_width = float::from(0.1)
+        mut box_height = tbox.z
+        if box_height < float::from(0.1)
+          box_height = float::from(0.1)
+        m.draw_cube_wires(rl::Vector3(text_top.x + box_width / float::from(2.0), text_top.y - box_height / float::from(2.0), float::from(TEXT_PLANE_Z)), box_width, box_height, float::from(0.25), dark)
+
+      -- Draw 3D options (use default font)
+      -- -------------------------------------------------------------------------------
+      mut opt_y = float::from(5.6)
+      opt_size = float::from(0.8)
+      opt_spacing = float::from(0.1)
+      for i in 0..<options_texts.len()
+        option_line = options_texts[i]
+        msize = font_default.measure(option_line, opt_size, opt_spacing)
+        draw_text_3d(m, font_default, option_line, rl::Vector3(-float::from(5.5) - msize.x / float::from(2.0), opt_y, float::from(TEXT_PLANE_Z)), opt_size, opt_spacing, float::from(0.0), false, false, option_colors[i])
+        opt_y -= msize.y + float::from(0.1)
+
+      -- Draw 3D info text (use default font)
+      -- -------------------------------------------------------------------------------
+      mut info_y = float::from(0.2)
+      info_spacing = float::from(0.05)
+      for i in 0..<info_texts.len()
+        info_line = info_texts[i]
+        info_size = if i == 0 then float::from(1.0) else float::from(0.6)
+        msize = font_default.measure(info_line, info_size, info_spacing)
+        draw_text_3d(m, font_default, info_line, rl::Vector3(-float::from(5.5) - msize.x / float::from(2.0), info_y, float::from(TEXT_PLANE_Z)), info_size, info_spacing, float::from(0.0), false, false, rl::DARKBLUE)
+        info_y -= info_size + float::from(0.25)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_cube(cube_position, cube_size.x, cube_size.y, cube_size.z, dark)
+      m.draw_cube_wires(cube_position, float::from(2.1), float::from(2.1), float::from(2.1), light)
+
+      m.draw_grid(10, float::from(2.0))
+
+      -- Use a shader to handle the depth buffer issue with transparent textures
+      -- NOTE: more info at https://bedroomcoders.co.uk/posts/198
+      if alpha_discard.is_valid()
+        penguray::with_shader(m, alpha_discard, draw_text_pass)
+      else
+        draw_text_pass(m)
+
+    camera.with(ref(frame), draw_scene)
+
+    -- Draw 2D info text & stats
+    -- ----------------------------------------------------------------------------------
+    frame.draw_text("Drag & drop a font file to change the font!\nType something, see what happens!\n\nPress [F3] to toggle the camera", 10, 35, 10, rl::BLACK)
+
+    camera_name = if spin then "ORBITAL" else "FREE"
+    stats_text = "#{layers} layer(s) | #{camera_name} camera | #{quads} quads (#{quads * 4} verts)"
+    stats_width = penguray::measure_text(stats_text, 10)
+    frame.draw_text(stats_text, SCREEN_WIDTH - 20 - stats_width, 10, 10, rl::DARKGREEN)
+
+    layers_text = "[Home]/[End] to add/remove 3D text layers"
+    layers_width = penguray::measure_text(layers_text, 10)
+    frame.draw_text(layers_text, SCREEN_WIDTH - 20 - layers_width, 25, 10, rl::DARKGRAY)
+
+    distance_text = "[Insert]/[Delete] to increase/decrease distance between layers"
+    distance_width = penguray::measure_text(distance_text, 10)
+    frame.draw_text(distance_text, SCREEN_WIDTH - 20 - distance_width, 40, 10, rl::DARKGRAY)
+
+    cube_text = "click the [CUBE] for a random color"
+    cube_width = penguray::measure_text(cube_text, 10)
+    frame.draw_text(cube_text, SCREEN_WIDTH - 20 - cube_width, 55, 10, rl::DARKGRAY)
+
+    multicolor_text = "[Tab] to toggle multicolor mode"
+    multicolor_width = penguray::measure_text(multicolor_text, 10)
+    frame.draw_text(multicolor_text, SCREEN_WIDTH - 20 - multicolor_width, 70, 10, rl::DARKGRAY)
+    -- ----------------------------------------------------------------------------------
+
+    frame.draw_fps(10, 10)
+    ----------------------------------------------------------------------------------

@@ -2120,6 +2120,40 @@ enchanting FontHandle
   glyph_count = -> int
     @_state.handle.glyphCount
 
+  texture_width = -> int
+    @_state.handle.texture.width
+
+  texture_height = -> int
+    @_state.handle.texture.height
+
+  set_filter = (filter: int) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.set_filter needs a valid font")
+    if filter < 0 or filter > 5
+      assert::fail("filter must be between 0 and 5")
+    unsafe
+      rl::SetTextureFilter(@_state.handle.texture, filter)
+
+  gen_mipmaps = -> void
+    if not @is_valid()
+      assert::fail("FontHandle.gen_mipmaps needs a valid font")
+    mut local = @_state.handle
+    unsafe
+      rl::GenTextureMipmaps(raw<rl::Texture>(ref(local.texture)))
+
+  codepoints = -> vector<int>
+    if not @is_valid()
+      assert::fail("FontHandle.codepoints needs a valid font")
+    mut list: vector<int> = []
+    mut i: int = 0
+    count = @glyph_count()
+    while i < count
+      cp = unsafe
+        rlx::rp_font_codepoint_at(@_state.handle, i)
+      list.push(cp)
+      i += 1
+    list
+
   measure = (text: string, size: float, spacing: float) -> rl::Vector2
     if not @is_valid()
       assert::fail("FontHandle.measure needs a valid font")
@@ -2139,6 +2173,34 @@ enchanting FontHandle
       assert::fail("FontHandle.draw needs a positive size")
     unsafe
       rl::DrawTextEx(@_state.handle, text, position, size, spacing, tint)
+
+  draw_codepoint = (frame: ref<FrameGuard>, codepoint: int, position: rl::Vector2, size: float, tint: rl::Color = rl::DARKGRAY) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.draw_codepoint needs a valid font")
+    if codepoint < 0
+      assert::fail("FontHandle.draw_codepoint needs a non-negative codepoint")
+    if not float::is_finite(size) or size <= float::from(0.0)
+      assert::fail("FontHandle.draw_codepoint needs a positive size")
+    unsafe
+      rl::DrawTextCodepoint(@_state.handle, codepoint, position, size, tint)
+
+  draw_atlas = (frame: ref<FrameGuard>, x: int, y: int, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.draw_atlas needs a valid font")
+    if @texture_width() <= 0 or @texture_height() <= 0
+      assert::fail("FontHandle.draw_atlas needs a valid atlas texture")
+    unsafe
+      rl::DrawTexture(@_state.handle.texture, x, y, tint)
+
+  draw_atlas_pro = (frame: ref<FrameGuard>, source: rl::Rectangle, destination: rl::Rectangle, origin: rl::Vector2, rotation: float, tint: rl::Color = rl::WHITE) -> void
+    if not @is_valid()
+      assert::fail("FontHandle.draw_atlas_pro needs a valid font")
+    if @texture_width() <= 0 or @texture_height() <= 0
+      assert::fail("FontHandle.draw_atlas_pro needs a valid atlas texture")
+    if not float::is_finite(rotation)
+      assert::fail("rotation must be a finite number")
+    unsafe
+      rl::DrawTexturePro(@_state.handle.texture, source, destination, origin, rotation, tint)
 
   glyph_index = (codepoint: int) -> int
     if not @is_valid()
@@ -2195,6 +2257,51 @@ enchanting FontHandle
       return false
     unsafe
       rl::ExportFontAsCode(@_state.handle, path)
+
+set_text_line_spacing = (spacing: int) -> void
+  if spacing < -4096 or spacing > 4096
+    assert::fail("set_text_line_spacing needs spacing between -4096 and 4096")
+  unsafe
+    rl::SetTextLineSpacing(spacing)
+
+load_font_asset = (window: Window, path: string) -> FontHandle
+  if path.is_empty()
+    assert::fail("load_font_asset needs a path")
+  window_state = window._state
+  font = unsafe
+    rl::LoadFont(path)
+  FontHandle(shared<FontState>(window_state, font, true))
+
+load_font_ex_count = (window: Window, path: string, size: int, count: int) -> FontHandle
+  if path.is_empty() or size <= 0 or size > MAX_FONT_SIZE
+    assert::fail("load_font_ex_count needs path and size between 1 and #{MAX_FONT_SIZE}")
+  if count <= 0 or count > 65535
+    assert::fail("load_font_ex_count needs a count between 1 and 65535")
+  window_state = window._state
+  font = unsafe
+    rl::LoadFontEx(path, size, nullptr, count)
+  FontHandle(shared<FontState>(window_state, font, true))
+
+load_font_codepoints = (window: Window, path: string, size: int, codepoints: vector<int>) -> FontHandle
+  if path.is_empty() or size <= 0 or size > MAX_FONT_SIZE
+    assert::fail("load_font_codepoints needs path and size between 1 and #{MAX_FONT_SIZE}")
+  if #codepoints == 0
+    return load_font(window, path, size)
+  for cp in codepoints
+    if cp < 0
+      assert::fail("load_font_codepoints needs non-negative codepoints")
+  window_state = window._state
+  font = unsafe
+    rl::LoadFontEx(path, size, raw<int>(ref(codepoints[0])), int::from(#codepoints))
+  FontHandle(shared<FontState>(window_state, font, true))
+
+load_font_sdf = (window: Window, path: string, size: int) -> FontHandle
+  if path.is_empty() or size <= 0 or size > MAX_FONT_SIZE
+    assert::fail("load_font_sdf needs path and size between 1 and #{MAX_FONT_SIZE}")
+  window_state = window._state
+  font = unsafe
+    rlx::rp_load_font_sdf(path, size)
+  FontHandle(shared<FontState>(window_state, font, true))
 
 default_font = (window: Window) -> FontHandle
   window_state = window._state
@@ -2500,6 +2607,14 @@ load_shader = (window: Window, vs_path: string, fs_path: string) -> ShaderHandle
   window_state = window._state
   shader = unsafe
     rl::LoadShader(vs_path, fs_path)
+  ShaderHandle(shared<ShaderState>(window_state, shader))
+
+load_shader_fragment = (window: Window, fs_path: string) -> ShaderHandle
+  if fs_path.is_empty()
+    assert::fail("load_shader_fragment needs fs_path")
+  window_state = window._state
+  shader = unsafe
+    rlx::rp_load_shader_fragment(fs_path)
   ShaderHandle(shared<ShaderState>(window_state, shader))
 
 shader_from_memory = (window: Window, vs_code: string, fs_code: string) -> ShaderHandle
@@ -4564,6 +4679,66 @@ char_pressed_any = -> int
 
 text_to_lower = (text: string) -> string
   text.to_lower()
+
+text_to_upper = (text: string) -> string
+  text.to_upper()
+
+text_to_pascal = (text: string) -> string
+  unsafe
+    ffi::read(rl::TextToPascal(text))
+
+text_to_snake = (text: string) -> string
+  unsafe
+    ffi::read(rl::TextToSnake(text))
+
+text_to_camel = (text: string) -> string
+  unsafe
+    ffi::read(rl::TextToCamel(text))
+
+text_replace = (text: string, search: string, replacement: string) -> string
+  unsafe
+    ffi::read(rl::TextReplace(text, search, replacement))
+
+text_insert = (text: string, insert: string, position: int) -> string
+  if position < 0
+    assert::fail("text_insert needs a non-negative position")
+  unsafe
+    ffi::read(rl::TextInsert(text, insert, position))
+
+text_remove_spaces = (text: string) -> string
+  unsafe
+    rl::TextRemoveSpaces(text)
+
+text_split = (text: string, delimiter: string) -> vector<string>
+  if delimiter.is_empty()
+    assert::fail("text_split needs a non-empty delimiter")
+  text.split(delimiter)
+
+text_codepoint_count = (text: string) -> int
+  unsafe
+    rl::GetCodepointCount(text)
+
+text_codepoints = (text: string) -> vector<int>
+  mut count: int = 0
+  data = unsafe
+    rl::LoadCodepoints(text, raw<int>(ref(count)))
+  mut list: vector<int> = []
+  mut i: int = 0
+  while i < count
+    value = unsafe
+      rlx::rp_int_array_get(data, i)
+    list.push(value)
+    i += 1
+  unsafe
+    rl::UnloadCodepoints(data)
+  list
+
+text_from_codepoint = (codepoint: int) -> string
+  if codepoint < 0 or codepoint > 0x10FFFF
+    assert::fail("text_from_codepoint needs a Unicode codepoint")
+  mut size: int = 0
+  unsafe
+    rl::CodepointToUTF8(codepoint, raw<int>(ref(size)))
 
 text_subtext = (text: string, position: int, length: int) -> string
   if position < 0 or length < 0

@@ -1,0 +1,132 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - input box
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 1.7, last time updated with raylib 3.5
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_INPUT_CHARS = 9
+const INPUT_BUFFER_CAPACITY = 32
+const MOUSE_CURSOR_DEFAULT = 0
+const MOUSE_CURSOR_IBEAM = 2
+
+rect = (x: float, y: float, width: float, height: float) -> rl::Rectangle
+  rl::Rectangle(x, y, width, height)
+
+buffer_text = (buffer: ref<vector<char>>, count: int) -> string
+  mut text = ""
+  mut i = 0
+  while i < count
+    text += "#{buffer[i]}"
+    i += 1
+  text
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - input box")
+
+  -- Fixed input buffer, one extra slot is always kept for the NUL terminator
+  mut name_buffer: vector<char> = vector<char>(INPUT_BUFFER_CAPACITY, '\0')
+  mut letter_count = 0
+
+  text_box = rect(float::from(SCREEN_WIDTH) / float::from(2.0) - float::from(100.0), float::from(180.0), float::from(225.0), float::from(50.0))
+  mut mouse_on_text = false
+
+  mut frames_counter = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if penguray::check_collision_point_rec(window.mouse_position(), text_box)
+      mouse_on_text = true
+    else
+      mouse_on_text = false
+
+    if mouse_on_text
+      -- Set the window's cursor to the I-Beam
+      window.set_mouse_cursor(MOUSE_CURSOR_IBEAM)
+
+      -- Get char pressed (unicode character) on the queue
+      mut key = window.char_pressed()
+
+      -- Check if more characters have been pressed on the same frame
+      while key > 0
+        -- NOTE: Only allow keys in range [32..125]
+        if key >= 32 and key <= 125 and letter_count < MAX_INPUT_CHARS
+          char_text = penguray::text_from_codepoint(key)
+          if #char_text > 0
+            name_buffer[letter_count] = char_text[0]
+            name_buffer[letter_count + 1] = '\0'
+            -- Add NUL terminator at the end of the string
+            letter_count += 1
+
+        key = window.char_pressed()
+        -- Check next character in the queue
+
+      if window.key_pressed(rl::KeyboardKey::KEY_BACKSPACE)
+        letter_count -= 1
+        if letter_count < 0
+          letter_count = 0
+        name_buffer[letter_count] = '\0'
+
+      if window.key_pressed(rl::KeyboardKey::KEY_ENTER)
+        frames_counter = 0
+    else
+      window.set_mouse_cursor(MOUSE_CURSOR_DEFAULT)
+
+    if mouse_on_text
+      frames_counter += 1
+    else
+      frames_counter = 0
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    name_text = buffer_text(ref(name_buffer), letter_count)
+
+    frame.draw_text("PLACE MOUSE OVER INPUT BOX!", 240, 140, 20, rl::GRAY)
+
+    frame.draw_rectangle(text_box, rl::LIGHTGRAY)
+    if mouse_on_text
+      frame.draw_rectangle_lines(text_box, float::from(1.0), rl::RED)
+    else
+      frame.draw_rectangle_lines(text_box, float::from(1.0), rl::DARKGRAY)
+
+    frame.draw_text(name_text, int::from(text_box.x) + 5, int::from(text_box.y) + 8, 40, rl::MAROON)
+
+    frame.draw_text("INPUT CHARS: #{letter_count}/#{MAX_INPUT_CHARS}", 315, 250, 20, rl::DARKGRAY)
+
+    if mouse_on_text
+      if letter_count < MAX_INPUT_CHARS
+        -- Draw blinking underscore char
+        if((frames_counter / 20) % 2) == 0
+          frame.draw_text("_", int::from(text_box.x) + 8 + penguray::measure_text(name_text, 40), int::from(text_box.y) + 12, 40, rl::MAROON)
+      else
+        frame.draw_text("Press BACKSPACE to delete chars...", 230, 300, 20, rl::GRAY)
+    ------------------------------------------------------------------------------------

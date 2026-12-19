@@ -1,0 +1,177 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - animations
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Gabriel Piangers (@gabriel-piangers) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Gabriel Piangers (@gabriel-piangers)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/format"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+invoke "../../src/pengumath"
+invoke "../../src/penguease"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_TEXT_LENGTH = 64
+const TEXT_SPACING = 4
+
+-- Animated text type
+rune AnimatedText
+  str: string
+  -- Text to animate
+  position: rl::Vector2
+  -- Text position on screen
+  delta: float
+  -- Intensity of the effect (does not apply for flashing)
+  offset: float
+  -- Time offset (in frames) between each char
+  duration: float
+  -- Time duration (in frames) of the animation
+
+  constructor(str: string, position: rl::Vector2, delta: float, offset: float, duration: float)
+    @str = str
+    @position = position
+    @delta = delta
+    @offset = offset
+    @duration = duration
+
+-- Calculates the animation time for the glyph at `index`
+char_time = (frame_count: int, index: int, offset: float, duration: float) -> float
+  float::from(int::from(float::from(frame_count) + float::from(index) * offset) % int::from(duration))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - animations")
+
+  animations: vector<string> = ["Waving", "Flashing", "Shaking"]
+  animations_size = int::from(animations.len())
+  mut current_animation: int = 0
+
+  mut text = AnimatedText("This is an animated text!", rl::Vector2(float::from(200.0), float::from(250.0)), float::from(24.0), float::from(6.0), float::from(60.0))
+  mut frame_count = 0
+
+  mut glyph_position: vector<rl::Vector2> = []
+  mut glyph_delta: vector<rl::Vector2> = []
+  mut glyph_alpha: vector<uint8_t> = []
+  for _ in 0..<MAX_TEXT_LENGTH
+    glyph_position.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+    glyph_delta.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+    glyph_alpha.push(uint8_t::from(0))
+
+  font = penguray::default_font(window)
+
+  window.set_target_fps(60)
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    frame_count += 1
+
+    if window.key_pressed(rl::KeyboardKey::KEY_S)
+      text.delta = pengumath::Clamp(text.delta - float::from(2.0), float::from(10.0), float::from(60.0))
+    else if window.key_pressed(rl::KeyboardKey::KEY_W)
+      text.delta = pengumath::Clamp(text.delta + float::from(2.0), float::from(10.0), float::from(60.0))
+    if window.key_pressed(rl::KeyboardKey::KEY_A)
+      text.duration = float::from(int::from(pengumath::Clamp(text.duration - float::from(5.0), float::from(10.0), float::from(120.0))))
+    else if window.key_pressed(rl::KeyboardKey::KEY_D)
+      text.duration = float::from(int::from(pengumath::Clamp(text.duration + float::from(5.0), float::from(10.0), float::from(120.0))))
+    if window.key_pressed(rl::KeyboardKey::KEY_Z)
+      text.offset = pengumath::Clamp(text.offset - float::from(1.0), float::from(0.0), float::from(15.0))
+    else if window.key_pressed(rl::KeyboardKey::KEY_X)
+      text.offset = pengumath::Clamp(text.offset + float::from(1.0), float::from(0.0), float::from(15.0))
+    if window.key_pressed(rl::KeyboardKey::KEY_Q)
+      if current_animation != 0
+        current_animation -= 1
+      else
+        current_animation = animations_size - 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_E)
+      current_animation = (current_animation + 1) % animations_size
+
+    text_length = penguray::text_codepoint_count(text.str)
+
+    mut offset_x = 0
+    for i in 0..<text_length
+      -- NOTE: Calculating every glyph position by its width
+      glyph_position[i] = rl::Vector2(text.position.x + float::from(offset_x), text.position.y)
+      glyph_alpha[i] = uint8_t::from(255)
+
+      offset_x += penguray::measure_text(penguray::text_subtext(text.str, i, 1), 30) + TEXT_SPACING
+
+    if current_animation == 0
+      -- Waving animation
+      for i in 0..<text_length
+        time = char_time(frame_count, i, text.offset, text.duration)
+
+        mut position = glyph_position[i]
+        if time < text.duration / float::from(2.0)
+          position.y = penguease::EaseSineIn(time, text.position.y, text.delta, text.duration)
+        else
+          position.y = penguease::EaseSineOut(time, text.position.y + text.delta, -text.delta, text.duration)
+        glyph_position[i] = position
+    else if current_animation == 1
+      -- Flashing animation
+      for i in 0..<text_length
+        time = char_time(frame_count, i, text.offset, text.duration)
+        alpha = penguease::EaseSineInOut(time, float::from(255.0), float::from(-255.0), text.duration)
+        glyph_alpha[i] = uint8_t::from(int::from(pengumath::Clamp(alpha, float::from(0.0), float::from(255.0))))
+    else if current_animation == 2
+      -- Shaking animation
+      for i in 0..<text_length
+        time = char_time(frame_count, i, text.offset, text.duration)
+        if time <= float::from(1.0)
+          -- Actives once every `text.duration` frames
+          spread = int::from(text.delta / float::from(10.0))
+          mut delta = glyph_delta[i]
+          delta.x = float::from(penguray::random_value(-spread, spread))
+          delta.y = float::from(penguray::random_value(-spread, spread))
+          glyph_delta[i] = delta
+
+        glyph_step = glyph_delta[i]
+        mut position = glyph_position[i]
+        half_duration = text.duration / float::from(2.0)
+        if time < (text.duration / float::from(2.0))
+          position.x = penguease::EaseLinearNone(time, position.x, glyph_step.x, half_duration)
+          position.y = penguease::EaseLinearNone(time, text.position.y, glyph_step.y, half_duration)
+        else
+          position.x = penguease::EaseLinearNone(time - half_duration, position.x + glyph_step.x, -glyph_step.x, half_duration)
+          position.y = penguease::EaseLinearNone(time - half_duration, text.position.y + glyph_step.y, -glyph_step.y, half_duration)
+        glyph_position[i] = position
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    duration_int = int::from(text.duration)
+    frame.draw_text("Duration (A | D): #{duration_int}", 20, 20, 20, rl::GRAY)
+    frame.draw_text("Delta (W | S): #{format::fixed(text.delta as double, 1)}", 20, 50, 20, rl::GRAY)
+    frame.draw_text("Offset (Z | X): #{format::fixed(text.offset as double, 1)}", 20, 80, 20, rl::GRAY)
+    frame.draw_text("Current Animation (Q | E): #{animations[current_animation]}", 20, 110, 20, rl::GRAY)
+
+    font_size = float::from(font.base_size()) * float::from(3.0)
+    for i in 0..<text_length
+      -- NOTE: Drawing text glyph by glyph, so, spacing is actually not used
+      glyph_text = penguray::text_subtext(text.str, i, 1)
+      color = rl::Color(uint8_t::from(200), uint8_t::from(122), uint8_t::from(255), glyph_alpha[i])
+      penguray::draw_text_ex(ref(frame), font, glyph_text, glyph_position[i], font_size, float::from(0.0), color)
+    ----------------------------------------------------------------------------------

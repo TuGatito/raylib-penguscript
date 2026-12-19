@@ -459,6 +459,29 @@ lote y restaura `BLEND_ALPHA` al terminar. `FrameGuard` también añade
 `measure_text(texto, tamano)` y `measure_text_ex(fuente, texto, tamano,
 espaciado)` completan la medición de texto.
 
+## Texto, fuentes y shaders de texto
+
+`FontHandle` añade `texture_width()`, `texture_height()`, `set_filter(filtro)`
+(0..5), `gen_mipmaps()`, `codepoints()` (valores de glifo como `vector<int>`),
+`draw_codepoint(ref<marco>, codepoint, posicion, tamano, color)`,
+`draw_atlas(ref<marco>, x, y, color)` y
+`draw_atlas_pro(ref<marco>, origen, destino, pivote, rotacion, color)`.
+
+Cargas y ajustes nuevos: `load_font_asset(ventana, ruta)` (envuelve `LoadFont`,
+útil para BMFont `.fnt`), `load_font_ex_count(ventana, ruta, tamano, cantidad)`,
+`load_font_codepoints(ventana, ruta, tamano, codepoints)`,
+`load_font_sdf(ventana, ruta, tamano)` y
+`set_text_line_spacing(espaciado)`. Para cargar un shader solo con fragmento se
+usa `load_shader_fragment(ventana, ruta_fs)`.
+
+Utilidades puras de texto (sin `unsafe`): `text_to_upper`, `text_to_lower`,
+`text_to_pascal`, `text_to_snake`, `text_to_camel`, `text_replace`,
+`text_insert`, `text_remove_spaces`, `text_split(texto, delimitador)`,
+`text_codepoint_count`, `text_codepoints`, `text_from_codepoint`,
+`text_subtext` y `text_find_index`. Para formato dinámico se recomienda la
+interpolación de PenguScript o `std/format`; `rl::TextFormat` no está envuelto
+porque es variádico en C.
+
 ## Límites
 
 La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,

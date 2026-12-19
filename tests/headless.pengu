@@ -257,4 +257,22 @@ main = -> void
   test::is_true(penguease::EaseBounceOut(float::from(1.0), float::from(1.0), float::from(2.0), float::from(1.0)) == float::from(3.0), "EaseBounceOut incorrecta en t=d")
   test::is_true(penguease::EaseElasticOut(float::from(1.0), float::from(1.0), float::from(2.0), float::from(1.0)) == float::from(3.0), "EaseElasticOut incorrecta en t=d")
 
+  -- Utilidades de texto seguras.
+  test::is_true(penguray::text_to_upper("abc") == "ABC", "text_to_upper incorrecto")
+  test::is_true(penguray::text_to_lower("ABC") == "abc", "text_to_lower incorrecto")
+  test::is_true(penguray::text_to_pascal("hello_world") == "HelloWorld", "text_to_pascal incorrecto")
+  test::is_true(penguray::text_to_snake("HelloWorld") == "hello_world", "text_to_snake incorrecto")
+  test::is_true(penguray::text_to_camel("hello_world") == "helloWorld", "text_to_camel incorrecto")
+  test::is_true(penguray::text_replace("hello", "l", "x") == "hexxo", "text_replace incorrecto")
+  test::is_true(penguray::text_insert("hello", "XY", 2) == "heXYllo", "text_insert incorrecto")
+  test::is_true(penguray::text_remove_spaces("a b c") == "abc", "text_remove_spaces incorrecto")
+  partes = penguray::text_split("a,b,c", ",")
+  test::equal<size_t>(#partes, size_t::from(3), "text_split no devolvió 3 partes")
+  test::is_true(partes[1] == "b", "text_split incorrecto")
+  test::is_true(penguray::text_codepoint_count("héllo") == 5, "text_codepoint_count incorrecto")
+  puntos = penguray::text_codepoints("AB")
+  test::equal<size_t>(#puntos, size_t::from(2), "text_codepoints no devolvió 2 puntos")
+  test::is_true(puntos[0] == 65 and puntos[1] == 66, "text_codepoints incorrecto")
+  test::is_true(penguray::text_from_codepoint(65) == "A", "text_from_codepoint incorrecto")
+
   io::println("headless: ok")

@@ -1,0 +1,270 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - rectangle bounds
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 2.5, last time updated with raylib 4.0
+--
+--   Example contributed by Vlad Adrian (@demizdor) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2018-2025 Vlad Adrian (@demizdor) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/char"
+invoke "std/float"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MEASURE_STATE = 0
+const DRAW_STATE = 1
+
+----------------------------------------------------------------------------------
+-- Module Functions Declaration
+----------------------------------------------------------------------------------
+
+-- Draw text using font inside rectangle limits
+draw_text_boxed = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, rec: rl::Rectangle, font_size: float, spacing: float, word_wrap: bool, tint: rl::Color) -> void
+  draw_text_boxed_selectable(frame, font, text, rec, font_size, spacing, word_wrap, tint, 0, 0, rl::WHITE, rl::WHITE)
+
+-- Draw text using font inside rectangle limits with support for text selection
+draw_text_boxed_selectable = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, rec: rl::Rectangle, font_size: float, spacing: float, word_wrap: bool, tint: rl::Color, select_start: int, select_length: int, select_tint: rl::Color, select_back_tint: rl::Color) -> void
+  mut chars = text.chars()
+  length = int::from(#chars)
+  -- Total length of the text, scanned by codepoints in loop
+
+  mut text_offset_y = float::from(0.0)
+  -- Offset between lines (on line break '\n')
+  mut text_offset_x = float::from(0.0)
+  -- Offset X to next character to draw
+
+  base_size = float::from(font.base_size())
+  scale_factor = font_size / base_size
+  -- Character rectangle scaling factor
+
+  -- Word/character wrapping mechanism variables
+  mut state = if word_wrap then MEASURE_STATE else DRAW_STATE
+
+  mut start_line = -1
+  -- Index where to begin drawing (where a line begins)
+  mut end_line = -1
+  -- Index where to stop drawing (where a line ends)
+  mut last_k = -1
+  -- Holds last value of the character position
+
+  mut sel_start = select_start
+
+  mut i = 0
+  mut k = 0
+  while i < length
+    -- Get next codepoint from string and glyph index in font
+    codepoint = chars[i].code()
+
+    mut glyph_width = float::from(0.0)
+    if codepoint != '\n'.code()
+      info = font.glyph_info(codepoint)
+      if info.advanceX == 0
+        glyph_width = font.glyph_atlas_rec(codepoint).width * scale_factor
+      else
+        glyph_width = float::from(info.advanceX) * scale_factor
+
+      if i + 1 < length
+        glyph_width = glyph_width + spacing
+
+    -- NOTE: When wordWrap is ON we first measure how much of the text we can draw before going outside of the rec container
+    -- We store this info in startLine and endLine, then we change states, draw the text between those two variables
+    -- and change states again and again recursively until the end of the text (or until we get outside of the container)
+    -- When wordWrap is OFF we don't need the measure state so we go to the drawing state immediately
+    -- and begin drawing on the next line before we can get outside the container
+    if state == MEASURE_STATE
+      -- TODO: There are multiple types of spaces in UNICODE, maybe it's a good idea to add support for more
+      -- Ref: http://jkorpela.fi/chars/spaces.html
+      if codepoint == ' '.code() or codepoint == '\t'.code() or codepoint == '\n'.code()
+        end_line = i
+
+      if(text_offset_x + glyph_width) > rec.width
+        end_line = if end_line < 1 then i else end_line
+        if i == end_line
+          end_line -= 1
+        if start_line + 1 == end_line
+          end_line = i - 1
+
+        state = 1 - state
+      else if i + 1 == length
+        end_line = i
+        state = 1 - state
+      else if codepoint == '\n'.code()
+        state = 1 - state
+
+      if state == DRAW_STATE
+        text_offset_x = float::from(0.0)
+        i = start_line
+        glyph_width = float::from(0.0)
+
+        -- Save character position when we switch states
+        tmp = last_k
+        last_k = k - 1
+        k = tmp
+    else
+      if codepoint == '\n'.code()
+        if not word_wrap
+          text_offset_y += (base_size + base_size / float::from(2.0)) * scale_factor
+          text_offset_x = float::from(0.0)
+      else
+        if not word_wrap and((text_offset_x + glyph_width) > rec.width)
+          text_offset_y += (base_size + base_size / float::from(2.0)) * scale_factor
+          text_offset_x = float::from(0.0)
+
+        -- When text overflows rectangle height limit, just stop drawing
+        if(text_offset_y + base_size * scale_factor) > rec.height
+          break
+
+        -- Draw selection background
+        mut is_glyph_selected = false
+        if sel_start >= 0 and k >= sel_start and k < (sel_start + select_length)
+          frame.draw_rectangle(rl::Rectangle(rec.x + text_offset_x - float::from(1.0), rec.y + text_offset_y, glyph_width, base_size * scale_factor), select_back_tint)
+          is_glyph_selected = true
+
+        -- Draw current character glyph
+        if codepoint != ' '.code() and codepoint != '\t'.code()
+          glyph_tint = if is_glyph_selected then select_tint else tint
+          font.draw_codepoint(frame, codepoint, rl::Vector2(rec.x + text_offset_x, rec.y + text_offset_y), font_size, glyph_tint)
+
+      if word_wrap and(i == end_line)
+        text_offset_y += (base_size + base_size / float::from(2.0)) * scale_factor
+        text_offset_x = float::from(0.0)
+        start_line = end_line
+        end_line = -1
+        glyph_width = float::from(0.0)
+        sel_start += last_k - k
+        k = last_k
+
+        state = 1 - state
+
+    if text_offset_x != float::from(0.0) or codepoint != ' '.code()
+      text_offset_x += glyph_width
+      -- avoid leading spaces
+
+    i += 1
+    k += 1
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - rectangle bounds")
+
+  text = "Text cannot escape\tthis container\t...word wrap also works when active so here's a long text for testing.\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Nec ullamcorper sit amet risus nullam eget felis eget."
+
+  mut resizing = false
+  mut word_wrap = true
+
+  mut container = rl::Rectangle(float::from(25.0), float::from(25.0), float::from(SCREEN_WIDTH - 50), float::from(SCREEN_HEIGHT - 250))
+  mut resizer = rl::Rectangle(container.x + container.width - float::from(17.0), container.y + container.height - float::from(17.0), float::from(14.0), float::from(14.0))
+
+  -- Minimum width and heigh for the container rectangle
+  min_width = float::from(60.0)
+  min_height = float::from(60.0)
+  max_width = float::from(SCREEN_WIDTH - 50)
+  max_height = float::from(SCREEN_HEIGHT - 160)
+
+  mut last_mouse = rl::Vector2(float::from(0.0), float::from(0.0))
+  -- Stores last mouse coordinates
+  mut border_color = rl::MAROON
+  -- Container border color
+  font = penguray::default_font(window)
+  -- Get default system font
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      word_wrap = not word_wrap
+
+    mouse = window.mouse_position()
+
+    -- Check if the mouse is inside the container and toggle border color
+    if penguray::check_collision_point_rec(mouse, container)
+      border_color = penguray::fade(rl::MAROON, float::from(0.4))
+    else if not resizing
+      border_color = rl::MAROON
+
+    -- Container resizing logic
+    if resizing
+      if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+        resizing = false
+
+      width = container.width + (mouse.x - last_mouse.x)
+      if width > min_width
+        if width < max_width
+          container.width = width
+        else
+          container.width = max_width
+      else
+        container.width = min_width
+
+      height = container.height + (mouse.y - last_mouse.y)
+      if height > min_height
+        if height < max_height
+          container.height = height
+        else
+          container.height = max_height
+      else
+        container.height = min_height
+    else
+      -- Check if we're resizing
+      if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_LEFT) and penguray::check_collision_point_rec(mouse, resizer)
+        resizing = true
+
+    -- Move resizer rectangle properly
+    resizer.x = container.x + container.width - float::from(17.0)
+    resizer.y = container.y + container.height - float::from(17.0)
+
+    last_mouse = mouse
+    -- Update mouse
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_rectangle_lines(container, float::from(3.0), border_color)
+    -- Draw container border
+
+    -- Draw text in container (add some padding)
+    draw_text_boxed(ref(frame), font, text, rl::Rectangle(container.x + float::from(4.0), container.y + float::from(4.0), container.width - float::from(4.0), container.height - float::from(4.0)), float::from(20.0), float::from(2.0), word_wrap, rl::GRAY)
+
+    frame.draw_rectangle(resizer, border_color)
+    -- Draw the resize box
+
+    -- Draw bottom info
+    frame.draw_rectangle(rl::Rectangle(float::from(0.0), float::from(SCREEN_HEIGHT - 54), float::from(SCREEN_WIDTH), float::from(54.0)), rl::GRAY)
+    frame.draw_rectangle(rl::Rectangle(float::from(382.0), float::from(SCREEN_HEIGHT - 34), float::from(12.0), float::from(12.0)), rl::MAROON)
+
+    frame.draw_text("Word Wrap: ", 313, SCREEN_HEIGHT - 115, 20, rl::BLACK)
+    if word_wrap
+      frame.draw_text("ON", 447, SCREEN_HEIGHT - 115, 20, rl::RED)
+    else
+      frame.draw_text("OFF", 447, SCREEN_HEIGHT - 115, 20, rl::BLACK)
+
+    frame.draw_text("Press [SPACE] to toggle word wrap", 218, SCREEN_HEIGHT - 86, 20, rl::GRAY)
+
+    frame.draw_text("Click hold & drag the    to resize the container", 155, SCREEN_HEIGHT - 38, 20, rl::RAYWHITE)
+    ----------------------------------------------------------------------------------

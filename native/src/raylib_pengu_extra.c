@@ -430,6 +430,48 @@ Font rp_load_font_ex_utf8(const char *fileName, int fontSize, const char *utf8, 
     return font;
 }
 
+Font rp_load_font_sdf(const char *fileName, int fontSize) {
+    Font font = { 0 };
+    if (fileName == NULL || fontSize <= 0) return font;
+    int dataSize = 0;
+    unsigned char *data = LoadFileData(fileName, &dataSize);
+    if (data == NULL || dataSize <= 0) return font;
+
+    font.baseSize = fontSize;
+    font.glyphCount = 95;
+    font.glyphs = LoadFontData(data, dataSize, fontSize, NULL, 0, FONT_SDF, &font.glyphCount);
+    if (font.glyphs == NULL) {
+        UnloadFileData(data);
+        font.glyphCount = 0;
+        return font;
+    }
+
+    Image atlas = GenImageFontAtlas(font.glyphs, &font.recs, font.glyphCount, fontSize, 0, 1);
+    if (atlas.data == NULL) {
+        UnloadFontData(font.glyphs, font.glyphCount);
+        UnloadFileData(data);
+        font.glyphs = NULL;
+        font.glyphCount = 0;
+        return font;
+    }
+
+    font.texture = LoadTextureFromImage(atlas);
+    UnloadImage(atlas);
+    UnloadFileData(data);
+    return font;
+}
+
+int rp_font_codepoint_at(Font font, int index) {
+    if (font.glyphs == NULL || index < 0 || index >= font.glyphCount) return -1;
+    return font.glyphs[index].value;
+}
+
+Shader rp_load_shader_fragment(const char *fileName) {
+    Shader empty = { 0 };
+    if (fileName == NULL) return empty;
+    return LoadShader(NULL, fileName);
+}
+
 // ---------------------------------------------------------------------------
 // Audio: own copy for in-memory music and validation of UpdateAudioStream
 // ---------------------------------------------------------------------------

@@ -1,0 +1,98 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - sprite fonts
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   NOTE: raylib is distributed with some free to use fonts (even for commercial pourposes!)
+--         To view details and credits for those fonts, check raylib license file
+--
+--   Example originally created with raylib 1.7, last time updated with raylib 3.7
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2017-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_FONTS = 8
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - sprite fonts")
+
+  -- NOTE: Textures MUST be loaded after Window initialization (OpenGL context is required)
+  mut fonts: vector<penguray::FontHandle> = []
+
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/alagard.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/pixelplay.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/mecha.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/setback.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/romulus.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/pixantiqua.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/alpha_beta.png"))
+  fonts.push(penguray::load_font_asset(window, "resources/sprite_fonts/jupiter_crash.png"))
+
+  messages: vector<string> = ["ALAGARD FONT designed by Hewett Tsoi", "PIXELPLAY FONT designed by Aleksander Shevchuk", "MECHA FONT designed by Captain Falcon", "SETBACK FONT designed by Brian Kent (AEnigma)", "ROMULUS FONT designed by Hewett Tsoi", "PIXANTIQUA FONT designed by Gerhard Grossmann", "ALPHA_BETA FONT designed by Brian Kent (AEnigma)", "JUPITER_CRASH FONT designed by Brian Kent (AEnigma)"]
+
+  spacings: vector<int> = [2, 4, 8, 4, 3, 4, 4, 1]
+
+  mut positions: vector<rl::Vector2> = []
+
+  for i in 0..<MAX_FONTS
+    font = fonts[i]
+    font_size = float::from(font.base_size()) * float::from(2.0)
+    spacing = float::from(spacings[i])
+    width = font.measure(messages[i], font_size, spacing).x
+    positions.push(rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - width / float::from(2.0), float::from(60.0) + float::from(font.base_size()) + float::from(45.0) * float::from(i)))
+
+  -- Small Y position corrections
+  mut position3 = positions[3]
+  position3.y += float::from(8.0)
+  positions[3] = position3
+  mut position4 = positions[4]
+  position4.y += float::from(2.0)
+  positions[4] = position4
+  mut position7 = positions[7]
+  position7.y -= float::from(8.0)
+  positions[7] = position7
+
+  colors: vector<rl::Color> = [rl::MAROON, rl::ORANGE, rl::DARKGREEN, rl::DARKBLUE, rl::DARKPURPLE, rl::LIME, rl::GOLD, rl::RED]
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- TODO: Update your variables here
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("free sprite fonts included with raylib", 220, 20, 20, rl::DARKGRAY)
+    frame.draw_line(rl::Vector2(float::from(220.0), float::from(50.0)), rl::Vector2(float::from(600.0), float::from(50.0)), rl::DARKGRAY)
+
+    for i in 0..<MAX_FONTS
+      font = fonts[i]
+      font_size = float::from(font.base_size()) * float::from(2.0)
+      spacing = float::from(spacings[i])
+      penguray::draw_text_ex(ref(frame), font, messages[i], positions[i], font_size, spacing, colors[i])
+    ----------------------------------------------------------------------------------

@@ -1,0 +1,87 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - font loading
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   NOTE: raylib can load fonts from multiple input file formats:
+--
+--     - TTF/OTF > Sprite font atlas is generated on loading, user can configure
+--                 some of the generation parameters (size, characters to include)
+--     - BMFonts > Angel code font fileformat, sprite font image must be provided
+--                 together with the .fnt file, font generation can not be configured
+--     - XNA Spritefont > Sprite font image, following XNA Spritefont conventions,
+--                 Characters in image must follow some spacing and order rules
+--
+--   Example originally created with raylib 1.4, last time updated with raylib 3.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2016-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - font loading")
+
+  -- Define characters to draw
+  -- NOTE: raylib supports UTF-8 encoding, following list is actually codified as UTF8 internally
+  msg = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHI\nJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklm\nnopqrstuvwxyz{|}~¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒ\nÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö\n÷øùúûüýþÿ"
+
+  -- NOTE: Textures/Fonts MUST be loaded after Window initialization (OpenGL context is required)
+
+  -- BMFont (AngelCode) : Font data and image atlas have been generated using external program
+  font_bm = penguray::load_font_asset(window, "resources/pixantiqua.fnt")
+  -- Requires "resources/pixantiqua.png"
+
+  -- TTF font : Font data and atlas are generated directly from TTF
+  -- NOTE: We define a font base size of 32 pixels tall and up-to 250 characters
+  font_ttf = penguray::load_font_ex_count(window, "resources/pixantiqua.ttf", 32, 250)
+
+  penguray::set_text_line_spacing(16)
+  -- Set line spacing for multiline text (when line breaks are included '\n')
+
+  mut use_ttf = false
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    if window.key_down(rl::KeyboardKey::KEY_SPACE)
+      use_ttf = true
+    else
+      use_ttf = false
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Hold SPACE to use TTF generated font", 20, 20, 20, rl::LIGHTGRAY)
+
+    if not use_ttf
+      penguray::draw_text_ex(ref(frame), font_bm, msg, rl::Vector2(float::from(20.0), float::from(100.0)), float::from(font_bm.base_size()), float::from(2.0), rl::MAROON)
+      frame.draw_text("Using BMFont (Angelcode) imported", 20, window.height() - 30, 20, rl::GRAY)
+    else
+      penguray::draw_text_ex(ref(frame), font_ttf, msg, rl::Vector2(float::from(20.0), float::from(100.0)), float::from(font_ttf.base_size()), float::from(2.0), rl::LIME)
+      frame.draw_text("Using TTF font generated", 20, window.height() - 30, 20, rl::GRAY)
+    ----------------------------------------------------------------------------------

@@ -1,0 +1,266 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - inline styling
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Wagner Barongello (@SultansOfCode) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Wagner Barongello (@SultansOfCode) and Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/char"
+invoke "std/float"
+invoke "std/string"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+----------------------------------------------------------------------------------
+-- Module Functions Declaration
+----------------------------------------------------------------------------------
+
+hex_digit = (value: int) -> string
+  if value < 10
+    "#{value}"
+  else if value == 10
+    "a"
+  else if value == 11
+    "b"
+  else if value == 12
+    "c"
+  else if value == 13
+    "d"
+  else if value == 14
+    "e"
+  else
+    "f"
+
+hex_byte = (value: int) -> string
+  "#{hex_digit(value / 16)}#{hex_digit(value % 16)}"
+
+parse_hex_color = (chars: ref<vector<char>>, start: int, count: int) -> rl::Color
+  mut value = 0
+  mut i = 0
+  while i < count
+    value = value * 16 + chars[start + i].hex_value()
+    i += 1
+  penguray::color_from_int(uint32_t::from(value))
+
+-- Draw text using inline styling
+-- PARAM: color is the default text color, background color is BLANK by default
+-- NOTE: Using input color as the base alpha multiplied to inline styles
+draw_text_styled = (frame: ref<penguray::FrameGuard>, font: penguray::FontHandle, text: string, position: rl::Vector2, font_size: float, spacing: float, color: rl::Color) -> void
+  -- Text inline styling strategy used: [ ] delimiters for format
+  -- - Define foreground color:      [cRRGGBBAA]
+  -- - Define background color:      [bRRGGBBAA]
+  -- - Reset formating:              [r]
+  -- Example: [bAA00AAFF][cFF0000FF]red text on gray background[r] normal text
+
+  if not font.is_valid()
+    return
+
+  mut chars = text.chars()
+  text_len = int::from(#chars)
+
+  mut col_front = color
+  mut col_back = rl::BLANK
+  back_rec_padding = 4
+  -- Background rectangle padding
+
+  mut text_offset_y = float::from(0.0)
+  mut text_offset_x = float::from(0.0)
+  text_line_spacing = float::from(0.0)
+  scale_factor = font_size / float::from(font.base_size())
+
+  mut i = 0
+  while i < text_len
+    codepoint = chars[i].code()
+
+    if chars[i] == '\n'
+      text_offset_y += (font_size + text_line_spacing)
+      text_offset_x = float::from(0.0)
+    else
+      if chars[i] == '['
+        -- Process pipe styling
+        if i + 2 < text_len and chars[i + 1] == 'r' and chars[i + 2] == ']'
+          -- Reset styling
+          col_front = color
+          col_back = rl::BLANK
+
+          i += 3
+          -- Skip "[r]"
+          continue
+          -- Do not draw characters
+        else if i + 1 < text_len and(chars[i + 1] == 'c' or chars[i + 1] == 'b')
+          tag = chars[i + 1]
+          i += 2
+          -- Skip "[c" or "[b" to start parsing color
+
+          -- Parse following color
+          mut col_hex_count = 0
+          while i + col_hex_count < text_len and chars[i + col_hex_count] != ']' and chars[i + col_hex_count].is_hex_digit()
+            col_hex_count += 1
+
+          -- Convert hex color text into actual Color
+          parsed_color = parse_hex_color(ref(chars), i, col_hex_count)
+          if tag == 'c'
+            col_front = parsed_color
+          else if tag == 'b'
+            col_back = parsed_color
+
+          i += (col_hex_count + 1)
+          -- Skip color value retrieved and ']'
+          continue
+          -- Do not draw characters
+
+      info = font.glyph_info(codepoint)
+      rec = font.glyph_atlas_rec(codepoint)
+      mut increase_x = float::from(0.0)
+
+      if info.advanceX == 0
+        increase_x = rec.width * scale_factor + spacing
+      else
+        increase_x += float::from(info.advanceX) * scale_factor + spacing
+
+      -- Draw background rectangle color (if required)
+      if col_back.a > 0
+        frame.draw_rectangle(rl::Rectangle(position.x + text_offset_x, position.y + text_offset_y - float::from(back_rec_padding), increase_x, font_size + float::from(2 * back_rec_padding)), col_back)
+
+      if codepoint != ' '.code() and codepoint != '\t'.code()
+        font.draw_codepoint(frame, codepoint, rl::Vector2(position.x + text_offset_x, position.y + text_offset_y), font_size, col_front)
+
+      text_offset_x += increase_x
+
+    i += 1
+
+-- Measure inline styled text
+-- NOTE: Measuring styled text requires skipping styling data
+-- WARNING: Not considering line breaks
+measure_text_styled = (font: penguray::FontHandle, text: string, font_size: float, spacing: float) -> rl::Vector2
+  mut text_size = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  if not font.is_valid() or text.is_empty()
+    return text_size
+  -- Security check
+
+  mut chars = text.chars()
+  text_len = int::from(#chars)
+  -- Get size in bytes of text
+
+  mut text_width = float::from(0.0)
+  text_height = font_size
+  scale_factor = font_size / float::from(font.base_size())
+
+  mut valid_codepoint_counter = 0
+
+  mut i = 0
+  while i < text_len
+    if chars[i] == '['
+      -- Ignore pipe inline styling
+      if i + 2 < text_len and chars[i + 1] == 'r' and chars[i + 2] == ']'
+        -- Reset styling
+        i += 3
+        -- Skip "[r]"
+        continue
+        -- Do not measure characters
+      else if i + 1 < text_len and(chars[i + 1] == 'c' or chars[i + 1] == 'b')
+        i += 2
+        -- Skip "[c" or "[b" to start parsing color
+
+        mut col_hex_count = 0
+        while i + col_hex_count < text_len and chars[i + col_hex_count] != ']' and chars[i + col_hex_count].is_hex_digit()
+          col_hex_count += 1
+
+        i += (col_hex_count + 1)
+        -- Skip color value retrieved and ']'
+        continue
+        -- Do not measure characters
+    else if chars[i] != '\n'
+      codepoint = chars[i].code()
+      info = font.glyph_info(codepoint)
+
+      if info.advanceX > 0
+        text_width += float::from(info.advanceX)
+      else
+        rec = font.glyph_atlas_rec(codepoint)
+        text_width += rec.width + float::from(info.offsetX)
+
+      valid_codepoint_counter += 1
+
+    i += 1
+
+  text_size.x = text_width * scale_factor + float::from(valid_codepoint_counter - 1) * spacing
+  text_size.y = text_height
+
+  text_size
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - inline styling")
+  font = penguray::default_font(window)
+
+  mut col_random = rl::RED
+  -- Random color used on text
+  mut frame_counter = 0
+  -- Used to generate a new random color every certain frames
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    frame_counter += 1
+
+    if(frame_counter % 20) == 0
+      col_random.r = uint8_t::from(penguray::random_value(0, 255))
+      col_random.g = uint8_t::from(penguray::random_value(0, 255))
+      col_random.b = uint8_t::from(penguray::random_value(0, 255))
+      col_random.a = uint8_t::from(255)
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+
+    frame.clear_background(rl::RAYWHITE)
+
+    -- Text inline styling strategy used: [ ] delimiters for format
+    -- - Define foreground color:      [cRRGGBBAA]
+    -- - Define background color:      [bRRGGBBAA]
+    -- - Reset formating:              [r]
+    -- Colors defined with [cRRGGBBAA] or [bRRGGBBAA] are multiplied by the base color alpha
+    -- This allows global transparency control while keeping per-section styling (ex. text fade effects)
+    -- Example: [bAA00AAFF][cFF0000FF]red text on gray background[r] normal text
+
+    draw_text_styled(ref(frame), font, "This changes the [cFF0000FF]foreground color[r] of provided text!!!", rl::Vector2(float::from(100.0), float::from(80.0)), float::from(20.0), float::from(2.0), rl::BLACK)
+
+    draw_text_styled(ref(frame), font, "This changes the [bFF00FFFF]background color[r] of provided text!!!", rl::Vector2(float::from(100.0), float::from(120.0)), float::from(20.0), float::from(2.0), rl::BLACK)
+
+    draw_text_styled(ref(frame), font, "This changes the [c00ff00ff][bff0000ff]foreground and background colors[r]!!!", rl::Vector2(float::from(100.0), float::from(160.0)), float::from(20.0), float::from(2.0), rl::BLACK)
+
+    draw_text_styled(ref(frame), font, "This changes the [c00ff00ff]alpha[r] relative [cffffffff][b000000ff]from source[r] [cff000088]color[r]!!!", rl::Vector2(float::from(100.0), float::from(200.0)), float::from(20.0), float::from(2.0), rl::Color(0, 0, 0, 100))
+
+    -- Get pointer to formated text
+    text = "Let's be [c#{hex_byte(int::from(col_random.r))}#{hex_byte(int::from(col_random.g))}#{hex_byte(int::from(col_random.b))}FF]CREATIVE[r] !!!"
+    draw_text_styled(ref(frame), font, text, rl::Vector2(float::from(100.0), float::from(240.0)), float::from(40.0), float::from(2.0), rl::BLACK)
+
+    text_size = measure_text_styled(font, text, float::from(40.0), float::from(2.0))
+    frame.draw_rectangle_lines(rl::Rectangle(float::from(100.0), float::from(240.0), text_size.x, text_size.y), float::from(1.0), rl::GREEN)
+    ----------------------------------------------------------------------------------

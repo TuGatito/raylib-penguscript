@@ -1,0 +1,79 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - font spritefont
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   NOTE: Sprite fonts should be generated following this conventions:
+--
+--     - Characters must be ordered starting with character 32 (Space)
+--     - Every character must be contained within the same Rectangle height
+--     - Every character and every line must be separated by the same distance (margin/padding)
+--     - Rectangles must be defined by a MAGENTA color background
+--
+--   Following those constraints, a font can be provided just by an image,
+--   this is quite handy to avoid additional font descriptor files (like BMFonts use)
+--
+--   Example originally created with raylib 1.0, last time updated with raylib 1.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2014-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - font spritefont")
+
+  msg1 = "THIS IS A custom SPRITE FONT..."
+  msg2 = "...and this is ANOTHER CUSTOM font..."
+  msg3 = "...and a THIRD one! GREAT! :D"
+
+  -- NOTE: Textures/Fonts MUST be loaded after Window initialization (OpenGL context is required)
+  font1 = penguray::load_font_asset(window, "resources/custom_mecha.png")
+  -- Font loading
+  font2 = penguray::load_font_asset(window, "resources/custom_alagard.png")
+  -- Font loading
+  font3 = penguray::load_font_asset(window, "resources/custom_jupiter_crash.png")
+  -- Font loading
+
+  font_position1 = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - font1.measure(msg1, float::from(font1.base_size()), float::from(-3.0)).x / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(font1.base_size()) / float::from(2.0) - float::from(80.0))
+
+  font_position2 = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - font2.measure(msg2, float::from(font2.base_size()), float::from(-2.0)).x / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(font2.base_size()) / float::from(2.0) - float::from(10.0))
+
+  font_position3 = rl::Vector2(float::from(SCREEN_WIDTH) / float::from(2.0) - font3.measure(msg3, float::from(font3.base_size()), float::from(2.0)).x / float::from(2.0), float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(font3.base_size()) / float::from(2.0) + float::from(50.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    -- TODO: Update variables here...
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    penguray::draw_text_ex(ref(frame), font1, msg1, font_position1, float::from(font1.base_size()), float::from(-3.0), rl::WHITE)
+    penguray::draw_text_ex(ref(frame), font2, msg2, font_position2, float::from(font2.base_size()), float::from(-2.0), rl::WHITE)
+    penguray::draw_text_ex(ref(frame), font3, msg3, font_position3, float::from(font3.base_size()), float::from(2.0), rl::WHITE)
+    ----------------------------------------------------------------------------------

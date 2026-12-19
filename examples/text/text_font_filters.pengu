@@ -1,0 +1,126 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - font filters
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   NOTE: After font loading, font texture atlas filter could be configured for a softer
+--   display of the font when scaling it to different sizes, that way, it's not required
+--   to generate multiple fonts at multiple sizes (as long as the scaling is not very different)
+--
+--   Example originally created with raylib 1.3, last time updated with raylib 4.2
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - font filters")
+
+  msg = "Loaded Font"
+
+  -- NOTE: Textures/Fonts MUST be loaded after Window initialization (OpenGL context is required)
+
+  -- TTF Font loading with custom generation parameters
+  mut font = penguray::load_font(window, "resources/KAISG.ttf", 96)
+
+  -- Generate mipmap levels to use trilinear filtering
+  -- NOTE: On 2D drawing it won't be noticeable, it looks like FILTER_BILINEAR
+  font.gen_mipmaps()
+
+  mut font_size = float::from(font.base_size())
+  mut font_position = rl::Vector2(float::from(40.0), float::from(SCREEN_HEIGHT) / float::from(2.0) - float::from(80.0))
+  mut text_size = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  -- Setup texture scaling filter
+  font.set_filter(0)
+  mut current_font_filter: int = 0
+  -- TEXTURE_FILTER_POINT
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    font_size += window.mouse_wheel() * float::from(4.0)
+
+    -- Choose font texture filter method
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+      font.set_filter(0)
+      -- TEXTURE_FILTER_POINT
+      current_font_filter = 0
+    else if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+      font.set_filter(1)
+      -- TEXTURE_FILTER_BILINEAR
+      current_font_filter = 1
+    else if window.key_pressed(rl::KeyboardKey::KEY_THREE)
+      -- NOTE: Trilinear filter won't be noticed on 2D drawing
+      font.set_filter(2)
+      -- TEXTURE_FILTER_TRILINEAR
+      current_font_filter = 2
+
+    text_size = penguray::measure_text_ex(font, msg, font_size, float::from(0.0))
+
+    if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      font_position.x -= float::from(10.0)
+    else if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      font_position.x += float::from(10.0)
+
+    -- Load a dropped TTF file dynamically (at current fontSize)
+    if penguray::is_file_dropped()
+      dropped_files = penguray::load_dropped_files()
+
+      -- NOTE: We only support first ttf file dropped
+      if dropped_files.len() > 0 and penguray::is_file_extension(dropped_files[0], ".ttf")
+        font = penguray::load_font(window, dropped_files[0], int::from(font_size))
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Use mouse wheel to change font size", 20, 20, 10, rl::GRAY)
+    frame.draw_text("Use KEY_RIGHT and KEY_LEFT to move text", 20, 40, 10, rl::GRAY)
+    frame.draw_text("Use 1, 2, 3 to change texture filter", 20, 60, 10, rl::GRAY)
+    frame.draw_text("Drop a new TTF font for dynamic loading", 20, 80, 10, rl::DARKGRAY)
+
+    penguray::draw_text_ex(ref(frame), font, msg, font_position, font_size, float::from(0.0), rl::BLACK)
+
+    -- TODO: It seems texSize measurement is not accurate due to chars offsets...
+    -- frame.draw_rectangle_lines(rect(int::from(font_position.x), int::from(font_position.y), int::from(text_size.x), int::from(text_size.y)), float::from(1.0), rl::RED)
+
+    frame.draw_rectangle(rect(0, SCREEN_HEIGHT - 80, SCREEN_WIDTH, 80), rl::LIGHTGRAY)
+    frame.draw_text("Font size: #{font_size.to_fixed(2)}", 20, SCREEN_HEIGHT - 50, 10, rl::DARKGRAY)
+    frame.draw_text("Text size: [#{text_size.x.to_fixed(2)}, #{text_size.y.to_fixed(2)}]", 20, SCREEN_HEIGHT - 30, 10, rl::DARKGRAY)
+    frame.draw_text("CURRENT TEXTURE FILTER:", 250, 400, 20, rl::GRAY)
+
+    if current_font_filter == 0
+      frame.draw_text("POINT", 570, 400, 20, rl::BLACK)
+    else if current_font_filter == 1
+      frame.draw_text("BILINEAR", 570, 400, 20, rl::BLACK)
+    else if current_font_filter == 2
+      frame.draw_text("TRILINEAR", 570, 400, 20, rl::BLACK)
+    ----------------------------------------------------------------------------------

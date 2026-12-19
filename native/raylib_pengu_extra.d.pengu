@@ -53,6 +53,9 @@ extern "C"
   rp_shader_set_matrix = (shader: raylib::Shader, locIndex: int, value: raylib::Matrix) -> int
   rp_shader_set_texture = (shader: raylib::Shader, locIndex: int, texture: raylib::Texture) -> int
   rp_load_font_ex_utf8 = (fileName: string, fontSize: int, utf8: string, utf8Len: size_t) -> raylib::Font
+  rp_load_font_sdf = (fileName: string, fontSize: int) -> raylib::Font
+  rp_font_codepoint_at = (font: raylib::Font, index: int) -> int
+  rp_load_shader_fragment = (fileName: string) -> raylib::Shader
   rp_music_stream_from_memory = (fileType: string, data: string, dataLen: size_t) -> raylib::Music
   rp_unload_music_stream = (music: raylib::Music) -> void
   rp_update_audio_stream = (stream: raylib::AudioStream, data: string, dataLen: size_t, frames: int) -> void

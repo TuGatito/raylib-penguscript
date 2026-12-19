@@ -1,0 +1,324 @@
+-- *******************************************************************************************
+--
+--   raylib [text] example - strings management
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by David Buzatto (@davidbuzatto) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 David Buzatto (@davidbuzatto)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d" as rl
+invoke "../../src/penguray"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_TEXT_LENGTH = 100
+const MAX_TEXT_PARTICLES = 100
+const FONT_SIZE = 30
+
+----------------------------------------------------------------------------------
+-- Types and Structures Definition
+----------------------------------------------------------------------------------
+rune TextParticle
+  text: string
+  rect: rl::Rectangle
+  -- Boundary
+  vel: rl::Vector2
+  -- Velocity
+  ppos: rl::Vector2
+  -- Previous position
+  padding: float
+  border_width: float
+  friction: float
+  elasticity: float
+  color: rl::Color
+  grabbed: bool
+
+  constructor(text: string, rect: rl::Rectangle, vel: rl::Vector2, color: rl::Color)
+    @text = text
+    @rect = rect
+    @vel = vel
+    @ppos = rl::Vector2(float::from(0.0), float::from(0.0))
+    @padding = float::from(5.0)
+    @border_width = float::from(5.0)
+    @friction = float::from(0.99)
+    @elasticity = float::from(0.9)
+    @color = color
+    @grabbed = false
+
+----------------------------------------------------------------------------------
+-- Module Functions Definition
+----------------------------------------------------------------------------------
+random_color = -> rl::Color
+  rl::Color(uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), uint8_t::from(penguray::random_value(0, 255)), 255)
+
+prepare_first_text_particle = ( mut particles: vector<TextParticle>, text: string, screen_width: int, screen_height: int) -> void
+  particles.clear()
+  particles.push(create_text_particle(text, float::from(screen_width) / float::from(2.0), float::from(screen_height) / float::from(2.0), rl::RAYWHITE))
+
+create_text_particle = (text: string, x: float, y: float, color: rl::Color) -> TextParticle
+  vel = rl::Vector2(float::from(penguray::random_value(-200, 200)), float::from(penguray::random_value(-200, 200)))
+  width = float::from(penguray::measure_text(text, FONT_SIZE) + 10)
+  height = float::from(FONT_SIZE + 10)
+  TextParticle(text, rl::Rectangle(x, y, width, height), vel, color)
+
+slice_text_particle = ( mut particles: vector<TextParticle>, particle_pos: int, slice_length: int, tp: TextParticle) -> void
+  length = int::from(#tp.text)
+
+  if length > 1 and(int::from(#particles) + length) < MAX_TEXT_PARTICLES
+    mut i = 0
+    while i < length
+      text = if slice_length == 1 then "#{tp.text[i]}" else penguray::text_subtext(tp.text, i, slice_length)
+      particles.push(create_text_particle(text, tp.rect.x + float::from(i) * tp.rect.width / float::from(length), tp.rect.y, random_color()))
+      i += slice_length
+    particles.remove_at(size_t::from(particle_pos))
+    -- Realocate text particles
+
+slice_text_particle_by_char = ( mut particles: vector<TextParticle>, tp: TextParticle, char_to_slice: char) -> void
+  delimiter = "#{char_to_slice}"
+  tokens = penguray::text_split(tp.text, delimiter)
+  token_count = int::from(#tokens)
+
+  if token_count > 1
+    text_length = int::from(#tp.text)
+    mut i = 0
+    while i < text_length
+      if tp.text[i] == char_to_slice
+        particles.push(create_text_particle(delimiter, tp.rect.x, tp.rect.y, random_color()))
+      i += 1
+    mut token_index = 0
+    while token_index < token_count
+      token = tokens[token_index]
+      token_length = int::from(#token)
+      mut token_x = tp.rect.x
+      if token_length > 0
+        token_x = tp.rect.x + float::from(token_index) * tp.rect.width / float::from(token_length)
+      particles.push(create_text_particle(token, token_x, tp.rect.y, random_color()))
+      token_index += 1
+    if token_count > 0
+      particles.remove_at(size_t::from(0))
+      -- Realocate text particles
+
+shatter_text_particle = ( mut particles: vector<TextParticle>, particle_pos: int, tp: TextParticle) -> void
+  slice_text_particle( mut particles, particle_pos, 1, tp)
+
+glue_text_particles = ( mut particles: vector<TextParticle>, p1: int, p2: int) -> int
+  if p1 < 0 or p2 < 0 or p1 >= int::from(#particles) or p2 >= int::from(#particles)
+    return -1
+
+  grabbed = particles[p1]
+  target = particles[p2]
+
+  mut tp = create_text_particle(grabbed.text + target.text, grabbed.rect.x, grabbed.rect.y, rl::RAYWHITE)
+  tp.grabbed = true
+  particles.push(tp)
+
+  mut old_grabbed = particles[p1]
+  old_grabbed.grabbed = false
+  particles[p1] = old_grabbed
+
+  if p1 < p2
+    particles.remove_at(size_t::from(p2))
+    particles.remove_at(size_t::from(p1))
+  else
+    particles.remove_at(size_t::from(p1))
+    particles.remove_at(size_t::from(p2))
+
+  int::from(#particles) - 1
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [text] example - strings management")
+
+  mut text_particles: vector<TextParticle> = []
+  mut grabbed_index = -1
+  mut press_offset = rl::Vector2(float::from(0.0), float::from(0.0))
+
+  prepare_first_text_particle( mut text_particles, "raylib => fun videogames programming!", SCREEN_WIDTH, SCREEN_HEIGHT)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ----------------------------------------------------------------------------------
+    delta = penguray::frame_time()
+    mouse_pos = window.mouse_position()
+
+    -- Checks if a text particle was grabbed
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      mut i = int::from(#text_particles) - 1
+      while i >= 0
+        mut tp = text_particles[i]
+        press_offset.x = mouse_pos.x - tp.rect.x
+        press_offset.y = mouse_pos.y - tp.rect.y
+        if penguray::check_collision_point_rec(mouse_pos, tp.rect)
+          tp.grabbed = true
+          text_particles[i] = tp
+          grabbed_index = i
+          break
+        i -= 1
+
+    -- Releases any text particle that was grabbed
+    if window.mouse_button_released(rl::MouseButton::MOUSE_BUTTON_LEFT)
+      if grabbed_index >= 0 and grabbed_index < int::from(#text_particles)
+        mut tp = text_particles[grabbed_index]
+        tp.grabbed = false
+        text_particles[grabbed_index] = tp
+      grabbed_index = -1
+
+    -- Slice or shatter a text particle
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_RIGHT)
+      mut i = int::from(#text_particles) - 1
+      while i >= 0
+        tp = text_particles[i]
+        if penguray::check_collision_point_rec(mouse_pos, tp.rect)
+          if window.key_down(rl::KeyboardKey::KEY_LEFT_SHIFT)
+            shatter_text_particle( mut text_particles, i, tp)
+          else
+            slice_text_particle( mut text_particles, i, int::from(#tp.text) / 2, tp)
+          if grabbed_index == i
+            grabbed_index = -1
+          else if grabbed_index > i
+            grabbed_index -= 1
+          break
+        i -= 1
+
+    -- Shake text particles
+    if window.mouse_button_pressed(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+      mut i = 0
+      while i < int::from(#text_particles)
+        mut tp = text_particles[i]
+        if not tp.grabbed
+          tp.vel = rl::Vector2(float::from(penguray::random_value(-2000, 2000)), float::from(penguray::random_value(-2000, 2000)))
+          text_particles[i] = tp
+        i += 1
+
+    -- Reset using TextTo* functions
+    if window.key_pressed(rl::KeyboardKey::KEY_ONE)
+      prepare_first_text_particle( mut text_particles, "raylib => fun videogames programming!", SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+    if window.key_pressed(rl::KeyboardKey::KEY_TWO)
+      prepare_first_text_particle( mut text_particles, penguray::text_to_upper("raylib => fun videogames programming!"), SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+    if window.key_pressed(rl::KeyboardKey::KEY_THREE)
+      prepare_first_text_particle( mut text_particles, penguray::text_to_lower("raylib => fun videogames programming!"), SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+    if window.key_pressed(rl::KeyboardKey::KEY_FOUR)
+      prepare_first_text_particle( mut text_particles, penguray::text_to_pascal("raylib_fun_videogames_programming"), SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+    if window.key_pressed(rl::KeyboardKey::KEY_FIVE)
+      prepare_first_text_particle( mut text_particles, penguray::text_to_snake("RaylibFunVideogamesProgramming"), SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+    if window.key_pressed(rl::KeyboardKey::KEY_SIX)
+      prepare_first_text_particle( mut text_particles, penguray::text_to_camel("raylib_fun_videogames_programming"), SCREEN_WIDTH, SCREEN_HEIGHT)
+      grabbed_index = -1
+
+    -- Slice by char pressed only when we have one text particle
+    char_pressed_code = window.char_pressed()
+    if char_pressed_code > 0 and int::from(#text_particles) == 1
+      char_text = penguray::text_from_codepoint(char_pressed_code)
+      if #char_text > 0
+        char_pressed = char_text[0]
+        if char_pressed >= 'A' and char_pressed <= 'z'
+          tp0 = text_particles[0]
+          slice_text_particle_by_char( mut text_particles, tp0, char_pressed)
+          grabbed_index = -1
+
+    -- Updates each text particle state
+    mut i = 0
+    while i < int::from(#text_particles)
+      mut tp = text_particles[i]
+
+      -- The text particle is not grabbed
+      if not tp.grabbed
+        -- Text particle repositioning using the velocity
+        tp.rect.x += tp.vel.x * delta
+        tp.rect.y += tp.vel.y * delta
+
+        -- Does the text particle hit the screen right boundary?
+        if(tp.rect.x + tp.rect.width) >= float::from(SCREEN_WIDTH)
+          tp.rect.x = float::from(SCREEN_WIDTH) - tp.rect.width
+          -- Text particle repositioning
+          tp.vel.x = -tp.vel.x * tp.elasticity
+          -- Elasticity makes the text particle lose 10% of its velocity on hit
+        else if tp.rect.x <= float::from(0.0)
+          tp.rect.x = float::from(0.0)
+          tp.vel.x = -tp.vel.x * tp.elasticity
+
+        -- The same for y axis
+        if(tp.rect.y + tp.rect.height) >= float::from(SCREEN_HEIGHT)
+          tp.rect.y = float::from(SCREEN_HEIGHT) - tp.rect.height
+          tp.vel.y = -tp.vel.y * tp.elasticity
+        else if tp.rect.y <= float::from(0.0)
+          tp.rect.y = float::from(0.0)
+          tp.vel.y = -tp.vel.y * tp.elasticity
+
+        -- Friction makes the text particle lose 1% of its velocity each frame
+        tp.vel.x = tp.vel.x * tp.friction
+        tp.vel.y = tp.vel.y * tp.friction
+        text_particles[i] = tp
+      else
+        -- Text particle repositioning using the mouse position
+        tp.rect.x = mouse_pos.x - press_offset.x
+        tp.rect.y = mouse_pos.y - press_offset.y
+
+        -- While the text particle is grabbed, recalculates its velocity
+        tp.vel.x = (tp.rect.x - tp.ppos.x) / delta
+        tp.vel.y = (tp.rect.y - tp.ppos.y) / delta
+        tp.ppos.x = tp.rect.x
+        tp.ppos.y = tp.rect.y
+        text_particles[i] = tp
+
+        -- Glue text particles when dragging and pressing left ctrl
+        if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+          mut j = 0
+          while j < int::from(#text_particles)
+            if grabbed_index >= 0 and grabbed_index < int::from(#text_particles)
+              grabbed_particle = text_particles[grabbed_index]
+              if j != grabbed_index and grabbed_particle.grabbed
+                target = text_particles[j]
+                if penguray::check_collision_recs(grabbed_particle.rect, target.rect)
+                  new_index = glue_text_particles( mut text_particles, grabbed_index, j)
+                  if new_index >= 0
+                    grabbed_index = new_index
+            j += 1
+      i += 1
+    ----------------------------------------------------------------------------------
+
+    -- Draw
+    ----------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    mut i = 0
+    while i < int::from(#text_particles)
+      tp = text_particles[i]
+      frame.draw_rectangle(rl::Rectangle(tp.rect.x - tp.border_width, tp.rect.y - tp.border_width, tp.rect.width + tp.border_width * float::from(2.0), tp.rect.height + tp.border_width * float::from(2.0)), rl::BLACK)
+      frame.draw_rectangle(tp.rect, tp.color)
+      frame.draw_text(tp.text, int::from(tp.rect.x + tp.padding), int::from(tp.rect.y + tp.padding), FONT_SIZE, rl::BLACK)
+      i += 1
+
+    frame.draw_text("grab a text particle by pressing with the mouse and throw it by releasing", 10, 10, 10, rl::DARKGRAY)
+    frame.draw_text("slice a text particle by pressing it with the mouse right button", 10, 30, 10, rl::DARKGRAY)
+    frame.draw_text("shatter a text particle keeping left shift pressed and pressing it with the mouse right button", 10, 50, 10, rl::DARKGRAY)
+    frame.draw_text("glue text particles by grabbing than and keeping left control pressed", 10, 70, 10, rl::DARKGRAY)
+    frame.draw_text("1 to 6 to reset", 10, 90, 10, rl::DARKGRAY)
+    frame.draw_text("when you have only one text particle, you can slice it by pressing a char", 10, 110, 10, rl::DARKGRAY)
+    frame.draw_text("TEXT PARTICLE COUNT: #{int::from(#text_particles)}", 10, window.height() - 30, 20, rl::BLACK)
+    ----------------------------------------------------------------------------------
