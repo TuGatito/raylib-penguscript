@@ -1,7 +1,29 @@
+<div align="center">
+
+[← Documentación](README.md) · [README principal](../README.md)
+
+</div>
+
 # Verificación
+
+> **Scripts principales:** `scripts/verify.sh` · `scripts/check-bindings.sh` · `scripts/check-contracts.sh` · `scripts/check-runtime-contracts.sh`
 
 Esta página reúne los comandos para comprobar bindings, wrappers, contratos y
 metadata de `raylib-penguscript`.
+
+## Contenido
+
+- [Requisitos](#requisitos)
+- [Script principal](#script-principal)
+- [Pruebas incluidas](#pruebas-incluidas)
+- [Auditoría de bindings y `unsafe`](#auditoría-de-bindings-y-unsafe)
+- [Ejemplos manuales](#ejemplos-manuales)
+- [Uso desde otro proyecto](#uso-desde-otro-proyecto)
+- [Problemas frecuentes](#problemas-frecuentes)
+- [Pruebas de producción 0.9](#pruebas-de-producción-09)
+- [Referencias de seguridad](#referencias-de-seguridad)
+
+---
 
 ## Requisitos
 
@@ -18,9 +40,9 @@ metadata de `raylib-penguscript`.
 
 ## Script principal
 
-~~~bash
+```bash
 PENGU=/ruta/a/pengu scripts/verify.sh
-~~~
+```
 
 Ejecuta, en orden:
 
@@ -32,19 +54,22 @@ Ejecuta, en orden:
 4. `scripts/check-contracts.sh`: contratos de compilación (constructores
    privados, ausencia de `.raw()`/`begin()` manual, rechazo de `Send`/captura de
    guards y ausencia de `raw<T>`/`unsafe` en firmas públicas).
-5. `tests/headless.pengu (incluye mutación de imágenes y callback de traza)` y `tests/invalid_handles.pengu` y `tests/callbacks.pengu` (callbacks seguros de traza, audio, procesadores y guardado de texto) (handles inválidos,
-   `try_load_*` y `pengumath`).
-6. `tests/graphics.pengu (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)` y `scripts/check-runtime-contracts.sh` solo si hay
-   `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu (incluye imagen inválida al mutar)` y exige pánicos
-   controlados con cierre limpio de la ventana, incluidos métodos sobre handles
-   inválidos.
+5. `tests/headless.pengu` (incluye mutación de imágenes y callback de traza),
+   `tests/invalid_handles.pengu` (handles inválidos, `try_load_*` y `pengumath`) y
+   `tests/callbacks.pengu` (callbacks seguros de traza, audio, procesadores y
+   guardado de texto).
+6. `tests/graphics.pengu` (incluye mallas, materiales, modelos y
+   `TextureHandle.update_from_image`) y `scripts/check-runtime-contracts.sh` solo
+   si hay `DISPLAY`; el segundo ejecuta `tests/guard_failures.pengu` (incluye
+   imagen inválida al mutar) y exige pánicos controlados con cierre limpio de la
+   ventana, incluidos métodos sobre handles inválidos.
 
 Variables: `PENGU`, `PENGU_SKIP_GRAPHICS=1`, `TEST_TIMEOUT`,
 `GRAPHICS_TIMEOUT`.
 
 ## Pruebas incluidas
 
-### `tests/headless.pengu (incluye mutación de imágenes y callback de traza)`
+### `tests/headless.pengu` (incluye mutación de imágenes y callback de traza)
 
 No abre ventana. Comprueba:
 
@@ -59,7 +84,7 @@ No abre ventana. Comprueba:
 
 Salida esperada: `headless: ok`.
 
-### `tests/graphics.pengu (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)`
+### `tests/graphics.pengu` (incluye mallas, materiales, modelos y `TextureHandle.update_from_image`)
 
 Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 
@@ -76,7 +101,7 @@ Abre una ventana de 480×320 y se cierra tras 20 frames. Comprueba:
 Salida esperada: `graphics: ok (21 frames)` y descarga de modelo, framebuffer,
 texturas y ventana.
 
-### `tests/guard_failures.pengu (incluye imagen inválida al mutar)` y `scripts/check-runtime-contracts.sh`
+### `tests/guard_failures.pengu` (incluye imagen inválida al mutar) y `scripts/check-runtime-contracts.sh`
 
 Requieren `DISPLAY`: abren una ventana real y comprueban que fallan con un
 pánico controlado, cerrando la ventana limpiamente, un segundo `FrameGuard`,
@@ -100,10 +125,10 @@ Genera archivos temporales que deben fallar en `pengu check` y termina con
 
 ## Auditoría de bindings y `unsafe`
 
-~~~bash
+```bash
 pengu audit
 pengu audit --unsafe
-~~~
+```
 
 `pengu audit` verifica el lock, los dos upstreams vendorizados (`raylib` y
 `raygui` con sus checksums de árbol) y los cinco `.d.pengu` generados. La
@@ -128,18 +153,21 @@ wrappers para revisión. El shim C incluye `_Static_assert` de layout de 64 bits
 `raw<T>` propio. En Linux x64 con `cc`/`g++` se puede intentar además una
 pasada de sanitizers con `PENGU_CFLAGS` y `PENGU_CXXFLAGS`:
 
-~~~bash
+```bash
 PENGU_CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
 PENGU_CXXFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" \
-  pengu run tests/headless.pengu (incluye mutación de imágenes y callback de traza)
-~~~
+  pengu run tests/headless.pengu
+```
 
-La primera compilación con sanitizers recompila raylib y raygui desde
-`vendor/` y puede tardar varios minutos.
+(Incluye mutación de imágenes y callback de traza.)
+
+> [!NOTE]
+> La primera compilación con sanitizers recompila raylib y raygui desde
+> `vendor/` y puede tardar varios minutos.
 
 ## Ejemplos manuales
 
-~~~bash
+```bash
 pengu run examples/smoke.pengu
 pengu run examples/window.pengu
 pengu run examples/phase0.pengu
@@ -147,7 +175,7 @@ pengu run examples/phase1.pengu
 pengu run examples/phase2.pengu
 pengu run examples/phase3.pengu
 pengu run examples/showcase.pengu
-~~~
+```
 
 Los ejemplos usan la API segura con `begin_frame()`/`FrameGuard`; los
 callbacks de `with`, `with_shader` y `with_font` reciben
@@ -155,19 +183,19 @@ callbacks de `with`, `with_shader` y `with_font` reciben
 
 ## Uso desde otro proyecto
 
-~~~sh
+```sh
 pengu add file:///ruta/a/raylib-penguscript --version "^0.5.0"
-~~~
+```
 
 En un proyecto nuevo, importa las rutas instaladas:
 
-~~~pengu
+```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
 invoke "raylib_penguscript/src/penguray"
 invoke "raylib_penguscript/src/pengugui"
 invoke "raylib_penguscript/src/pengucam"
 invoke "raylib_penguscript/src/pengumath"
-~~~
+```
 
 `pengu add` resuelve la dependencia, crea `pengu.lock` y el consumidor compila
 las fuentes vendorizadas con `[native].c_sources`. Comprueba con
@@ -179,38 +207,53 @@ porque `pengu audit` prohíbe `unsafe`/`extern`/`raw` en `kind = "pengu"`.
 
 ## Problemas frecuentes
 
-### `cannot find -lGL` o `cannot find -lX11`
+<details>
+<summary><b><code>cannot find -lGL</code> o <code>cannot find -lX11</code></b></summary>
 
 Instala las cabeceras y bibliotecas de desarrollo de OpenGL/X11 de tu
 distribución (por ejemplo `libgl1-mesa-dev libx11-dev libxrandr-dev
 libxinerama-dev libxcursor-dev libxi-dev`). El manifiesto enlaza esas
 bibliotecas del sistema; ya no hay `native/lib/linker` ni `.a`.
 
-### `no se pudo abrir la ventana (ya hay otra ventana activa...)`
+</details>
+
+<details>
+<summary><b><code>no se pudo abrir la ventana (ya hay otra ventana activa...)</code></b></summary>
 
 Solo puede existir un `Window` vivo por proceso. Si otro `Window` o un recurso
 GPU que lo retiene sigue vivo, el segundo constructor falla con pánico; deja
 caer el primero o declara el nuevo después de destruirlo.
 
-### `no se pudo abrir el dispositivo de audio`
+</details>
+
+<details>
+<summary><b><code>no se pudo abrir el dispositivo de audio</code></b></summary>
 
 Igual que la ventana: `AudioDevice` es único por proceso. Los recursos de audio
 guardan `shared<AudioState>`, así que el dispositivo no se cierra hasta que se
 liberan.
 
-### `graphics.pengu` no abre ventana
+</details>
+
+<details>
+<summary><b><code>graphics.pengu</code> no abre ventana</b></summary>
 
 Comprueba `DISPLAY`; sin sesión gráfica usa `PENGU_SKIP_GRAPHICS=1`. La prueba
 headless no necesita ventana.
 
-### Errores de formato
+</details>
+
+<details>
+<summary><b>Errores de formato</b></summary>
 
 Los ejemplos se formatean con el mismo `pengu` usado para verificar. Si
 actualizas el formateador, ejecuta:
 
-~~~bash
+```bash
 pengu fmt examples/phase0.pengu
-~~~
+```
+
+</details>
 
 ## Pruebas de producción 0.9
 
@@ -270,3 +313,11 @@ pengu fmt examples/phase0.pengu
   acotado a `1..4096`.
 - Los parsers de archivos/estilo de raylib/raygui y el código nativo de
   terceros siguen siendo la frontera no confiable del binding.
+
+---
+
+<div align="center">
+
+[← pengulights](pengulights.md) · [Índice de docs](README.md) · [README principal](../README.md)
+
+</div>

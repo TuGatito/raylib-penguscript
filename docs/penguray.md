@@ -1,4 +1,12 @@
+<div align="center">
+
+[← Documentación](README.md) · [README principal](../README.md) · [pengugui →](pengugui.md)
+
+</div>
+
 # `penguray`: recursos con contexto y guards RAII
+
+> **Módulo:** `src/penguray.pengu` · **Requiere `unsafe`:** No · **Modelo:** RAII + contexto único
 
 `src/penguray.pengu` envuelve los recursos de raylib que requieren
 `Unload*`/`Close*`, valida las precondiciones y ata su vida a la ventana o al
@@ -6,16 +14,39 @@ dispositivo de audio que los creó. La API pública no expone `raw<T>`, no exige
 `unsafe` y no ofrece `.raw()`; para funciones no envueltas se usa la API cruda
 de `native/raylib.d` dentro de `unsafe`.
 
+## Contenido
+
+- [Importar](#importar)
+- [Contexto, ownership e hilos](#contexto-ownership-e-hilos)
+- [Ventana, frames y dibujo](#ventana-frames-y-dibujo)
+- [Imágenes](#imágenes)
+- [Texturas y render textures](#texturas-y-render-textures)
+- [Fuentes y shaders](#fuentes-y-shaders)
+- [Mallas, materiales y modelos](#mallas-materiales-y-modelos)
+- [Callbacks](#callbacks)
+  - [Shaders, mallas dinámicas y animaciones](#shaders-mallas-dinámicas-y-animaciones)
+- [Audio](#audio)
+- [Errores, pánicos y parsers nativos](#errores-pánicos-y-parsers-nativos)
+- [Ventana ampliada, guards y dibujo](#ventana-ampliada-guards-y-dibujo)
+- [Rendimiento, assets y novedades 0.9](#rendimiento-assets-y-novedades-09)
+- [Formas, vértices y mezcla personalizada](#formas-vértices-y-mezcla-personalizada)
+- [Texto, fuentes y shaders de texto](#texto-fuentes-y-shaders-de-texto)
+- [Shaders, render targets y modelos ampliados](#shaders-render-targets-y-modelos-ampliados)
+- [Límites](#límites)
+
+---
+
 ## Importar
 
-~~~pengu
+```pengu
 invoke "../native/raylib.d" as rl
 invoke "../src/penguray"
-~~~
+```
 
-En un proyecto consumidor se usa la ruta instalada:
-`invoke "raylib_penguscript/native/raylib.d" as rl` y
-`invoke "raylib_penguscript/src/penguray"`.
+> [!TIP]
+> En un proyecto consumidor se usa la ruta instalada:
+> `invoke "raylib_penguscript/native/raylib.d" as rl` y
+> `invoke "raylib_penguscript/src/penguray"`.
 
 ## Contexto, ownership e hilos
 
@@ -43,7 +74,7 @@ En un proyecto consumidor se usa la ruta instalada:
 ## Ventana, frames y dibujo
 
 | Miembro | Efecto |
-|----------|---------|
+| :--- | :--- |
 | `Window(ancho, alto, titulo)` | Abre la ventana (pánico si falla o ya existe) |
 | `is_ready()`, `should_close()` | Estado de la ventana |
 | `set_target_fps(fps)` | Valida `fps > 0` |
@@ -87,43 +118,19 @@ con `rp_image_commit`: si la validación falla, la imagen original permanece
 intacta y los alias (`alias = imagen`) ven el cambio tras confirmar.
 `duplicate()` crea una copia profunda independiente.
 
-Consulta y archivo: `is_valid`, `width`, `height`, `format`, `duplicate`,
-`save(ruta) -> bool`, `save_as_code(ruta) -> bool`, `pixel_color(x, y)`,
-`set_pixel(x, y, color)`. No tiene `.raw()`.
+| Grupo | Operaciones |
+| :--- | :--- |
+| **Consulta y archivo** | `is_valid`, `width`, `height`, `format`, `duplicate`, `save(ruta) -> bool`, `save_as_code(ruta) -> bool`, `pixel_color(x, y)`, `set_pixel(x, y, color)`. No tiene `.raw()`. |
+| **Geometría y formato (`mut`)** | `format_to(formato)` (`1..25`), `to_pot(relleno)`, `crop(recorte)` (recorte finito, positivo y dentro de la imagen), `resize(ancho, alto)`, `resize_nn(ancho, alto)`, `resize_canvas(ancho, alto, offset_x, offset_y, relleno)`, `mipmaps()`, `dither(r, g, b, a)` (`1..8`), `blur(tamano)` (`1..256`). |
+| **Transformaciones y color (`mut`)** | `alpha_crop(umbral)`, `alpha_clear(color, umbral)`, `alpha_mask(mascara)` (mismo tamaño), `alpha_premultiply()`, `flip_horizontal()`, `flip_vertical()`, `rotate(grados)` (`0..359`), `rotate_cw()`, `rotate_ccw()`, `tint(color)`, `invert()`, `grayscale()`, `contrast(valor)` (`-255..255`), `brightness(valor)` (`-255..255`), `replace_color(color, reemplazo)`. |
+| **Dibujo sobre la imagen (sin ventana ni frame)** | `clear(color)`, `draw_line(x0, y0, x1, y1, color)`, `draw_rectangle(x, y, ancho, alto, color)` (rectángulo positivo dentro de la imagen), `draw_circle(cx, cy, radio, color)`, `draw_text(texto, x, y, tamano, color)` (`tamano` `1..4096`). |
+| **Fábricas** | `load_image(ruta)`, `image_from_memory(tipo, datos: string)`, `image_from_texture(ventana, textura)`, `image_from_screen(ventana)`, `image_from_image(imagen, recorte)`, `image_from_channel(imagen, canal)` (`0..3`), `image_from_text(texto, tamano, color)`, `gen_image_color`, `gen_image_checked`, `gen_image_white_noise`, `gen_image_perlin_noise`, `gen_image_cellular`, `gen_image_text`, `gen_image_gradient_linear(ancho, alto, direccion, inicio, fin)` (`direccion` `0..359`), `gen_image_gradient_radial(ancho, alto, densidad, interior, exterior)` y `gen_image_gradient_square(...)` (`densidad` `0..1`). |
 
-Operaciones `mut` de geometría y formato: `format_to(formato)` (`1..25`),
-`to_pot(relleno)`, `crop(recorte)` (recorte finito, positivo y dentro de la
-imagen), `resize(ancho, alto)`, `resize_nn(ancho, alto)`,
-`resize_canvas(ancho, alto, offset_x, offset_y, relleno)`, `mipmaps()`,
-`dither(r, g, b, a)` (`1..8`), `blur(tamano)` (`1..256`).
-
-Transformaciones y color: `alpha_crop(umbral)`, `alpha_clear(color, umbral)`,
-`alpha_mask(mascara)` (mismo tamaño), `alpha_premultiply()`,
-`flip_horizontal()`, `flip_vertical()`, `rotate(grados)` (`0..359`),
-`rotate_cw()`, `rotate_ccw()`, `tint(color)`, `invert()`, `grayscale()`,
-`contrast(valor)` (`-255..255`), `brightness(valor)` (`-255..255`),
-`replace_color(color, reemplazo)`.
-
-Dibujo sobre la imagen (sin ventana ni frame): `clear(color)`,
-`draw_line(x0, y0, x1, y1, color)`,
-`draw_rectangle(x, y, ancho, alto, color)` (rectángulo positivo dentro de la
-imagen), `draw_circle(cx, cy, radio, color)`, `draw_text(texto, x, y, tamano,
-color)` (`tamano` `1..4096`).
-
-Fábricas: `load_image(ruta)`, `image_from_memory(tipo, datos: string)`,
-`image_from_texture(ventana, textura)`, `image_from_screen(ventana)`,
-`image_from_image(imagen, recorte)`, `image_from_channel(imagen, canal)`
-(`0..3`), `image_from_text(texto, tamano, color)`, `gen_image_color`,
-`gen_image_checked`, `gen_image_white_noise`, `gen_image_perlin_noise`,
-`gen_image_cellular`, `gen_image_text`, `gen_image_gradient_linear(ancho, alto,
-direccion, inicio, fin)` (`direccion` `0..359`),
-`gen_image_gradient_radial(ancho, alto, densidad, interior, exterior)` y
-`gen_image_gradient_square(...)` (`densidad` `0..1`).
-
-Las dimensiones deben estar entre `1` y `16384`; en `gen_image_checked`,
-`checks_x`/`checks_y > 0`; en `gen_image_white_noise`, `factor` en `0..1`; en
-`gen_image_perlin_noise`, `escala > 0`; en `gen_image_cellular`,
-`tamano_celda > 0`.
+> [!NOTE]
+> Las dimensiones deben estar entre `1` y `16384`; en `gen_image_checked`,
+> `checks_x`/`checks_y > 0`; en `gen_image_white_noise`, `factor` en `0..1`; en
+> `gen_image_perlin_noise`, `escala > 0`; en `gen_image_cellular`,
+> `tamano_celda > 0`.
 
 ## Texturas y render textures
 
@@ -142,7 +149,7 @@ Fábricas: `render_texture(ventana, ancho, alto)` y
 `render_texture_ex(ventana, ancho, alto, formato)` con dimensiones `1..16384` y
 `PixelFormat` `1..25`.
 
-~~~pengu
+```pengu
 render = penguray::render_texture(ventana, 320, 180)
 dibujar = (m: ref<penguray::FrameGuard>) -> void
   m.clear_background(rl::DARKBLUE)
@@ -150,7 +157,7 @@ dibujar = (m: ref<penguray::FrameGuard>) -> void
 penguray::with_frame((m: ref<penguray::FrameGuard>) -> void
   render.with(m, dibujar)
   render.draw(m, 40, 410))
-~~~
+```
 
 ## Fuentes y shaders
 
@@ -298,12 +305,15 @@ main = -> void
 `AudioDevice`: `is_ready()`, `set_master_volume(volumen)` (`0..1`).
 
 - `WaveHandle` (CPU, sin contexto): `is_valid`, `frame_count`, `sample_rate`,
-  `channels`, `to_sound(deviceo)`, `save(ruta)`. Fábricas `load_wave(ruta)` y
-  `wave_from_memory(tipo, datos: string)`; `datos` no vacío y <= `int`.
+  `channels`, `sample_size`, `to_sound(deviceo)`, `save(ruta)`,
+  `samples_i16()` (copia las muestras de una onda de 16 bits). Fábricas
+  `load_wave(ruta)` y `wave_from_memory(tipo, datos: string)`; `datos` no
+  vacío y <= `int`.
 - `SoundHandle`: `is_valid`, `play`, `stop`, `pause`, `resume`, `is_playing`,
-  `set_volume`/`set_pan` (`0..1`/`-1..1`), `set_pitch` (>0). Fábricas
-  `load_sound(deviceo, ruta)`, `sound_from_wave(deviceo, onda)`,
-  `WaveHandle.to_sound(deviceo)`.
+  `set_volume`/`set_pan` (`0..1`/`-1..1`), `set_pitch` (>0) y `alias()`
+  (crea un alias ligero con `LoadSoundAlias` que se libera con
+  `UnloadSoundAlias`). Fábricas `load_sound(deviceo, ruta)`,
+  `sound_from_wave(deviceo, onda)`, `WaveHandle.to_sound(deviceo)`.
 - `MusicHandle`: `is_valid`, `play`, `update`, `stop`, `pause`, `resume`,
   `is_playing`, `seek` (>=0), `set_volume`/`set_pan`/`set_pitch`,
   `time_length`, `time_played`. Fábricas `load_music(deviceo, ruta)` y
@@ -313,12 +323,25 @@ main = -> void
   descarga la música.
 - `AudioStreamHandle`: `is_valid`, `play`, `pause`, `resume`, `stop`,
   `is_playing`, `is_processed`, `set_volume`/`set_pan`/`set_pitch`,
-  `update(datos: string, frames: int)`. Fábrica
+  `update(datos: string, frames: int)`, `update_f32(muestras: vector<float>)`
+  y `update_i16(muestras: vector<int16_t>)`. Fábrica
   `load_audio_stream(deviceo, sample_rate, sample_size, canales)` con tasa
   `1..192000`, `sample_size` en `{8, 16, 32}` y `canales` en `1..8`.
   `update` exige `frames > 0` y que la longitud de `datos` sea exactamente
   `frames * canales * (sample_size / 8)`; el shim C vuelve a validarlo antes
-  de copiar.
+  de copiar. `update_f32` y `update_i16` exigen que la cantidad de muestras
+  sea no vacía y múltiplo de los canales del stream.
+- `set_audio_stream_buffer_size_default(frames)` fija el tamaño por defecto del
+  búfer de los streams (`> 0`).
+- `music_effects(musica) -> MusicEffectsHandle`: cadena de efectos integrada
+  sobre el stream de una música. `enable_lowpass(activo, cutoff = 70/44100)` y
+  `enable_delay(activo)` (retardo de un segundo) se pueden activar o desactivar
+  en caliente; el destructor desengancha ambos procesadores.
+- `mixed_exponent(exponente = 1.0) -> MixedExponentHandle`: procesador mixto
+  con distorsión `sign(x) * |x|^exponente`; `set_exponent(nuevo)` y
+  `average_volume(i)` (`0..399`) exponen el historial de volumen medio. El
+  destructor desengancha el procesador. Solo puede existir una cadena de
+  efectos de música y un procesador mixto activos a la vez.
 
 ## Errores, pánicos y parsers nativos
 
@@ -338,7 +361,7 @@ fuente está acotado a `1..4096`. Los decodificadores de imágenes/audio/fuentes
 y el parser de estilos de raylib/raygui son código nativo de terceros: los
 bytes malformados siguen siendo la frontera de confianza no verificada por
 PenguScript; los estilos `.rgs` de propiedades sí se validan antes de aplicar
-propiedades (ver `docs/pengugui.md`).
+propiedades (ver [`docs/pengugui.md`](pengugui.md)).
 
 ## Ventana ampliada, guards y dibujo
 
@@ -413,7 +436,7 @@ Utilidades puras sin `unsafe`: colores (`fade`, `color_to_int`,
   dibuja instancias con validación de malla/material y lista no vacía.
 - **Shaders:** `ShaderHandle.set_float_array`, `set_int_array`,
   `set_vec2_array`, `set_vec3_array` y `set_vec4_array` usan `SetShaderValueV`
-  a través del shim C con localización validada y vector no vacío.
+  a través del shim C con localización validada y vector no vacía.
 - **Imágenes:** `image_colors()` devuelve todos los píxeles como
   `vector<Color>`, `image_palette(maximo)` la paleta, `export_memory(tipo)`
   codifica a memoria (`".png"`), `convolve(kernel, tamano)` aplica una
@@ -518,18 +541,27 @@ añade `draw_cube_v`, `draw_cube_wires_v` y `draw_sphere_ex` para dibujar cajas
 y esferas con vector de posición y tamaño.
 
 Para luces direccionales, puntuales o focos se usa `src/pengulights.pengu`
-(ver `docs/pengulights.md`). `CameraRig.mut orbit(angulo)` rota la cámara
+(ver [`docs/pengulights.md`](pengulights.md)). `CameraRig.mut orbit(angulo)` rota la cámara
 alrededor de su objetivo en el eje Y, como sustituto seguro de
 `UpdateCamera(..., CAMERA_ORBITAL)`. `Window.key_pressed_repeat(tecla)` expone
 la repetición de teclado.
 
 ## Límites
 
-La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,
-mallas/materiales/modelos, animaciones de modelos, audio con callbacks y
-procesadores, fuentes, shaders, callbacks de traza/guardado de texto y
-utilidades matemáticas. Siguen siendo necesarios los bindings crudos para
-callbacks binarios o de carga de archivos, `rlgl` de bajo nivel, eventos de
-automatización, VR y utilidades `Mem*`. Para eso se usa `native/raylib.d`
-dentro de `unsafe`. El paquete está verificado en Linux x64 LP64 y el CI usa
-Xvfb; no se promete compatibilidad con otras ABI o plataformas sin verificar.
+> [!WARNING]
+> La API segura cubre recursos, dibujo 2D/3D, ventana/entrada, imágenes,
+> mallas/materiales/modelos, animaciones de modelos, audio con callbacks y
+> procesadores, fuentes, shaders, callbacks de traza/guardado de texto y
+> utilidades matemáticas. Siguen siendo necesarios los bindings crudos para
+> callbacks binarios o de carga de archivos, `rlgl` de bajo nivel, eventos de
+> automatización, VR y utilidades `Mem*`. Para eso se usa `native/raylib.d`
+> dentro de `unsafe`. El paquete está verificado en Linux x64 LP64 y el CI usa
+> Xvfb; no se promete compatibilidad con otras ABI o plataformas sin verificar.
+
+---
+
+<div align="center">
+
+[← Índice de docs](README.md) · [README principal](../README.md) · [pengugui →](pengugui.md)
+
+</div>

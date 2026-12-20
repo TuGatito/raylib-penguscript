@@ -1,9 +1,27 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" alt="raylib-penguscript logo" width="160" />
+
 # raylib-penguscript
+
+**Safe, RAII-based [raylib](https://www.raylib.com/) & [raygui](https://github.com/raysan5/raygui) bindings and wrappers for [PenguScript](https://github.com/TuGatito/PenguScript).**
 
 [![License: Zlib](https://img.shields.io/badge/license-Zlib-blue.svg)](LICENSE)
 [![PenguScript](https://img.shields.io/badge/PenguScript-0.4.0%2B-6f42c1.svg)](https://github.com/TuGatito/PenguScript)
 [![raylib](https://img.shields.io/badge/raylib-6.5--dev-00a86b.svg)](https://www.raylib.com/)
 [![raygui](https://img.shields.io/badge/raygui-5.1--dev-ff6b35.svg)](https://github.com/raysan5/raygui)
+[![Docs](https://img.shields.io/badge/docs-Spanish%20guides-0ea5e9.svg)](docs/README.md)
+
+[Modules](#modules-and-api-layers) ·
+[Quick Start](#quick-start-with-safe-wrappers) ·
+[Platforms](#supported-platforms) ·
+[Safety Model](#safety-model) ·
+[Documentation](#documentation) ·
+[Verification](#development-and-verification)
+
+</div>
+
+---
 
 Official [raylib](https://www.raylib.com/) bindings for
 [PenguScript](https://github.com/TuGatito/PenguScript), generated with
@@ -22,8 +40,10 @@ cameras, math, and raygui controls.
 
 - [Modules and API layers](#modules-and-api-layers)
 - [Requirements](#requirements)
+- [Supported platforms](#supported-platforms)
 - [Adding to a new project](#adding-to-a-new-project)
 - [Quick start with safe wrappers](#quick-start-with-safe-wrappers)
+- [Safe game helpers](#safe-game-helpers)
 - [Using the raw bindings](#using-the-raw-bindings)
 - [Safe wrappers vs raw bindings](#safe-wrappers-vs-raw-bindings)
 - [Safety model](#safety-model)
@@ -33,10 +53,12 @@ cameras, math, and raygui controls.
 - [Project structure](#project-structure)
 - [License](#license)
 
+---
+
 ## Modules and API layers
 
 | Module | Header | Functions | Binding file |
-|--------|--------|----------:|--------------|
+| :--- | :--- | ---: | :--- |
 | `raylib` | `raylib.h` | 620 | `native/raylib.d.pengu` |
 | `raymath` | `raymath.h` | 146 | `native/raymath.d.pengu` |
 | `rcamera` | `rcamera.h` | 12 | `native/rcamera.d.pengu` |
@@ -74,6 +96,8 @@ The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
 > package name remains `raylib-penguscript`, so the default dependency alias is
 > still `raylib_penguscript` (or whatever you chose with `--name`).
 
+---
+
 ## Requirements
 
 - PenguScript **0.4.0 or newer** with per-platform `[native.*]` layers (`defines`,
@@ -90,15 +114,17 @@ The public wrapper API exposes no `raw<T>`, requires no `unsafe`, has no
   are vendored in `vendor/` and compiled from source through
   `[native.<os>].c_sources`. No `.a` files or setup scripts are required.
 
+---
+
 ## Supported platforms
 
 | Platform | Build command | Status |
-|----------|---------------|--------|
-| Linux x64 X11 (GLFW) | `pengu build app.pengu --release` | Verified (primary, Xvfb CI) |
-| Windows x64 (MinGW-w64) | `pengu build app.pengu --target-os windows` | Native layers/frameworks configured; runtime not verified yet |
-| macOS x64/arm64 (Cocoa) | `pengu build app.pengu --target-os macos` (or native host) | Objective-C/frameworks configured; runtime not verified yet |
-| Emscripten / WebAssembly | `pengu build app.pengu --platform emscripten` | Builds `.cjs`/`.wasm` + `.html`; Node headless tests pass, browser GPU runtime not verified |
-| Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) | `pengu build app.pengu --platform android` | NativeActivity APK builds; device/emulator runtime not verified |
+| :--- | :--- | :--- |
+| **Linux x64 X11 (GLFW)** | `pengu build app.pengu --release` | Verified (primary, Xvfb CI) |
+| **Windows x64 (MinGW-w64)** | `pengu build app.pengu --target-os windows` | Native layers/frameworks configured; runtime not verified yet |
+| **macOS x64/arm64 (Cocoa)** | `pengu build app.pengu --target-os macos` (or native host) | Objective-C/frameworks configured; runtime not verified yet |
+| **Emscripten / WebAssembly** | `pengu build app.pengu --platform emscripten` | Builds `.cjs`/`.wasm` + `.html`; Node headless tests pass, browser GPU runtime not verified |
+| **Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`)** | `pengu build app.pengu --platform android` | NativeActivity APK builds; device/emulator runtime not verified |
 
 Android APK packaging is configured in `pengu.toml`:
 
@@ -115,6 +141,8 @@ launch the APK. For WebAssembly, pass `--out build/app.html` for a browser shell
 or use the default `.cjs` + `.wasm` with Node. The Emscripten layer enables
 GLFW and `ASYNCIFY`, so the normal blocking `while not window.should_close()`
 loop works in the browser.
+
+---
 
 ## Adding to a new project
 
@@ -164,7 +192,11 @@ consumer project compiles the vendored raylib/raygui sources with
 > package to `kind = "cpp"` (or `"hybrid"`) in `pengu.toml`; see
 > [Using the raw bindings](#using-the-raw-bindings).
 
+---
+
 ## Quick start with safe wrappers
+
+### Basic window, texture, and font
 
 ```pengu
 invoke "raylib_penguscript/native/raylib.d" as rl
@@ -221,6 +253,8 @@ main = -> void
       rl::Rectangle(float::from(20.0), float::from(48.0), float::from(280.0), float::from(32.0))
     )
 ```
+
+---
 
 ## Safe game helpers
 
@@ -285,8 +319,10 @@ main = -> void
   // `trace` uninstalls the callback when it goes out of scope.
 ```
 
-See `docs/penguray.md` for the complete image operation list, material/model
+See [`docs/penguray.md`](docs/penguray.md) for the complete image operation list, material/model
 methods and callback threading rules.
+
+---
 
 ## Using the raw bindings
 
@@ -325,25 +361,30 @@ are the right place for advanced features that the wrappers do not expose yet.
 Prefer keeping raw calls in a small module with a safe, validated surface rather
 than spreading `unsafe` through application code.
 
+---
+
 ## Safe wrappers vs raw bindings
 
 | Concern | Safe wrappers (`src/penguray`, ...) | Raw bindings (`native/*.d.pengu`) |
-|---------|------------------------------|------------------------------------|
-| Package kind | Works in `kind = "pengu"` | Requires `kind = "cpp"` or `"hybrid"` |
-| Calling convention | No `unsafe`, no `raw<T>` | `unsafe` required for every `extern` call |
-| Resource lifetime | Automatic RAII (`Unload*`/`Close*` in destructors) | Manual `Unload*`/`Close*` |
-| Window/audio lifetime | Single instance; resources retain context | You control global state and order |
-| Rendering guards | `FrameGuard`, `with`, `with_shader`, `with_font` | Manual `Begin*`/`End*` |
-| Argument validation | Dimensions, ranges, paths, buffers, UTF-8 | Raw C contract |
-| raygui buffers | Bounded `TextInput`, NUL guaranteed | `raw<char>` and capacities |
-| Thread rules | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
-| Math | `pengumath` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
-| Game helpers | Window/input, common 2D drawing, shader uniforms, images, meshes/materials/models, trace/audio callbacks, `try_load_*` with `Result` | Manual C calls |
-| Function coverage | Resources, images, meshes/materials/models with animations, dynamic mesh buffers, 9-slice, shaders on materials/models, window/input/gamepad/touch/clipboard, 2D/3D drawing and RAII guards, colors/collisions/cameras, GUI, camera, math, trace/audio/text-file callbacks and audio processors | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
+| :--- | :--- | :--- |
+| **Package kind** | Works in `kind = "pengu"` | Requires `kind = "cpp"` or `"hybrid"` |
+| **Calling convention** | No `unsafe`, no `raw<T>` | `unsafe` required for every `extern` call |
+| **Resource lifetime** | Automatic RAII (`Unload*`/`Close*` in destructors) | Manual `Unload*`/`Close*` |
+| **Window/audio lifetime** | Single instance; resources retain context | You control global state and order |
+| **Rendering guards** | `FrameGuard`, `with`, `with_shader`, `with_font` | Manual `Begin*`/`End*` |
+| **Argument validation** | Dimensions, ranges, paths, buffers, UTF-8 | Raw C contract |
+| **raygui buffers** | Bounded `TextInput`, NUL guaranteed | `raw<char>` and capacities |
+| **Thread rules** | Non-`Send` handles/guards rejected by checker | `unsafe` and raw pointers allowed |
+| **Math** | `pengumath` (all 146 functions, no `unsafe`) | `raymath` requires `unsafe` for every call |
+| **Game helpers** | Window/input, common 2D drawing, shader uniforms, images, meshes/materials/models, trace/audio callbacks, `try_load_*` with `Result` | Manual C calls |
+| **Function coverage** | Resources, images, meshes/materials/models with animations, dynamic mesh buffers, 9-slice, shaders on materials/models, window/input/gamepad/touch/clipboard, 2D/3D drawing and RAII guards, colors/collisions/cameras, GUI, camera, math, trace/audio/text-file callbacks and audio processors | All 620 raylib functions + raymath, rcamera, rlgl, raygui |
 
-**Recommendation:** start with the safe wrappers. Drop to raw bindings only for
-advanced functions not covered yet (binary file callbacks, low-level rlgl, VR,
-etc.), and wrap those calls in your own safe helpers where possible.
+> [!TIP]
+> **Recommendation:** start with the safe wrappers. Drop to raw bindings only for
+> advanced functions not covered yet (binary file callbacks, low-level rlgl, VR,
+> etc.), and wrap those calls in your own safe helpers where possible.
+
+---
 
 ## Safety model
 
@@ -424,17 +465,24 @@ etc.), and wrap those calls in your own safe helpers where possible.
   but only Linux has full runtime/CI coverage. See the platform table above for
   the exact verification level of each platform.
 
+---
+
 ## Documentation
 
-The detailed guides are currently written in Spanish:
+The detailed guides are currently written in Spanish (see the [documentation hub](docs/README.md)):
 
 | Guide | Contents |
-|-------|----------|
+| :--- | :--- |
+| [docs/README.md](docs/README.md) | Navigation hub and layer architecture diagram |
 | [docs/penguray.md](docs/penguray.md) | Context, ownership, guards, resources, and limits of `penguray` |
 | [docs/pengugui.md](docs/pengugui.md) | `TextInput`, controls, styles, tooltips, and threading |
 | [docs/pengucam.md](docs/pengucam.md) | `CameraRig`, RAII 3D mode, and limits |
 | [docs/pengumath.md](docs/pengumath.md) | Safe `raymath` value wrappers and result runes |
+| [docs/penguease.md](docs/penguease.md) | Pure easing functions compatible with `reasings.h` |
+| [docs/pengulights.md](docs/pengulights.md) | Safe shader lights compatible with `rlights.h` |
 | [docs/verificacion.md](docs/verificacion.md) | Tests, contracts, audit, bindgen checks, and troubleshooting |
+
+---
 
 ## Development and verification
 
@@ -465,7 +513,12 @@ pengu run examples/window.pengu
 pengu run examples/showcase.pengu
 ```
 
+---
+
 ## Regenerating the bindings
+
+<details>
+<summary>Show <code>pengu bindgen</code> commands</summary>
 
 The generated `.d.pengu` files and their hashes in `[binding.generated]` must
 stay in sync with the vendored headers:
@@ -491,6 +544,10 @@ Run `pengu install`, `pengu audit`, and `scripts/check-bindings.sh` after
 regenerating. Add `--check` to each `bindgen` command to verify reproducibility
 without writing files.
 
+</details>
+
+---
+
 ## Project structure
 
 ```text
@@ -507,12 +564,18 @@ src/pengucam.pengu         CameraRig and RAII 3D mode
 src/pengumath.pengu         safe value wrappers for all raymath functions
 examples/                     smoke, window, phase0-3, and showcase
 tests/                        headless, invalid-handle, graphics, guard, and style fixtures
-docs/                         layer guides and verification notes
+docs/                         layer guides, logo asset, and verification notes
 scripts/                      verification, contracts, binding coverage, runtime checks
 ```
+
+---
 
 ## License
 
 raylib and raygui are distributed under the Zlib license (see
 `vendor/*/LICENSE`). The bindings and wrappers in this repository are
 distributed under the Zlib license as well.
+
+> [!NOTE]
+> The mascot logo in `docs/assets/logo.png` is original artwork created for
+> `raylib-penguscript` and is independent of raylib's trademarked logo.
