@@ -1,0 +1,97 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - mixed processor
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 4.2
+--
+--   Example contributed by hkc (@hatkidchan) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 hkc (@hatkidchan)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/format"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - mixed processor")
+
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  -- Attach the mixed audio processor; the guard detaches it on exit
+  mixed = penguray::mixed_exponent(float::from(1.0))
+
+  music = penguray::load_music(device, "resources/country.mp3")
+  sound = penguray::load_sound(device, "resources/coin.wav")
+
+  music.play()
+
+  -- Audio exponentiation value
+  mut exponent = float::from(1.0)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    music.update()
+    -- Update music buffer with new stream data
+
+    -- Modify processing variables
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      exponent -= float::from(0.05)
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      exponent += float::from(0.05)
+
+    if exponent <= float::from(0.5)
+      exponent = float::from(0.5)
+    if exponent >= float::from(3.0)
+      exponent = float::from(3.0)
+
+    mixed.set_exponent(exponent)
+
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      sound.play()
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("MUSIC SHOULD BE PLAYING!", 255, 150, 20, rl::LIGHTGRAY)
+
+    frame.draw_text("EXPONENT = #{format::fixed(exponent as double, 2)}", 215, 180, 20, rl::LIGHTGRAY)
+
+    frame.draw_rectangle(penguray::rectangle(float::from(199.0), float::from(199.0), float::from(402.0), float::from(34.0)), rl::LIGHTGRAY)
+    for i in 0..<400
+      average_volume = mixed.average_volume(i)
+      line_x = float::from(201 + i)
+      line_top = float::from(232 - int::from(float::from(32.0) * average_volume))
+      frame.draw_line(rl::Vector2(line_x, line_top), rl::Vector2(line_x, float::from(232.0)), rl::MAROON)
+    frame.draw_rectangle_lines(penguray::rectangle(float::from(199.0), float::from(199.0), float::from(402.0), float::from(34.0)), float::from(1.0), rl::GRAY)
+
+    frame.draw_text("PRESS SPACE TO PLAY OTHER SOUND", 200, 250, 20, rl::LIGHTGRAY)
+    frame.draw_text("USE LEFT AND RIGHT ARROWS TO ALTER DISTORTION", 140, 280, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------
+  -- De-Initialization is handled automatically by the guarded resources

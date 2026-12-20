@@ -204,3 +204,16 @@ extern "C"
   rp_material_set_map_filter = (id: uint64_t, mapType: int, filter: int) -> int
   rp_material_set_map_wrap = (id: uint64_t, mapType: int, wrap: int) -> int
   rp_camera_orbit = (camera: raylib::Camera3D, angle: float) -> raylib::Camera3D
+
+  -- Audio PCM helpers and built-in effects
+  rp_audio_stream_update_f32 = (stream: raylib::AudioStream, data: raw<float>, count: int, frames: int) -> void
+  rp_audio_stream_update_i16 = (stream: raylib::AudioStream, data: raw<int16_t>, count: int, frames: int) -> void
+  rp_wave_copy_i16 = (wave: raylib::Wave, out: raw<int16_t>, count: int) -> int
+  rp_audio_effects_attach = (stream: raylib::AudioStream) -> int
+  rp_audio_effects_detach = (stream: raylib::AudioStream) -> void
+  rp_audio_effects_set_lowpass = (enabled: int, cutoff: float) -> void
+  rp_audio_effects_set_delay = (enabled: int) -> void
+  rp_audio_mixed_exponent_attach = (exponent: float) -> int
+  rp_audio_mixed_exponent_set = (exponent: float) -> void
+  rp_audio_mixed_exponent_average = (index: int) -> float
+  rp_audio_mixed_exponent_detach = () -> void

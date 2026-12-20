@@ -3991,15 +3991,20 @@ enchanting AudioDevice
 rune SoundState
   private _audio: shared<AudioState>
   private handle: rl::Sound
+  private is_alias: bool
 
-  private constructor(audio: shared<AudioState>, handle: rl::Sound)
+  private constructor(audio: shared<AudioState>, handle: rl::Sound, is_alias: bool)
     @_audio = audio
     @handle = handle
+    @is_alias = is_alias
 
   destructor
     unsafe
       if rl::IsSoundValid(@handle)
-        rl::UnloadSound(@handle)
+        if @is_alias
+          rl::UnloadSoundAlias(@handle)
+        else
+          rl::UnloadSound(@handle)
 
 rune SoundHandle
   private _state: shared<SoundState>
@@ -4070,13 +4075,20 @@ enchanting SoundHandle
     unsafe
       rl::SetSoundPan(@_state.handle, pan)
 
+  alias = -> SoundHandle
+    if not @is_valid()
+      assert::fail("SoundHandle.alias needs a valid sound")
+    alias_sound = unsafe
+      rl::LoadSoundAlias(@_state.handle)
+    SoundHandle(shared<SoundState>(@_state._audio, alias_sound, true))
+
 load_sound = (device: AudioDevice, path: string) -> SoundHandle
   if path.is_empty()
     assert::fail("load_sound needs a path")
   device_state = device._state
   sound = unsafe
     rl::LoadSound(path)
-  SoundHandle(shared<SoundState>(device_state, sound))
+  SoundHandle(shared<SoundState>(device_state, sound, false))
 
 sound_from_wave = (device: AudioDevice, wave: WaveHandle) -> SoundHandle
   wave.to_sound(device)
@@ -4119,7 +4131,24 @@ enchanting WaveHandle
     device_state = device._state
     sound = unsafe
       rl::LoadSoundFromWave(@_state.handle)
-    SoundHandle(shared<SoundState>(device_state, sound))
+    SoundHandle(shared<SoundState>(device_state, sound, false))
+
+  samples_i16 = -> vector<int16_t>
+    if not @is_valid()
+      assert::fail("WaveHandle.samples_i16 needs a valid wave")
+    if @sample_size() != uint32_t::from(16)
+      assert::fail("WaveHandle.samples_i16 needs a 16-bit wave")
+    total = int::from(@frame_count()) * int::from(@channels())
+    mut output: vector<int16_t> = []
+    if total == 0
+      return output
+    output.resize(size_t::from(total))
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_wave_copy_i16(@_state.handle, raw<int16_t>(ref(output[0])), total)
+    if ok == 0
+      assert::fail("WaveHandle.samples_i16 could not read samples")
+    output
 
   save = (path: string) -> bool
     if path.is_empty()
@@ -4327,11 +4356,13 @@ rune AudioStreamState
   private _audio: shared<AudioState>
   private handle: rl::AudioStream
   private bytes_per_frame: int
+  private channels: int
 
-  private constructor(audio: shared<AudioState>, handle: rl::AudioStream, bytes_per_frame: int)
+  private constructor(audio: shared<AudioState>, handle: rl::AudioStream, bytes_per_frame: int, channels: int)
     @_audio = audio
     @handle = handle
     @bytes_per_frame = bytes_per_frame
+    @channels = channels
 
   destructor
     unsafe
@@ -4426,6 +4457,30 @@ enchanting AudioStreamHandle
     unsafe
       rlx::rp_update_audio_stream(@_state.handle, data, #data, frames)
 
+  -- Enqueues 32-bit float PCM samples for every channel.
+  update_f32 = (samples: vector<float>) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.update_f32 needs a valid stream")
+    count = #samples
+    channels = @_state.channels
+    if channels <= 0 or count == 0 or count % channels != 0
+      assert::fail("AudioStreamHandle.update_f32 needs a non-empty sample count divisible by the channel count")
+    frames = count / channels
+    unsafe
+      rlx::rp_audio_stream_update_f32(@_state.handle, raw<float>(ref(samples[0])), int::from(count), int::from(frames))
+
+  -- Enqueues 16-bit signed PCM samples for every channel.
+  update_i16 = (samples: vector<int16_t>) -> void
+    if not @is_valid()
+      assert::fail("AudioStreamHandle.update_i16 needs a valid stream")
+    count = #samples
+    channels = @_state.channels
+    if channels <= 0 or count == 0 or count % channels != 0
+      assert::fail("AudioStreamHandle.update_i16 needs a non-empty sample count divisible by the channel count")
+    frames = count / channels
+    unsafe
+      rlx::rp_audio_stream_update_i16(@_state.handle, raw<int16_t>(ref(samples[0])), int::from(count), int::from(frames))
+
 load_audio_stream = (device: AudioDevice, sample_rate: uint32_t, sample_size: uint32_t, channels: uint32_t) -> AudioStreamHandle
   mut valid: int = 0
   unsafe
@@ -4436,7 +4491,92 @@ load_audio_stream = (device: AudioDevice, sample_rate: uint32_t, sample_size: ui
   stream = unsafe
     rl::LoadAudioStream(sample_rate, sample_size, channels)
   bytes = int::from(channels) * (int::from(sample_size) / 8)
-  AudioStreamHandle(shared<AudioStreamState>(device_state, stream, bytes))
+  AudioStreamHandle(shared<AudioStreamState>(device_state, stream, bytes, int::from(channels)))
+
+set_audio_stream_buffer_size_default = (size: int) -> void
+  if size <= 0
+    assert::fail("set_audio_stream_buffer_size_default needs a positive frame count")
+  unsafe
+    rl::SetAudioStreamBufferSizeDefault(size)
+
+rune MusicEffectsState
+  private stream: rl::AudioStream
+
+  private constructor(stream: rl::AudioStream)
+    @stream = stream
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_audio_effects_attach(stream)
+    if ok == 0
+      assert::fail("music_effects needs a valid music stream and no other effect chain")
+
+  destructor
+    unsafe
+      rlx::rp_audio_effects_detach(@stream)
+
+rune MusicEffectsHandle
+  private _state: shared<MusicEffectsState>
+
+  private constructor(state: shared<MusicEffectsState>)
+    @_state = state
+
+enchanting MusicEffectsHandle
+  enable_lowpass = (enabled: bool, cutoff: float = float::from(70.0 / 44100.0)) -> void
+    if not float::is_finite(cutoff) or cutoff <= float::from(0.0)
+      assert::fail("MusicEffectsHandle.enable_lowpass needs a positive cutoff")
+    mut flag: int = 0
+    if enabled
+      flag = 1
+    unsafe
+      rlx::rp_audio_effects_set_lowpass(flag, cutoff)
+
+  enable_delay = (enabled: bool) -> void
+    mut flag: int = 0
+    if enabled
+      flag = 1
+    unsafe
+      rlx::rp_audio_effects_set_delay(flag)
+
+music_effects = (music: MusicHandle) -> MusicEffectsHandle
+  if not music.is_valid()
+    assert::fail("music_effects needs a valid music")
+  MusicEffectsHandle(shared<MusicEffectsState>(music._state.handle.stream))
+
+rune MixedExponentState
+  private constructor(exponent: float)
+    mut ok: int = 0
+    unsafe
+      ok = rlx::rp_audio_mixed_exponent_attach(exponent)
+    if ok == 0
+      assert::fail("mixed_exponent needs no other active mixed exponent processor")
+
+  destructor
+    unsafe
+      rlx::rp_audio_mixed_exponent_detach()
+
+rune MixedExponentHandle
+  private _state: shared<MixedExponentState>
+
+  private constructor(state: shared<MixedExponentState>)
+    @_state = state
+
+enchanting MixedExponentHandle
+  set_exponent = (exponent: float) -> void
+    if not float::is_finite(exponent)
+      assert::fail("MixedExponentHandle.set_exponent needs a finite value")
+    unsafe
+      rlx::rp_audio_mixed_exponent_set(exponent)
+
+  average_volume = (index: int) -> float
+    if index < 0 or index >= 400
+      assert::fail("MixedExponentHandle.average_volume needs an index between 0 and 399")
+    unsafe
+      rlx::rp_audio_mixed_exponent_average(index)
+
+mixed_exponent = (exponent: float = float::from(1.0)) -> MixedExponentHandle
+  if not float::is_finite(exponent) or exponent <= float::from(0.0)
+    assert::fail("mixed_exponent needs a positive finite exponent")
+  MixedExponentHandle(shared<MixedExponentState>(exponent))
 
 -- ===========================================================================
 -- Drawing text with a custom font (requires an active frame)

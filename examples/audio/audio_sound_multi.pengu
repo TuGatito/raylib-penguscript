@@ -1,0 +1,79 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - sound multi
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.0, last time updated with raylib 5.0
+--
+--   Example contributed by Jeffery Myers (@JeffM2501) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2023-2025 Jeffery Myers (@JeffM2501)
+--
+-- *******************************************************************************************
+
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const MAX_SOUNDS = 10
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - sound multi")
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  -- Load audio file into the first slot as the 'source' sound
+  source_sound = penguray::load_sound(device, "resources/sound.wav")
+
+  -- Load an alias of the sound into slots 1-9. These do not own the sound data,
+  -- but can be played. The handles are managed and released automatically.
+  mut sounds: vector<penguray::SoundHandle> = []
+  sounds.push(source_sound)
+  mut i = 1
+  while i < MAX_SOUNDS
+    sounds.push(source_sound.alias())
+    i += 1
+
+  mut current_sound = 0
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      sounds[current_sound].play()
+      -- Play the next open sound slot
+      current_sound += 1
+      -- Increment the sound slot
+
+      -- If the sound slot is out of bounds, go back to 0
+      if current_sound >= MAX_SOUNDS
+        current_sound = 0
+
+      -- NOTE: Another approach would be to look at the list for the first sound
+      -- that is not playing and use that slot
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("Press SPACE to PLAY a WAV sound!", 200, 180, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

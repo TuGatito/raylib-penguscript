@@ -1,0 +1,238 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - spectrum visualizer
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Inspired by Inigo Quilez's https://www.shadertoy.com/
+--   Resources/specification: https://gist.github.com/soulthreads/2efe50da4be1fb5f7ab60ff14ca434b8
+--
+--   Example created by created by IANN (@meisei4) reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 IANN (@meisei4)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+invoke "../../src/pengumath.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const GLSL_VERSION = 330
+
+const MONO = 1
+const SAMPLE_RATE = 44100
+const SAMPLE_RATE_F = 44100.0
+const FFT_WINDOW_SIZE = 1024
+const BUFFER_SIZE = 512
+const PER_SAMPLE_BIT_DEPTH = 16
+const AUDIO_STREAM_RING_BUFFER_SIZE = FFT_WINDOW_SIZE * 2
+const EFFECTIVE_SAMPLE_RATE = SAMPLE_RATE_F * 0.5
+const WINDOW_TIME = 1024.0 / 22050.0
+const FFT_HISTORICAL_SMOOTHING_DUR = 2.0
+-- https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/minDecibels
+const MIN_DECIBELS = -100.0
+-- https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/maxDecibels
+const MAX_DECIBELS = -30.0
+const INVERSE_DECIBEL_RANGE = 1.0 / (MAX_DECIBELS - MIN_DECIBELS)
+const DB_TO_LINEAR_SCALE = 20.0 / 2.302585092994046
+-- https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/smoothingTimeConstant
+const SMOOTHING_TIME_CONSTANT = 0.8
+const TEXTURE_HEIGHT = 1
+const FFT_ROW = 0
+const TAPBACK_POS = 0.01
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+cos_f = (value: float) -> float
+  float::from(math::cos(value as double))
+
+-- Cooley-Tukey FFT https://en.wikipedia.org/wiki/Cooley%E2%80%93Tukey_FFT_algorithm#Data_reordering,_bit_reversal,_and_in-place_algorithms
+-- Spectrum complex values are stored as (real, imaginary) pairs in a Vector2
+cooley_tukey_fft_slow = ( mut spectrum: vector<rl::Vector2>, n: int) -> void
+  mut j = 0
+  for i in 1..<(n - 1)
+    mut bit = n >> 1
+    while j >= bit
+      j -= bit
+      bit >>= 1
+    j += bit
+    if i < j
+      temp = spectrum[i]
+      spectrum[i] = spectrum[j]
+      spectrum[j] = temp
+
+  mut len = 2
+  while len <= n
+    angle = float::from(-2.0 * math::pi / (len as double))
+    twiddle_unit = rl::Vector2(cos_f(angle), sin_f(angle))
+    mut index = 0
+    while index < n
+      mut twiddle_current = rl::Vector2(float::from(1.0), float::from(0.0))
+      mut k = 0
+      while k < len / 2
+        even = spectrum[index + k]
+        odd = spectrum[index + k + len / 2]
+        twiddled_odd = rl::Vector2(odd.x * twiddle_current.x - odd.y * twiddle_current.y, odd.x * twiddle_current.y + odd.y * twiddle_current.x)
+
+        spectrum[index + k] = rl::Vector2(even.x + twiddled_odd.x, even.y + twiddled_odd.y)
+        spectrum[index + k + len / 2] = rl::Vector2(even.x - twiddled_odd.x, even.y - twiddled_odd.y)
+
+        twiddle_real_next = twiddle_current.x * twiddle_unit.x - twiddle_current.y * twiddle_unit.y
+        twiddle_current = rl::Vector2(twiddle_real_next, twiddle_current.x * twiddle_unit.y + twiddle_current.y * twiddle_unit.x)
+        k += 1
+      index += len
+    len <<= 1
+
+capture_frame = ( mut work_buffer: vector<rl::Vector2>, mut prev_magnitudes: vector<float>, mut fft_history: vector<float>, audio_samples: vector<float>, fft_history_len: int, mut history_pos: int) -> void
+  for i in 0..<FFT_WINDOW_SIZE
+    x = (float::from(2.0) * float::from(math::pi) * float::from(i)) / float::from(FFT_WINDOW_SIZE - 1)
+    -- https://en.wikipedia.org/wiki/Window_function#Blackman_window
+    blackman_weight = float::from(0.42) - float::from(0.5) * cos_f(x) + float::from(0.08) * cos_f(float::from(2.0) * x)
+    work_buffer[i] = rl::Vector2(audio_samples[i] * blackman_weight, float::from(0.0))
+
+  cooley_tukey_fft_slow( mut work_buffer, FFT_WINDOW_SIZE)
+
+  for bin in 0..<BUFFER_SIZE
+    re = work_buffer[bin].x
+    im = work_buffer[bin].y
+    linear_magnitude = float::sqrt(re * re + im * im) / float::from(FFT_WINDOW_SIZE)
+
+    smoothed_magnitude = float::from(SMOOTHING_TIME_CONSTANT) * prev_magnitudes[bin] + (float::from(1.0) - float::from(SMOOTHING_TIME_CONSTANT)) * linear_magnitude
+    prev_magnitudes[bin] = smoothed_magnitude
+
+    floor_magnitude = float::from(math::fmax(smoothed_magnitude as double, 1e-40))
+    db = float::from(math::ln(floor_magnitude as double)) * float::from(DB_TO_LINEAR_SCALE)
+    normalized = (db - float::from(MIN_DECIBELS)) * float::from(INVERSE_DECIBEL_RANGE)
+    smoothed_spectrum = pengumath::Clamp(normalized, float::from(0.0), float::from(1.0))
+    fft_history[history_pos * BUFFER_SIZE + bin] = smoothed_spectrum
+
+  history_pos = (history_pos + 1) % fft_history_len
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - spectrum visualizer")
+
+  mut im_fft = penguray::gen_image_color(BUFFER_SIZE, TEXTURE_HEIGHT, rl::WHITE)
+  mut tex_fft = penguray::texture_from_image(window, im_fft)
+  i_resolution = rl::Vector2(float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT))
+
+  shader = penguray::load_shader_fragment(window, "resources/shaders/glsl#{GLSL_VERSION}/fft.fs")
+
+  i_resolution_location = shader.location("iResolution")
+  i_channel0_location = shader.location("iChannel0")
+  shader.set_vec2(i_resolution_location, i_resolution)
+  shader.set_texture(i_channel0_location, tex_fft)
+
+  device = penguray::AudioDevice()
+  penguray::set_audio_stream_buffer_size_default(AUDIO_STREAM_RING_BUFFER_SIZE)
+
+  mut wave = penguray::load_wave("resources/country.mp3")
+  wave = wave.formatted(SAMPLE_RATE, PER_SAMPLE_BIT_DEPTH, MONO)
+  samples = wave.samples_i16()
+
+  stream = penguray::load_audio_stream(device, uint32_t::from(SAMPLE_RATE), uint32_t::from(PER_SAMPLE_BIT_DEPTH), uint32_t::from(MONO))
+  stream.play()
+
+  fft_history_len = int::from(float::ceil(float::from(FFT_HISTORICAL_SMOOTHING_DUR / WINDOW_TIME))) + 1
+
+  mut work_buffer: vector<rl::Vector2> = []
+  for _ in 0..<FFT_WINDOW_SIZE
+    work_buffer.push(rl::Vector2(float::from(0.0), float::from(0.0)))
+
+  mut prev_magnitudes: vector<float> = []
+  for _ in 0..<BUFFER_SIZE
+    prev_magnitudes.push(float::from(0.0))
+
+  mut fft_history: vector<float> = []
+  for _ in 0..<(fft_history_len * BUFFER_SIZE)
+    fft_history.push(float::from(0.0))
+
+  mut history_pos = 0
+
+  channels = int::from(wave.channels())
+  frame_count = int::from(wave.frame_count())
+  mut wav_cursor = 0
+
+  mut chunk_samples: vector<int16_t> = []
+  for _ in 0..<AUDIO_STREAM_RING_BUFFER_SIZE
+    chunk_samples.push(int16_t::from(0))
+
+  mut audio_samples: vector<float> = []
+  for _ in 0..<FFT_WINDOW_SIZE
+    audio_samples.push(float::from(0.0))
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    mut processed_updates = 0
+    while stream.is_processed() and processed_updates < 8
+      for i in 0..<AUDIO_STREAM_RING_BUFFER_SIZE
+        mut left = 0
+        mut right = 0
+        if channels == 2
+          left = int::from(samples[wav_cursor * 2])
+          right = int::from(samples[wav_cursor * 2 + 1])
+        else
+          left = int::from(samples[wav_cursor])
+          right = left
+        chunk_samples[i] = int16_t::from((left + right) / 2)
+
+        wav_cursor += 1
+        if wav_cursor >= frame_count
+          wav_cursor = 0
+
+      stream.update_i16(chunk_samples)
+
+      for i in 0..<FFT_WINDOW_SIZE
+        audio_samples[i] = float::from(int::from(chunk_samples[i * 2]) + int::from(chunk_samples[i * 2 + 1])) * float::from(0.5) / float::from(32767.0)
+
+      processed_updates += 1
+
+    capture_frame( mut work_buffer, mut prev_magnitudes, mut fft_history, audio_samples, fft_history_len, mut history_pos)
+
+    mut frames_since_tapback = float::floor(float::from(TAPBACK_POS / WINDOW_TIME))
+    frames_since_tapback = pengumath::Clamp(frames_since_tapback, float::from(0.0), float::from(fft_history_len - 1))
+
+    mut history_position = (history_pos - 1 - int::from(frames_since_tapback)) % fft_history_len
+    if history_position < 0
+      history_position += fft_history_len
+
+    for bin in 0..<BUFFER_SIZE
+      amplitude = fft_history[history_position * BUFFER_SIZE + bin]
+      red = uint8_t::from(int::from(amplitude * float::from(255.0)))
+      im_fft.draw_pixel(bin, FFT_ROW, rl::Color(red, uint8_t::from(0), uint8_t::from(0), uint8_t::from(255)))
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    tex_fft.update_from_image(ref(frame), im_fft)
+
+    draw_spectrum = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_rectangle(penguray::rectangle(float::from(0.0), float::from(0.0), float::from(SCREEN_WIDTH), float::from(SCREEN_HEIGHT)), rl::WHITE)
+
+    penguray::with_shader(ref(frame), shader, draw_spectrum)
+    ------------------------------------------------------------------------------------
+  -- De-Initialization is handled automatically by the guarded resources

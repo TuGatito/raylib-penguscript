@@ -1,0 +1,119 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - stream effects
+--
+--   Example complexity rating: [★★★★] 4/4
+--
+--   Example originally created with raylib 4.2, last time updated with raylib 5.0
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2022-2025 Ramon Santamaria (@raysan5)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - stream effects")
+
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  music = penguray::load_music(device, "resources/country.mp3")
+
+  -- Effect chain attached to the music stream; the handle detaches it when it leaves scope
+  effects = penguray::music_effects(music)
+  effects.enable_lowpass( false)
+  effects.enable_delay( false)
+
+  music.play()
+
+  mut time_played = float::from(0.0)
+  -- Time played normalized [0.0f..1.0f]
+  mut pause = false
+  -- Music playing paused
+
+  mut enable_effect_lpf = false
+  -- Enable effect low-pass-filter
+  mut enable_effect_delay = false
+  -- Enable effect delay (1 second)
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    music.update()
+    -- Update music buffer with new stream data
+
+    -- Restart music playing (stop and play)
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      music.stop()
+      music.play()
+
+    -- Pause/Resume music playing
+    if window.key_pressed(rl::KeyboardKey::KEY_P)
+      pause = not pause
+
+      if pause
+        music.pause()
+      else
+        music.resume()
+
+    -- Toggle effect: low-pass-filter
+    if window.key_pressed(rl::KeyboardKey::KEY_F)
+      enable_effect_lpf = not enable_effect_lpf
+      effects.enable_lowpass(enable_effect_lpf)
+
+    -- Toggle effect: delay
+    if window.key_pressed(rl::KeyboardKey::KEY_D)
+      enable_effect_delay = not enable_effect_delay
+      effects.enable_delay(enable_effect_delay)
+
+    -- Get normalized time played for current music stream
+    time_played = music.time_played() / music.time_length()
+
+    if time_played > float::from(1.0)
+      time_played = float::from(1.0)
+      -- Make sure time played is no longer than music
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("MUSIC SHOULD BE PLAYING!", 245, 150, 20, rl::LIGHTGRAY)
+
+    frame.draw_rectangle(rect(200, 180, 400, 12), rl::LIGHTGRAY)
+    frame.draw_rectangle(rect(200, 180, int::from(time_played * float::from(400.0)), 12), rl::MAROON)
+    frame.draw_rectangle_lines(rect(200, 180, 400, 12), float::from(1.0), rl::GRAY)
+
+    frame.draw_text("PRESS SPACE TO RESTART MUSIC", 215, 230, 20, rl::LIGHTGRAY)
+    frame.draw_text("PRESS P TO PAUSE/RESUME MUSIC", 208, 260, 20, rl::LIGHTGRAY)
+
+    lpf_state = if enable_effect_lpf then "ON" else "OFF"
+    delay_state = if enable_effect_delay then "ON" else "OFF"
+    frame.draw_text("PRESS F TO TOGGLE LPF EFFECT: #{lpf_state}", 200, 320, 20, rl::GRAY)
+    frame.draw_text("PRESS D TO TOGGLE DELAY EFFECT: #{delay_state}", 180, 350, 20, rl::GRAY)
+    ------------------------------------------------------------------------------------

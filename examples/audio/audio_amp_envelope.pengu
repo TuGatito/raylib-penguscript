@@ -1,0 +1,170 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - amp envelope
+--
+--   Example complexity rating: [★☆☆☆] 1/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example contributed by Arbinda Rizki Muhammad (@arbipink) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Arbinda Rizki Muhammad (@arbipink)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/format"
+invoke "std/math"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+invoke "../../src/pengugui.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const BUFFER_SIZE = 4096
+const SAMPLE_RATE = 44100
+const PI: double = 3.14159265358979323846
+
+-- Envelope states
+const ENV_IDLE = 0
+const ENV_ATTACK = 1
+const ENV_DECAY = 2
+const ENV_SUSTAIN = 3
+const ENV_RELEASE = 4
+
+rect = (x: int, y: int, width: int, height: int) -> rl::Rectangle
+  rl::Rectangle(float::from(x), float::from(y), float::from(width), float::from(height))
+
+draw_adsr_graph = (frame: ref<penguray::FrameGuard>, attack_time: float, decay_time: float, sustain_level: float, release_time: float, bounds: rl::Rectangle) -> void
+  frame.draw_rectangle(bounds, penguray::fade(rl::LIGHTGRAY, float::from(0.3)))
+  frame.draw_rectangle_lines(bounds, float::from(1.0), rl::GRAY)
+
+  -- Fixed visual width for sustain stage since it's an amplitude not a time value
+  sustain_width = float::from(1.0)
+
+  -- Total time to visualize (sum of A, D, R + a padding for Sustain)
+  total_time = attack_time + decay_time + sustain_width + release_time
+
+  scale_x = bounds.width / total_time
+  scale_y = bounds.height
+
+  start = rl::Vector2(bounds.x, bounds.y + bounds.height)
+  peak = rl::Vector2(start.x + (attack_time * scale_x), bounds.y)
+  sustain = rl::Vector2(peak.x + (decay_time * scale_x), bounds.y + (float::from(1.0) - sustain_level) * scale_y)
+  release = rl::Vector2(sustain.x + (sustain_width * scale_x), sustain.y)
+  end = rl::Vector2(release.x + (release_time * scale_x), bounds.y + bounds.height)
+
+  frame.draw_line(start, peak, rl::SKYBLUE)
+  frame.draw_line(peak, sustain, rl::BLUE)
+  frame.draw_line(sustain, release, rl::DARKBLUE)
+  frame.draw_line(release, end, rl::ORANGE)
+
+  frame.draw_text("ADSR Visualizer", int::from(bounds.x), int::from(bounds.y) - 20, 10, rl::DARKGRAY)
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - amp envelope")
+
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  -- Set the number of samples the stream will keep in memory at a time to BUFFER_SIZE
+  penguray::set_audio_stream_buffer_size_default(BUFFER_SIZE)
+
+  mut buffer: vector<float> = []
+  buffer.resize(size_t::from(BUFFER_SIZE))
+
+  -- Init audio stream (sample rate: 44100, sample size: 32bit-float, channels: 1-mono)
+  stream = penguray::load_audio_stream(device, uint32_t::from(SAMPLE_RATE), uint32_t::from(32), uint32_t::from(1))
+
+  -- Init phase
+  mut audio_time: double = 0.0
+
+  -- Envelope parameters and state
+  mut attack_time = float::from(1.0)
+  mut decay_time = float::from(1.0)
+  mut sustain_level = float::from(0.5)
+  mut release_time = float::from(1.0)
+  mut current_value = float::from(0.0)
+  mut envelope_state = ENV_IDLE
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_pressed(rl::KeyboardKey::KEY_SPACE)
+      envelope_state = ENV_ATTACK
+
+    if window.key_released(rl::KeyboardKey::KEY_SPACE) and envelope_state != ENV_IDLE
+      envelope_state = ENV_RELEASE
+
+    -- Feed the sample buffer from the safe frame loop whenever the stream needs data
+    if stream.is_processed()
+      if envelope_state != ENV_IDLE or current_value > float::from(0.0)
+        sample_time = float::from(1.0) / float::from(SAMPLE_RATE)
+        for i in 0..<BUFFER_SIZE
+          -- Calculate the time delta for ONE sample (1/44100) and update the envelope
+          if envelope_state == ENV_ATTACK
+            current_value += (float::from(1.0) / attack_time) * sample_time
+            if current_value >= float::from(1.0)
+              current_value = float::from(1.0)
+              envelope_state = ENV_DECAY
+          else if envelope_state == ENV_DECAY
+            current_value -= ((float::from(1.0) - sustain_level) / decay_time) * sample_time
+            if current_value <= sustain_level
+              current_value = sustain_level
+              envelope_state = ENV_SUSTAIN
+          else if envelope_state == ENV_SUSTAIN
+            current_value = sustain_level
+          else if envelope_state == ENV_RELEASE
+            current_value -= (sustain_level / release_time) * sample_time
+            if current_value <= float::from(0.001)
+              -- Use a small threshold to avoid infinite tail
+              current_value = float::from(0.0)
+              envelope_state = ENV_IDLE
+
+          -- Fill the audio buffer with a 440 Hz tone scaled by the envelope
+          buffer[i] = current_value * float::from(math::sin(2.0 * PI * 440.0 * audio_time))
+          audio_time += 1.0 / (SAMPLE_RATE as double)
+      else
+        -- Clear buffer if silent to avoid looping noise
+        for i in 0..<BUFFER_SIZE
+          buffer[i] = float::from(0.0)
+        audio_time = 0.0
+
+      stream.update_f32(buffer)
+
+    if not stream.is_playing()
+      stream.play()
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    pengugui::slider_bar(ref(frame), rect(100, 60, 400, 30), "Attack (s)", "#{format::fixed(attack_time as double, 2)}s", mut attack_time, float::from(0.1), float::from(3.0))
+    pengugui::slider_bar(ref(frame), rect(100, 100, 400, 30), "Decay (s)", "#{format::fixed(decay_time as double, 2)}s", mut decay_time, float::from(0.1), float::from(3.0))
+    pengugui::slider_bar(ref(frame), rect(100, 140, 400, 30), "Sustain", format::fixed(sustain_level as double, 2), mut sustain_level, float::from(0.0), float::from(1.0))
+    pengugui::slider_bar(ref(frame), rect(100, 180, 400, 30), "Release (s)", "#{format::fixed(release_time as double, 2)}s", mut release_time, float::from(0.1), float::from(3.0))
+
+    draw_adsr_graph(ref(frame), attack_time, decay_time, sustain_level, release_time, rect(100, 250, 400, 100))
+
+    frame.draw_circle(rl::Vector2(float::from(520.0), float::from(350.0) - (current_value * float::from(100.0))), float::from(5.0), rl::MAROON)
+    frame.draw_text("Current Gain: #{format::fixed(current_value as double, 2)}", 535, int::from(float::from(345.0) - (current_value * float::from(100.0))), 10, rl::MAROON)
+
+    frame.draw_text("Press SPACE to PLAY the sound!", 200, 400, 20, rl::LIGHTGRAY)
+    ------------------------------------------------------------------------------------

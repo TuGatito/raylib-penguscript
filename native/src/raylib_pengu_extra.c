@@ -4,6 +4,7 @@
 // temporary pointers, bounded buffers, and global window/audio guards in C.
 // They are used only from the safe wrappers.
 #include <limits.h>
+#include <math.h>
 #include <stdatomic.h>
 #if defined(_WIN32)
 #include <windows.h>
@@ -549,6 +550,162 @@ int rp_audio_stream_validate(unsigned int sampleRate, unsigned int sampleSize, u
     if (channels == 0 || channels > 8) return 0;
     return 1;
 }
+
+// ---------------------------------------------------------------------------
+// Audio helpers: typed PCM updates, raw sample copies and built-in effects
+// ---------------------------------------------------------------------------
+
+void rp_audio_stream_update_f32(AudioStream stream, const float *data, int count, int frames) {
+    if (data == NULL || count <= 0 || frames <= 0) return;
+    if (stream.sampleSize != 32 || stream.channels == 0) return;
+    if (count != frames * (int)stream.channels) return;
+    UpdateAudioStream(stream, (const void *)data, frames);
+}
+
+void rp_audio_stream_update_i16(AudioStream stream, const short *data, int count, int frames) {
+    if (data == NULL || count <= 0 || frames <= 0) return;
+    if (stream.sampleSize != 16 || stream.channels == 0) return;
+    if (count != frames * (int)stream.channels) return;
+    UpdateAudioStream(stream, (const void *)data, frames);
+}
+
+int rp_wave_copy_i16(Wave wave, short *out, int count) {
+    if (wave.data == NULL || out == NULL || count <= 0) return 0;
+    if (wave.sampleSize != 16) return 0;
+    if ((unsigned long)count > (unsigned long)wave.frameCount * (unsigned long)wave.channels) return 0;
+    memcpy(out, wave.data, (size_t)count * sizeof(short));
+    return 1;
+}
+
+static atomic_bool rp_effects_active = false;
+static atomic_bool rp_effects_lpf_enabled = false;
+static _Atomic float rp_effects_lpf_k = 0.0f;
+static atomic_bool rp_effects_delay_enabled = false;
+static float rp_effects_lpf_low[2] = { 0.0f, 0.0f };
+static float *rp_effects_delay_buffer = NULL;
+#define RP_EFFECTS_DELAY_SIZE 96000u
+static unsigned int rp_effects_delay_read = 2u;
+static unsigned int rp_effects_delay_write = 0u;
+
+static void rp_effects_lpf_trampoline(void *buffer, unsigned int frames) {
+    if (buffer == NULL || !atomic_load(&rp_effects_lpf_enabled)) return;
+    float k = atomic_load(&rp_effects_lpf_k);
+    float *p = (float *)buffer;
+    for (unsigned int i = 0; i < frames * 2u; i += 2u) {
+        for (unsigned int c = 0; c < 2u; c++) {
+            float sample = p[i + c];
+            rp_effects_lpf_low[c] += k * (sample - rp_effects_lpf_low[c]);
+            p[i + c] = rp_effects_lpf_low[c];
+        }
+    }
+}
+
+static void rp_effects_delay_trampoline(void *buffer, unsigned int frames) {
+    if (buffer == NULL || !atomic_load(&rp_effects_delay_enabled)) return;
+    if (rp_effects_delay_buffer == NULL) return;
+    float *p = (float *)buffer;
+    for (unsigned int i = 0; i < frames * 2u; i += 2u) {
+        float left_delay = rp_effects_delay_buffer[rp_effects_delay_read++];
+        float right_delay = rp_effects_delay_buffer[rp_effects_delay_read++];
+        if (rp_effects_delay_read >= RP_EFFECTS_DELAY_SIZE) rp_effects_delay_read = 0u;
+        rp_effects_delay_buffer[rp_effects_delay_write++] = p[i];
+        rp_effects_delay_buffer[rp_effects_delay_write++] = p[i + 1u];
+        if (rp_effects_delay_write >= RP_EFFECTS_DELAY_SIZE) rp_effects_delay_write = 0u;
+        p[i] = 0.5f * p[i] + 0.5f * left_delay;
+        p[i + 1u] = 0.5f * p[i + 1u] + 0.5f * right_delay;
+    }
+}
+
+int rp_audio_effects_attach(AudioStream stream) {
+    if (!IsAudioStreamValid(stream)) return 0;
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_effects_active, &expected, true)) return 0;
+    if (rp_effects_delay_buffer == NULL) {
+        rp_effects_delay_buffer = (float *)calloc(RP_EFFECTS_DELAY_SIZE, sizeof(float));
+        if (rp_effects_delay_buffer == NULL) {
+            atomic_store(&rp_effects_active, false);
+            return 0;
+        }
+    }
+    rp_effects_lpf_low[0] = 0.0f;
+    rp_effects_lpf_low[1] = 0.0f;
+    rp_effects_delay_read = 2u;
+    rp_effects_delay_write = 0u;
+    memset(rp_effects_delay_buffer, 0, RP_EFFECTS_DELAY_SIZE * sizeof(float));
+    atomic_store(&rp_effects_lpf_enabled, false);
+    atomic_store(&rp_effects_delay_enabled, false);
+    AttachAudioStreamProcessor(stream, rp_effects_lpf_trampoline);
+    AttachAudioStreamProcessor(stream, rp_effects_delay_trampoline);
+    return 1;
+}
+
+void rp_audio_effects_detach(AudioStream stream) {
+    if (atomic_exchange(&rp_effects_active, false)) {
+        if (IsAudioStreamValid(stream)) {
+            DetachAudioStreamProcessor(stream, rp_effects_lpf_trampoline);
+            DetachAudioStreamProcessor(stream, rp_effects_delay_trampoline);
+        }
+        atomic_store(&rp_effects_lpf_enabled, false);
+        atomic_store(&rp_effects_delay_enabled, false);
+    }
+}
+
+void rp_audio_effects_set_lowpass(int enabled, float cutoff) {
+    float c = cutoff;
+    if (!(c > 0.0f)) c = 70.0f / 44100.0f;
+    atomic_store(&rp_effects_lpf_k, c / (c + 0.1591549431f));
+    atomic_store(&rp_effects_lpf_enabled, enabled != 0);
+}
+
+void rp_audio_effects_set_delay(int enabled) {
+    atomic_store(&rp_effects_delay_enabled, enabled != 0);
+}
+
+static atomic_bool rp_mixed_exp_active = false;
+static _Atomic float rp_mixed_exp_value = 1.0f;
+static float rp_mixed_exp_average[400] = { 0.0f };
+
+static void rp_mixed_exponent_trampoline(void *buffer, unsigned int frames) {
+    if (buffer == NULL || frames == 0u) return;
+    float exponent = atomic_load(&rp_mixed_exp_value);
+    float *samples = (float *)buffer;
+    float average = 0.0f;
+    for (unsigned int frame = 0; frame < frames; frame++) {
+        float *left = &samples[frame * 2u];
+        float *right = &samples[frame * 2u + 1u];
+        *left = powf(fabsf(*left), exponent) * ((*left < 0.0f) ? -1.0f : 1.0f);
+        *right = powf(fabsf(*right), exponent) * ((*right < 0.0f) ? -1.0f : 1.0f);
+        average += fabsf(*left) / (float)frames;
+        average += fabsf(*right) / (float)frames;
+    }
+    for (int i = 0; i < 399; i++) rp_mixed_exp_average[i] = rp_mixed_exp_average[i + 1];
+    rp_mixed_exp_average[399] = average;
+}
+
+int rp_audio_mixed_exponent_attach(float exponent) {
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_mixed_exp_active, &expected, true)) return 0;
+    atomic_store(&rp_mixed_exp_value, exponent);
+    for (int i = 0; i < 400; i++) rp_mixed_exp_average[i] = 0.0f;
+    AttachAudioMixedProcessor(rp_mixed_exponent_trampoline);
+    return 1;
+}
+
+void rp_audio_mixed_exponent_set(float exponent) {
+    atomic_store(&rp_mixed_exp_value, exponent);
+}
+
+float rp_audio_mixed_exponent_average(int index) {
+    if (index < 0 || index >= 400) return 0.0f;
+    return rp_mixed_exp_average[index];
+}
+
+void rp_audio_mixed_exponent_detach(void) {
+    if (atomic_exchange(&rp_mixed_exp_active, false)) {
+        DetachAudioMixedProcessor(rp_mixed_exponent_trampoline);
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // raygui: bounded buffers, copied tooltip, and validated style

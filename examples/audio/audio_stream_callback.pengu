@@ -1,0 +1,157 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - stream callback
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 6.0, last time updated with raylib 6.0
+--
+--   Example created by Dan Hoang (@dan-hoang) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   NOTE: Example sends a wave to the audio device,
+--     user gets the choice of four waves: sine, square, triangle, and sawtooth
+--     A stream is set up to play to the audio device; the safe adaptation feeds
+--     the stream from the main frame loop and generates a wave determined by user choice
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2026 Dan Hoang (@dan-hoang)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const BUFFER_SIZE = 4096
+const SAMPLE_RATE = 44100
+const PI: double = 3.14159265358979323846
+
+-- Wave types
+const WAVE_SINE = 0
+const WAVE_SQUARE = 1
+const WAVE_TRIANGLE = 2
+const WAVE_SAWTOOTH = 3
+const WAVE_TYPES: vector<string> = ["sine", "square", "triangle", "sawtooth"]
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - stream callback")
+
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  -- Set the number of samples the stream will keep in memory at a time to BUFFER_SIZE
+  penguray::set_audio_stream_buffer_size_default(BUFFER_SIZE)
+
+  -- Init audio stream (sample rate: 44100, sample size: 32bit-float, channels: 1-mono)
+  stream = penguray::load_audio_stream(device, uint32_t::from(SAMPLE_RATE), uint32_t::from(32), uint32_t::from(1))
+  stream.play()
+
+  -- Wave state
+  mut wave_type = WAVE_SINE
+  mut wave_frequency = 440
+  mut new_wave_frequency = 440
+  mut wave_index = 0
+
+  mut buffer: vector<float> = []
+  buffer.resize(size_t::from(BUFFER_SIZE))
+
+  -- Buffer to keep the last second of generated audio,
+  -- part of which will be drawn on the screen
+  mut history: vector<float> = []
+  history.resize(size_t::from(SAMPLE_RATE))
+
+  window.set_target_fps(30)
+  -- Set our game to run at 30 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      new_wave_frequency += 10
+      if new_wave_frequency > 12500
+        new_wave_frequency = 12500
+
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      new_wave_frequency -= 10
+      if new_wave_frequency < 20
+        new_wave_frequency = 20
+
+    if window.key_pressed(rl::KeyboardKey::KEY_LEFT)
+      wave_type = (wave_type + WAVE_SAWTOOTH) % 4
+
+    if window.key_pressed(rl::KeyboardKey::KEY_RIGHT)
+      wave_type = (wave_type + 1) % 4
+
+    -- The callback is replaced by generating samples in the safe frame loop
+    -- whenever the stream needs data; local state replaces global callback state
+    if stream.is_processed()
+      wavelength = SAMPLE_RATE / wave_frequency
+      half_wavelength = wavelength / 2
+
+      for i in 0..<BUFFER_SIZE
+        if wave_type == WAVE_SINE
+          -- Synthesize the sine wave
+          buffer[i] = float::from(math::sin(2.0 * PI * (wave_index as double) / (wavelength as double)))
+        else if wave_type == WAVE_SQUARE
+          -- Synthesize the square wave
+          if wave_index < half_wavelength
+            buffer[i] = float::from(1.0)
+          else
+            buffer[i] = float::from(-1.0)
+        else if wave_type == WAVE_TRIANGLE
+          -- Synthesize the triangle wave
+          if wave_index < half_wavelength
+            buffer[i] = float::from(-1.0 + 2.0 * (wave_index as double) / (half_wavelength as double))
+          else
+            buffer[i] = float::from(1.0 - 2.0 * ((wave_index - half_wavelength) as double) / (half_wavelength as double))
+        else
+          -- Synthesize the sawtooth wave
+          buffer[i] = float::from(-1.0 + 2.0 * (wave_index as double) / (wavelength as double))
+
+        wave_index += 1
+
+        if wave_index >= wavelength
+          wave_frequency = new_wave_frequency
+          wave_index = 0
+
+      -- Save the synthesized samples for later drawing
+      for i in 0..<(SAMPLE_RATE - BUFFER_SIZE)
+        history[i] = history[i + BUFFER_SIZE]
+      for i in 0..<BUFFER_SIZE
+        history[SAMPLE_RATE - BUFFER_SIZE + i] = buffer[i]
+
+      stream.update_f32(buffer)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("frequency: #{new_wave_frequency}", SCREEN_WIDTH - 220, 10, 20, rl::RED)
+    frame.draw_text("wave type: #{WAVE_TYPES[wave_type]}", SCREEN_WIDTH - 220, 30, 20, rl::RED)
+    frame.draw_text("Up/down to change frequency", 10, 10, 20, rl::DARKGRAY)
+    frame.draw_text("Left/right to change wave type", 10, 30, 20, rl::DARKGRAY)
+
+    -- Draw the last 10 ms of generated audio
+    for i in 0..<(SCREEN_WIDTH - 1)
+      start_index = SAMPLE_RATE - SAMPLE_RATE / 100 + i * SAMPLE_RATE / 100 / SCREEN_WIDTH
+      end_index = SAMPLE_RATE - SAMPLE_RATE / 100 + (i + 1) * SAMPLE_RATE / 100 / SCREEN_WIDTH
+      start_pos = rl::Vector2(float::from(i), float::from(250.0) - (float::from(50.0) * history[start_index]))
+      end_pos = rl::Vector2(float::from(i + 1), float::from(250.0) - (float::from(50.0) * history[end_index]))
+      frame.draw_line(start_pos, end_pos, rl::RED)
+    ------------------------------------------------------------------------------------

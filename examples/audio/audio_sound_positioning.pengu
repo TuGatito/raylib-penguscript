@@ -1,0 +1,173 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - sound positioning
+--
+--   Example complexity rating: [★★☆☆] 2/4
+--
+--   Example originally created with raylib 5.5, last time updated with raylib 6.0
+--
+--   Example contributed by Le Juez Victor (@Bigfoot71) and reviewed by Ramon Santamaria (@raysan5)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2025 Le Juez Victor (@Bigfoot71)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/math"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+invoke "../../src/pengucam.pengu"
+invoke "../../src/pengumath.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+
+-- Camera speeds used by rcamera UpdateCamera()
+const CAMERA_MOVE_SPEED = 5.4
+const CAMERA_ROTATION_SPEED = 0.03
+const CAMERA_PAN_SPEED = 2.0
+const CAMERA_MOUSE_MOVE_SENSITIVITY = 0.003
+
+sin_f = (value: float) -> float
+  float::from(math::sin(value as double))
+
+cos_f = (value: float) -> float
+  float::from(math::cos(value as double))
+
+-- Safe equivalent of rcamera UpdateCamera() in free mode using CameraRig operations
+update_free_camera = ( mut camera: pengucam::CameraRig, window: ref<penguray::Window>, delta: float) -> void
+  mouse_delta = window.mouse_delta()
+  move_speed = float::from(CAMERA_MOVE_SPEED) * delta
+  rotation_speed = float::from(CAMERA_ROTATION_SPEED) * delta
+  pan_speed = float::from(CAMERA_PAN_SPEED) * delta
+
+  -- Camera rotation
+  if window.key_down(rl::KeyboardKey::KEY_DOWN)
+    camera.pitch(-rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_UP)
+    camera.pitch(rotation_speed, true, false, false)
+  if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+    camera.yaw(-rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT)
+    camera.yaw(rotation_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_Q)
+    camera.roll(-rotation_speed)
+  if window.key_down(rl::KeyboardKey::KEY_E)
+    camera.roll(rotation_speed)
+
+  -- Camera pan with middle mouse button
+  if window.mouse_button_down(rl::MouseButton::MOUSE_BUTTON_MIDDLE)
+    mouse_motion = window.mouse_delta()
+    if mouse_motion.x > float::from(0.0)
+      camera.move_right(pan_speed, false)
+    if mouse_motion.x < float::from(0.0)
+      camera.move_right(-pan_speed, false)
+    if mouse_motion.y > float::from(0.0)
+      camera.move_up(-pan_speed)
+    if mouse_motion.y < float::from(0.0)
+      camera.move_up(pan_speed)
+  else
+    -- Mouse support
+    camera.yaw(-mouse_delta.x * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), false)
+    camera.pitch(-mouse_delta.y * float::from(CAMERA_MOUSE_MOVE_SENSITIVITY), true, false, false)
+
+  -- Keyboard support
+  if window.key_down(rl::KeyboardKey::KEY_W)
+    camera.move_forward(move_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_A)
+    camera.move_right(-move_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_S)
+    camera.move_forward(-move_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_D)
+    camera.move_right(move_speed, false)
+  if window.key_down(rl::KeyboardKey::KEY_SPACE)
+    camera.move_up(move_speed)
+  if window.key_down(rl::KeyboardKey::KEY_LEFT_CONTROL)
+    camera.move_up(-move_speed)
+
+  -- Zoom target distance
+  camera.move_to_target(-window.mouse_wheel())
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_SUBTRACT)
+    camera.move_to_target(float::from(2.0))
+  if window.key_pressed(rl::KeyboardKey::KEY_KP_ADD)
+    camera.move_to_target(float::from(-2.0))
+
+-- Set sound 3D position
+set_sound_position = (listener: pengucam::CameraRig, sound: penguray::SoundHandle, position: rl::Vector3, max_dist: float) -> void
+  -- Calculate direction vector and distance between listener and sound source
+  direction = pengumath::Vector3Subtract(position, listener.position())
+  distance = pengumath::Vector3Length(direction)
+
+  -- Apply distance attenuation and clamp between 0-1
+  mut attenuation = float::from(1.0) / (float::from(1.0) + (distance / max_dist))
+  attenuation = pengumath::Clamp(attenuation, float::from(0.0), float::from(1.0))
+
+  -- Calculate normalized vectors for spatial positioning
+  normalized_direction = pengumath::Vector3Normalize(direction)
+  forward = pengumath::Vector3Normalize(pengumath::Vector3Subtract(listener.target(), listener.position()))
+  right = pengumath::Vector3Normalize(pengumath::Vector3CrossProduct(forward, listener.up()))
+
+  -- Reduce volume for sounds behind the listener
+  dot_product = pengumath::Vector3DotProduct(forward, normalized_direction)
+  if dot_product < float::from(0.0)
+    attenuation *= float::from(1.0) + dot_product * float::from(0.5)
+
+  -- Set stereo panning based on sound position relative to listener
+  pan = pengumath::Vector3DotProduct(normalized_direction, right)
+
+  -- Apply final sound properties
+  sound.set_volume(pengumath::Clamp(attenuation, float::from(0.0), float::from(1.0)))
+  sound.set_pan(pengumath::Clamp(pan, float::from(-1.0), float::from(1.0)))
+
+------------------------------------------------------------------------------------
+-- Program main entry point
+------------------------------------------------------------------------------------
+main = -> void
+  -- Initialization
+  --------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - sound positioning")
+
+  device = penguray::AudioDevice()
+
+  sound = penguray::load_sound(device, "resources/coin.wav")
+
+  mut camera = pengucam::camera(rl::Vector3(float::from(0.0), float::from(5.0), float::from(5.0)), rl::Vector3(float::from(0.0), float::from(0.0), float::from(0.0)), rl::Vector3(float::from(0.0), float::from(1.0), float::from(0.0)), float::from(60.0), 0)
+
+  window.disable_cursor()
+
+  window.set_target_fps(60)
+  -- Set our game to run at 60 frames-per-second
+  --------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    update_free_camera( mut camera, ref(window), penguray::frame_time())
+
+    th = float::from(penguray::time_now())
+
+    sphere_position = rl::Vector3(float::from(5.0) * cos_f(th), float::from(0.0), float::from(5.0) * sin_f(th))
+
+    set_sound_position(camera, sound, sphere_position, float::from(1.0))
+
+    if not sound.is_playing()
+      sound.play()
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    draw_scene = (m: ref<penguray::FrameGuard>) -> void
+      m.draw_grid(10, float::from(2.0))
+      m.draw_sphere(sphere_position, float::from(0.5), rl::RED)
+
+    camera.with(ref(frame), draw_scene)
+    ------------------------------------------------------------------------------------
+  -- De-Initialization is handled automatically by the guarded resources

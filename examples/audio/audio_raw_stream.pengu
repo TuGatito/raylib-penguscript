@@ -1,0 +1,127 @@
+-- *******************************************************************************************
+--
+--   raylib [audio] example - audio stream
+--
+--   Example complexity rating: [★★★☆] 3/4
+--
+--   Example originally created with raylib 1.6, last time updated with raylib 6.0
+--
+--   Example created by Ramon Santamaria (@raysan5) and reviewed by James Hofmann (@triplefox)
+--
+--   Example licensed under an unmodified zlib/libpng license, which is an OSI-certified,
+--   BSD-like license that allows static linking with closed source software
+--
+--   Copyright (c) 2015-2026 Ramon Santamaria (@raysan5) and James Hofmann (@triplefox)
+--
+-- *******************************************************************************************
+
+invoke "std/float"
+invoke "std/format"
+invoke "std/math"
+invoke "../../native/raylib.d.pengu" as rl
+invoke "../../src/penguray.pengu"
+
+const SCREEN_WIDTH = 800
+const SCREEN_HEIGHT = 450
+const BUFFER_SIZE = 4096
+const SAMPLE_RATE = 44100
+const PI: double = 3.14159265358979323846
+
+--------------------------------------------------------------------------------------
+-- Program main entry point
+--------------------------------------------------------------------------------------
+
+main = -> void
+  -- Initialization
+  ----------------------------------------------------------------------------------------
+  window = penguray::Window(SCREEN_WIDTH, SCREEN_HEIGHT, "raylib [audio] example - audio stream")
+
+  device = penguray::AudioDevice()
+  -- Initialize audio device
+
+  -- Set the number of samples the stream will keep in memory at a time to BUFFER_SIZE
+  penguray::set_audio_stream_buffer_size_default(BUFFER_SIZE)
+
+  -- Init audio stream (sample rate: 44100, sample size: 32bit-float, channels: 1-mono)
+  stream = penguray::load_audio_stream(device, uint32_t::from(SAMPLE_RATE), uint32_t::from(32), uint32_t::from(1))
+
+  mut buffer: vector<float> = []
+  buffer.resize(size_t::from(BUFFER_SIZE))
+
+  mut pan = float::from(0.0)
+  stream.set_pan(pan)
+  stream.play()
+
+  mut sine_frequency = 440
+  mut new_sine_frequency = 440
+  mut sine_index = 0
+  mut sine_start_time: double = 0.0
+
+  window.set_target_fps(30)
+  -- Set our game to run at 30 frames-per-second
+  ----------------------------------------------------------------------------------------
+
+  -- Main game loop
+  while not window.should_close()
+  -- Detect window close button or ESC key
+    -- Update
+    ------------------------------------------------------------------------------------
+    if window.key_down(rl::KeyboardKey::KEY_UP)
+      new_sine_frequency += 10
+      if new_sine_frequency > 12500
+        new_sine_frequency = 12500
+
+    if window.key_down(rl::KeyboardKey::KEY_DOWN)
+      new_sine_frequency -= 10
+      if new_sine_frequency < 20
+        new_sine_frequency = 20
+
+    if window.key_down(rl::KeyboardKey::KEY_LEFT)
+      pan -= float::from(0.01)
+      if pan < float::from(-1.0)
+        pan = float::from(-1.0)
+      stream.set_pan(pan)
+
+    if window.key_down(rl::KeyboardKey::KEY_RIGHT)
+      pan += float::from(0.01)
+      if pan > float::from(1.0)
+        pan = float::from(1.0)
+      stream.set_pan(pan)
+
+    -- Feed the sample buffer from the safe frame loop whenever the stream needs data
+    if stream.is_processed()
+      for i in 0..<BUFFER_SIZE
+        wavelength = SAMPLE_RATE / sine_frequency
+        buffer[i] = float::from(math::sin(2.0 * PI * (sine_index as double) / (wavelength as double)))
+        sine_index += 1
+
+        if sine_index >= wavelength
+          sine_frequency = new_sine_frequency
+          sine_index = 0
+          sine_start_time = penguray::time_now()
+
+      stream.update_f32(buffer)
+    ------------------------------------------------------------------------------------
+
+    -- Draw
+    ------------------------------------------------------------------------------------
+    frame = window.begin_frame()
+    frame.clear_background(rl::RAYWHITE)
+
+    frame.draw_text("sine frequency: #{sine_frequency}", SCREEN_WIDTH - 220, 10, 20, rl::RED)
+    frame.draw_text("pan: #{format::fixed(pan as double, 2)}", SCREEN_WIDTH - 220, 30, 20, rl::RED)
+    frame.draw_text("Up/down to change frequency", 10, 10, 20, rl::DARKGRAY)
+    frame.draw_text("Left/right to pan", 10, 30, 20, rl::DARKGRAY)
+
+    window_start = int::from(float::from((penguray::time_now() - sine_start_time) * (SAMPLE_RATE as double)))
+    window_size = SAMPLE_RATE / 10
+    wavelength = SAMPLE_RATE / sine_frequency
+
+    -- Draw a sine wave with the same frequency as the one being sent to the audio stream
+    for i in 0..<SCREEN_WIDTH
+      t0 = window_start + i * window_size / SCREEN_WIDTH
+      t1 = window_start + (i + 1) * window_size / SCREEN_WIDTH
+      start_pos = rl::Vector2(float::from(i), float::from(250.0 + 50.0 * math::sin(2.0 * PI * (t0 as double) / (wavelength as double))))
+      end_pos = rl::Vector2(float::from(i + 1), float::from(250.0 + 50.0 * math::sin(2.0 * PI * (t1 as double) / (wavelength as double))))
+      frame.draw_line(start_pos, end_pos, rl::RED)
+    ------------------------------------------------------------------------------------
