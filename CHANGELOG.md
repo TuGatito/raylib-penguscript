@@ -4,6 +4,12 @@
 
 ### Añadido
 
+- En Android, `InitPlatform` y los eventos de foco/ventana activan el modo
+  inmersivo (`IMMERSIVE_STICKY`, sin barras de sistema), dibujan detrás del
+  recorte de pantalla y mantienen la pantalla encendida mientras la app está
+  en primer plano. Evita que la barra de navegación por gestos tape controles
+  en el borde inferior.
+
 - `Window(..., native_size = true)` y `rp_window_open_native_config` abren la
   ventana con el tamaño nativo de la pantalla en Android mediante
   `InitWindow(0, 0, titulo)`. Evita el camino de escalado de raylib en Android,

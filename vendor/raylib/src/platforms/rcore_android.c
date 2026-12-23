@@ -278,6 +278,82 @@ static GamepadButton AndroidTranslateGamepadButton(int button);                 
 
 static void SetupFramebuffer(int width, int height); // Setup main framebuffer (required by InitPlatform())
 
+#if defined(__ANDROID__)
+// Hides the Android system bars (immersive sticky mode) and lets the window
+// draw behind display cutouts. Playtorium runs full-screen landscape games,
+// so the navigation bar must not cover controls at the bottom edge.
+static void AndroidSetImmersiveMode(void)
+{
+    if (platform.app == NULL || platform.app->activity == NULL) return;
+
+    JavaVM *vm = platform.app->activity->vm;
+    JNIEnv *env = NULL;
+    bool attachedHere = false;
+    jint getEnvResult = (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6);
+    if (getEnvResult == JNI_EDETACHED)
+    {
+        if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
+        attachedHere = true;
+    }
+    else if (getEnvResult != JNI_OK) return;
+
+    jobject activity = platform.app->activity->clazz;
+    jclass activityClass = (*env)->GetObjectClass(env, activity);
+    jmethodID getWindow = (*env)->GetMethodID(env, activityClass, "getWindow", "()Landroid/view/Window;");
+    jobject window = (getWindow != NULL) ? (*env)->CallObjectMethod(env, activity, getWindow) : NULL;
+    if (window != NULL)
+    {
+        jclass windowClass = (*env)->GetObjectClass(env, window);
+
+        // Keep the screen on while the app is in the foreground.
+        jmethodID addFlags = (*env)->GetMethodID(env, windowClass, "addFlags", "(I)V");
+        if (addFlags != NULL) (*env)->CallVoidMethod(env, window, addFlags, 0x00000080); // FLAG_KEEP_SCREEN_ON
+
+        // Draw into display cutout area when supported (API 28+).
+        jmethodID getAttributes = (*env)->GetMethodID(env, windowClass, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;");
+        if (getAttributes != NULL)
+        {
+            jobject attrs = (*env)->CallObjectMethod(env, window, getAttributes);
+            if (attrs != NULL)
+            {
+                jclass attrsClass = (*env)->GetObjectClass(env, attrs);
+                jfieldID cutoutField = (*env)->GetFieldID(env, attrsClass, "layoutInDisplayCutoutMode", "I");
+                if (cutoutField != NULL)
+                {
+                    (*env)->SetIntField(env, attrs, cutoutField, 1); // LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    jmethodID setAttributes = (*env)->GetMethodID(env, windowClass, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V");
+                    if (setAttributes != NULL) (*env)->CallVoidMethod(env, window, setAttributes, attrs);
+                }
+                (*env)->DeleteLocalRef(env, attrsClass);
+                (*env)->DeleteLocalRef(env, attrs);
+            }
+        }
+
+        jmethodID getDecorView = (*env)->GetMethodID(env, windowClass, "getDecorView", "()Landroid/view/View;");
+        jobject decorView = (getDecorView != NULL) ? (*env)->CallObjectMethod(env, window, getDecorView) : NULL;
+        if (decorView != NULL)
+        {
+            jclass viewClass = (*env)->GetObjectClass(env, decorView);
+            jmethodID setSystemUiVisibility = (*env)->GetMethodID(env, viewClass, "setSystemUiVisibility", "(I)V");
+            if (setSystemUiVisibility != NULL)
+            {
+                // FULLSCREEN | HIDE_NAVIGATION | LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION |
+                // LAYOUT_FULLSCREEN | IMMERSIVE_STICKY
+                (*env)->CallVoidMethod(env, decorView, setSystemUiVisibility, 0x00001706);
+            }
+            (*env)->DeleteLocalRef(env, viewClass);
+            (*env)->DeleteLocalRef(env, decorView);
+        }
+
+        (*env)->DeleteLocalRef(env, windowClass);
+        (*env)->DeleteLocalRef(env, window);
+    }
+    (*env)->DeleteLocalRef(env, activityClass);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (attachedHere) (*vm)->DetachCurrentThread(vm);
+}
+#endif
+
 static int android_read(void *cookie, char *buf, int size);
 static int android_write(void *cookie, const char *buf, int size);
 static fpos_t android_seek(void *cookie, fpos_t offset, int whence);
@@ -933,6 +1009,7 @@ int InitPlatform(void)
 
     // Set desired windows flags before initializing anything
     ANativeActivity_setWindowFlags(platform.app->activity, AWINDOW_FLAG_FULLSCREEN, 0);  //AWINDOW_FLAG_SCALED, AWINDOW_FLAG_DITHER
+    AndroidSetImmersiveMode();
 
     int orientation = AConfiguration_getOrientation(platform.app->config);
 
@@ -1240,6 +1317,7 @@ static void AndroidCommandCallback(struct android_app *app, int32_t cmd)
 
                     // Initialize random seed
                     SetRandomSeed((unsigned int)time(NULL));
+                    AndroidSetImmersiveMode();
                 }
             }
         } break;
@@ -1247,6 +1325,7 @@ static void AndroidCommandCallback(struct android_app *app, int32_t cmd)
         {
             platform.appEnabled = true;
             FLAG_CLEAR(CORE.Window.flags, FLAG_WINDOW_UNFOCUSED);
+            AndroidSetImmersiveMode();
             //ResumeMusicStream();
         } break;
         case APP_CMD_PAUSE: break;
