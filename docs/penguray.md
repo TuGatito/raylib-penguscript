@@ -365,8 +365,10 @@ propiedades (ver [`docs/pengugui.md`](pengugui.md)).
 
 ## Ventana ampliada, guards y dibujo
 
-`Window(ancho, alto, titulo, config_flags = 0, exit_key = -1)` aplica
-`SetConfigFlags`/`SetExitKey` antes de abrir la ventana. Métodos de estado:
+`Window(ancho, alto, titulo, config_flags = 0, exit_key = -1, native_size = false)` aplica
+`SetConfigFlags`/`SetExitKey` antes de abrir la ventana. Con `native_size = true`
+(en Android) se abre al tamaño real de la pantalla usando `InitWindow(0, 0, ...)`;
+en escritorio esa opción falla porque no hay tamaño nativo que consultar. Métodos de estado:
 `render_width/height`, `position`, `set_position`, `scale_dpi`,
 `is_fullscreen/hidden/minimized/maximized/focused/resized`,
 `maximize/minimize/restore`, `toggle_borderless` y `set_exit_key`.

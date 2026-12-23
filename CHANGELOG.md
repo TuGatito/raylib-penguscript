@@ -1,5 +1,15 @@
 # Changelog
 
+## Sin publicar
+
+### Añadido
+
+- `Window(..., native_size = true)` y `rp_window_open_native_config` abren la
+  ventana con el tamaño nativo de la pantalla en Android mediante
+  `InitWindow(0, 0, titulo)`. Evita el camino de escalado de raylib en Android,
+  donde los rectángulos de recorte (`BeginScissorMode`) no se transforman y
+  recortan textos de la interfaz. En escritorio devuelve fallo controlado.
+
 Todos los cambios relevantes de este proyecto se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es/1.0.0/) y el proyecto
 usa [versionado semántico](https://semver.org/lang/es/).

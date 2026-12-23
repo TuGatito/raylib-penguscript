@@ -1607,6 +1607,31 @@ int rp_window_open_config(int width, int height, const char *title, unsigned int
     return rp_window_open(width, height, title);
 }
 
+// Opens a window using the platform's native display size. On Android,
+// raylib treats InitWindow(0, 0, title) as "use the real display size", which
+// avoids the upscaling path whose scissor rectangles are not transformed.
+// Returns 0 on platforms without native-size support.
+int rp_window_open_native_config(const char *title, unsigned int flags, int exitKey) {
+#if defined(__ANDROID__)
+    if (title == NULL) return 0;
+    if (flags != 0) SetConfigFlags(flags);
+    if (exitKey >= 0) SetExitKey(exitKey);
+    bool expected = false;
+    if (!atomic_compare_exchange_strong(&rp_window_active, &expected, true)) return 0;
+    InitWindow(0, 0, title);
+    if (!IsWindowReady()) {
+        atomic_store(&rp_window_active, false);
+        return 0;
+    }
+    return 1;
+#else
+    (void)title;
+    (void)flags;
+    (void)exitKey;
+    return 0;
+#endif
+}
+
 static atomic_bool rp_mode2d_active = false;
 static atomic_bool rp_blend_active = false;
 static atomic_bool rp_scissor_active = false;

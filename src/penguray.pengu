@@ -87,16 +87,22 @@ rune WindowState
 rune Window
   private _state: shared<WindowState>
 
-  constructor(width: int, height: int, title: string, config_flags: uint32_t = uint32_t::from(0), exit_key: int = -1)
-    if width <= 0 or height <= 0
-      assert::fail("Window needs positive dimensions")
-    if width > 16384 or height > 16384
-      assert::fail("Window needs dimensions between 1 and 16384")
+  constructor(width: int, height: int, title: string, config_flags: uint32_t = uint32_t::from(0), exit_key: int = -1, native_size: bool = false)
     if exit_key < -1
       assert::fail("Window needs exit_key >= -1")
     mut opened: int = 0
-    unsafe
-      opened = rlx::rp_window_open_config(width, height, title, config_flags, exit_key)
+    if native_size
+      -- En Android abre la ventana al tamaño real de la pantalla; en otras
+      -- plataformas rp_window_open_native_config devuelve 0.
+      unsafe
+        opened = rlx::rp_window_open_native_config(title, config_flags, exit_key)
+    else
+      if width <= 0 or height <= 0
+        assert::fail("Window needs positive dimensions")
+      if width > 16384 or height > 16384
+        assert::fail("Window needs dimensions between 1 and 16384")
+      unsafe
+        opened = rlx::rp_window_open_config(width, height, title, config_flags, exit_key)
     if opened == 0
       assert::fail("could not open the window (another window is already active or GLFW/OpenGL failed)")
     @_state = shared<WindowState>()

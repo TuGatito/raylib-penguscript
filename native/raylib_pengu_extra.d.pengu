@@ -112,6 +112,7 @@ extern "C"
   rp_model_set_mesh_material = (id: uint64_t, meshId: int, materialId: int) -> int
   rp_model_release = (id: uint64_t) -> void
   rp_window_open_config = (width: int, height: int, title: string, configFlags: uint32_t, exitKey: int) -> int
+  rp_window_open_native_config = (title: string, configFlags: uint32_t, exitKey: int) -> int
   rp_mode2d_begin = (camera: raylib::Camera2D) -> int
   rp_mode2d_end = () -> void
   rp_blend_begin = (mode: int) -> int
