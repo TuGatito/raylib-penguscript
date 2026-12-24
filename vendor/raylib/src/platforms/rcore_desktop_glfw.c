@@ -2211,9 +2211,18 @@ static void MouseButtonCallback(GLFWwindow *window, int button, int action, int 
     }
     else if (action == GLFW_RELEASE)
     {
-        // Point count and id should be reseted at some point
         CORE.Input.Touch.currentTouchState[button] = 0; // ACTION: UP
         CORE.Input.Touch.currentPosition[button] = GetMousePosition();
+
+        // If no mouse button remains pressed there are no emulated touches.
+        // Leaving pointCount at 1 after release made GetTouchPointCount()
+        // report a stuck contact on desktop.
+        bool any_touch_down = false;
+        for (int i = 0; i < MAX_TOUCH_POINTS; i++)
+        {
+            if (CORE.Input.Touch.currentTouchState[i] != 0) { any_touch_down = true; break; }
+        }
+        if (!any_touch_down) CORE.Input.Touch.pointCount = 0;
     }
 }
 
